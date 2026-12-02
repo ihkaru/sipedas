@@ -15,6 +15,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
@@ -55,16 +56,16 @@ class PenugasanDisetujuiTable extends BaseWidget
                 'tujuanSuratTugas.kecamatan',
                 'tujuanSuratTugas.desa',
                 'satuSurat.riwayatPengajuan',
-            ])
-            ->orderBy('tgl_mulai_tugas', 'desc');
+            ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
             ->query(
-                $this->getTableQuery()->latest('penugasans.created_at')
+                $this->getTableQuery()
             )
+            ->defaultSort('penugasans.created_at', 'desc')
             ->defaultPaginationPageOption(10)
             ->paginationPageOptions([5, 10, 25])
             ->headerActions([
@@ -103,7 +104,7 @@ class PenugasanDisetujuiTable extends BaseWidget
                     ->badge()
                     ->label('Tanggal Diajukan'),
                 TextColumn::make('tgl_perjadin')
-                    ->sortable()
+                    ->sortable(['tgl_mulai_tugas', 'tgl_akhir_tugas'])
                     ->badge()
                     ->label('Tanggal Perjadin'),
             ])
@@ -144,7 +145,13 @@ class PenugasanDisetujuiTable extends BaseWidget
                 SelectFilter::make('tahun')
                     ->label('Tahun Tugas')
                     ->options(function () {
-                        $years = Penugasan::selectRaw('DISTINCT YEAR(tgl_mulai_tugas) as year')
+                        $conn = Penugasan::query()->getConnection();
+                        $driver = $conn instanceof Connection ? $conn->getDriverName() : 'mysql';
+                        $yearExpr = $driver === 'sqlite'
+                            ? "CAST(strftime('%Y', tgl_mulai_tugas) AS INTEGER)"
+                            : 'YEAR(tgl_mulai_tugas)';
+
+                        $years = Penugasan::selectRaw("DISTINCT {$yearExpr} as year")
                             ->whereNotNull('tgl_mulai_tugas')
                             ->orderByDesc('year')
                             ->pluck('year', 'year')

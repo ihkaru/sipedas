@@ -68,7 +68,13 @@ class PenugasanResource extends Resource
             SelectFilter::make('tahun_dibuat')
                 ->label('Tahun Dibuat')
                 ->options(function () {
-                    $years = Penugasan::selectRaw('DISTINCT YEAR(created_at) as year')
+                    $conn = Penugasan::query()->getConnection();
+                    $driver = $conn instanceof \Illuminate\Database\Connection ? $conn->getDriverName() : 'mysql';
+                    $yearExpr = $driver === 'sqlite'
+                        ? "CAST(strftime('%Y', created_at) AS INTEGER)"
+                        : 'YEAR(created_at)';
+
+                    $years = Penugasan::selectRaw("DISTINCT {$yearExpr} as year")
                         ->whereNotNull('created_at')
                         ->orderByDesc('year')
                         ->pluck('year', 'year')
@@ -860,7 +866,7 @@ class PenugasanResource extends Resource
                     ->badge()
                     ->label('Tanggal Perjadin')
                     ->toggleable()
-                    ->sortable(),
+                    ->sortable(['tgl_mulai_tugas', 'tgl_akhir_tugas']),
                 Tables\Columns\TextColumn::make('tbh_hari_jalan_awal')
                     ->label('Tambah Hari Perjalanan Awal')
                     ->numeric()
