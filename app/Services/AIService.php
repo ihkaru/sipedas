@@ -18,7 +18,7 @@ class AIService
     {
         $this->baseUrl = rtrim(config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
         $this->apiKey = config('services.ai.api_key', 'sk-af6376fcf20b4a148672456a6cae1902');
-        $this->model = config('services.ai.model', 'gemini-3.7-flash');
+        $this->model = config('services.ai.model', 'default-low');
         $this->timeout = (int) config('services.ai.timeout', 60);
         $this->executionTimeLimit = (int) config('services.ai.execution_time_limit', 120);
     }

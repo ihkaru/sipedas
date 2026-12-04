@@ -18,7 +18,7 @@ class AIServiceTest extends TestCase
         parent::setUp();
         Config::set('services.ai.base_url', 'https://ai.example.com/v1');
         Config::set('services.ai.api_key', 'test-key');
-        Config::set('services.ai.model', 'gemini-3.7-flash');
+        Config::set('services.ai.model', 'default-low');
         Config::set('services.ai.timeout', 25);
         Config::set('services.ai.execution_time_limit', 120);
     }
