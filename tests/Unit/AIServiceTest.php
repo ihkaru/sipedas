@@ -19,6 +19,10 @@ class AIServiceTest extends TestCase
         Config::set('services.ai.base_url', 'https://ai.example.com/v1');
         Config::set('services.ai.api_key', 'test-key');
         Config::set('services.ai.model', 'default-low');
+        Config::set('services.ai.fallback_models', '');
+        Config::set('services.ai.fallback_base_url', null);
+        Config::set('services.ai.fallback_api_key', null);
+        Config::set('services.ai.fallback_model', null);
         Config::set('services.ai.timeout', 25);
         Config::set('services.ai.execution_time_limit', 120);
     }
@@ -85,6 +89,79 @@ class AIServiceTest extends TestCase
 
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Permintaan ke AI Service melebihi batas waktu (timeout). Silakan periksa jaringan atau coba beberapa saat lagi.');
+
+        $service->generateStructuredReport([], [
+            'kegiatan_nama' => 'Uji Coba Lapangan',
+            'nomor_surat_tugas' => '123/ST/2026',
+        ]);
+    }
+
+    public function test_aiservice_fails_over_to_fallback_gateway_and_handles_trailing_sse_done(): void
+    {
+        Config::set('services.ai.fallback_base_url', 'https://router.example.com/v1');
+        Config::set('services.ai.fallback_api_key', 'fallback-key');
+        Config::set('services.ai.fallback_model', 'openrouter-free');
+
+        $mockPayload = [
+            'dasar_pelaksanaan' => '123/ST/2026',
+            'moda_transportasi' => 'Kendaraan Pribadi',
+            'daerah_dikunjungi' => 'Kecamatan Mempawah Timur',
+            'tabel_kegiatan' => [],
+            'ringkasan' => 'Berhasil via fallback gateway.',
+            'kesimpulan' => 'Selesai.',
+            'tindak_lanjut' => '-',
+        ];
+
+        $routerRawBody = "\n" . json_encode([
+            'choices' => [
+                [
+                    'message' => [
+                        'content' => json_encode($mockPayload),
+                    ],
+                ],
+            ],
+        ]) . "data: [DONE]\n\n";
+
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => Http::response([
+                'error' => [
+                    'code' => 'pool_cooldown',
+                    'type' => 'rate_limit_error',
+                    'message' => 'All eligible accounts for model "gemini-4-hydrogen" are temporarily in rate-limit/overload cooldown',
+                ],
+            ], 429),
+            'https://router.example.com/v1/chat/completions' => Http::response($routerRawBody, 200, [
+                'Content-Type' => 'application/json',
+            ]),
+        ]);
+
+        $service = new AIService();
+        $result = $service->generateStructuredReport([], [
+            'kegiatan_nama' => 'Uji Coba Lapangan',
+            'nomor_surat_tugas' => '123/ST/2026',
+        ]);
+
+        $this->assertEquals('Berhasil via fallback gateway.', $result['ringkasan']);
+    }
+
+    public function test_aiservice_throws_user_friendly_message_when_all_providers_hit_rate_limit(): void
+    {
+        Config::set('services.ai.fallback_models', 'gemini-4-neon');
+
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => Http::response([
+                'error' => [
+                    'code' => 'pool_cooldown',
+                    'type' => 'rate_limit_error',
+                    'message' => 'Individual quota reached.',
+                ],
+            ], 429),
+        ]);
+
+        $service = new AIService();
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('Layanan AI sedang mencapai batas kuota atau sibuk.');
 
         $service->generateStructuredReport([], [
             'kegiatan_nama' => 'Uji Coba Lapangan',

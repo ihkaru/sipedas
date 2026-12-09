@@ -11,16 +11,323 @@ class AIService
     protected string $baseUrl;
     protected string $apiKey;
     protected string $model;
+    /** @var array<int, string> */
+    protected array $fallbackModels = [];
+    protected ?string $fallbackBaseUrl = null;
+    protected ?string $fallbackApiKey = null;
+    protected ?string $fallbackModel = null;
     protected int $timeout;
     protected int $executionTimeLimit;
 
     public function __construct()
     {
-        $this->baseUrl = rtrim(config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
-        $this->apiKey = config('services.ai.api_key', 'sk-af6376fcf20b4a148672456a6cae1902');
-        $this->model = config('services.ai.model', 'default-low');
+        $this->baseUrl = rtrim((string) config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
+        $this->apiKey = (string) config('services.ai.api_key', 'sk-af6376fcf20b4a148672456a6cae1902');
+        $this->model = (string) config('services.ai.model', 'default-low');
+
+        $rawFallbackModels = config('services.ai.fallback_models', '');
+        if (is_array($rawFallbackModels)) {
+            $models = $rawFallbackModels;
+        } elseif (is_string($rawFallbackModels) && trim($rawFallbackModels) !== '') {
+            $models = explode(',', $rawFallbackModels);
+        } else {
+            $models = [];
+        }
+
+        $this->fallbackModels = array_values(array_filter(
+            array_map(static fn ($m): string => trim((string) $m), $models),
+            static fn (string $m): bool => $m !== ''
+        ));
+
+        $fallbackBaseUrl = config('services.ai.fallback_base_url');
+        $this->fallbackBaseUrl = is_string($fallbackBaseUrl) && trim($fallbackBaseUrl) !== ''
+            ? rtrim(trim($fallbackBaseUrl), '/')
+            : null;
+
+        $fallbackApiKey = config('services.ai.fallback_api_key');
+        $this->fallbackApiKey = is_string($fallbackApiKey) && trim($fallbackApiKey) !== ''
+            ? trim($fallbackApiKey)
+            : null;
+
+        $fallbackModel = config('services.ai.fallback_model');
+        $this->fallbackModel = is_string($fallbackModel) && trim($fallbackModel) !== ''
+            ? trim($fallbackModel)
+            : null;
+
         $this->timeout = (int) config('services.ai.timeout', 60);
         $this->executionTimeLimit = (int) config('services.ai.execution_time_limit', 120);
+    }
+
+    /**
+     * Resolve ordered list of AI provider targets (primary model, fallback models, fallback gateway).
+     *
+     * @return array<int, array{name: string, base_url: string, api_key: string, model: string}>
+     */
+    protected function resolveProviderTargets(): array
+    {
+        $targets = [
+            [
+                'name' => 'primary',
+                'base_url' => $this->baseUrl,
+                'api_key' => $this->apiKey,
+                'model' => $this->model,
+            ],
+        ];
+
+        $seen = [$this->baseUrl . '|' . $this->model => true];
+
+        foreach ($this->fallbackModels as $fallbackModel) {
+            $key = $this->baseUrl . '|' . $fallbackModel;
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $targets[] = [
+                'name' => 'primary-fallback-model',
+                'base_url' => $this->baseUrl,
+                'api_key' => $this->apiKey,
+                'model' => $fallbackModel,
+            ];
+        }
+
+        if ($this->fallbackBaseUrl !== null && $this->fallbackModel !== null) {
+            $key = $this->fallbackBaseUrl . '|' . $this->fallbackModel;
+            if (!isset($seen[$key])) {
+                $targets[] = [
+                    'name' => 'fallback-gateway',
+                    'base_url' => $this->fallbackBaseUrl,
+                    'api_key' => $this->fallbackApiKey ?? $this->apiKey,
+                    'model' => $this->fallbackModel,
+                ];
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Determine whether an upstream HTTP failure is transient/rate-limited and eligible for failover.
+     */
+    protected function isFailoverEligibleFailure(int $status, string $body): bool
+    {
+        if (in_array($status, [429, 500, 502, 503, 504, 520, 522, 524], true)) {
+            return true;
+        }
+
+        $lower = strtolower($body);
+
+        return str_contains($lower, 'pool_cooldown')
+            || str_contains($lower, 'rate_limit')
+            || str_contains($lower, 'quota reached')
+            || str_contains($lower, 'overload');
+    }
+
+    /**
+     * Determine whether an error represents quota/rate-limit exhaustion.
+     */
+    protected function isRateLimitFailure(int $status, string $body): bool
+    {
+        if ($status === 429) {
+            return true;
+        }
+
+        $lower = strtolower($body);
+
+        return str_contains($lower, 'pool_cooldown')
+            || str_contains($lower, 'rate_limit_error')
+            || str_contains($lower, 'individual quota reached');
+    }
+
+    /**
+     * Decode OpenAI-compatible HTTP response body, tolerating leading whitespace or trailing SSE [DONE] markers.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function decodeApiResponseBody(string $rawBody): ?array
+    {
+        $trimmed = trim($rawBody);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $decoded = json_decode($trimmed, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            return $decoded;
+        }
+
+        // Some OpenAI-compatible routers append "data: [DONE]" even on non-streaming completions.
+        $cleaned = preg_replace('/\s*data:\s*\[DONE\]\s*$/i', '', $trimmed);
+        if (is_string($cleaned)) {
+            $cleaned = trim($cleaned);
+            $decoded = json_decode($cleaned, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Clean and decode structured JSON content returned by an LLM.
+     *
+     * @return array<string, mixed>
+     * @throws Exception
+     */
+    protected function parseStructuredJsonContent(string $content): array
+    {
+        $contentCleaned = trim($content);
+        if (str_starts_with($contentCleaned, '```json')) {
+            $contentCleaned = substr($contentCleaned, 7);
+        } elseif (str_starts_with($contentCleaned, '```')) {
+            $contentCleaned = substr($contentCleaned, 3);
+        }
+        if (str_ends_with($contentCleaned, '```')) {
+            $contentCleaned = substr($contentCleaned, 0, -3);
+        }
+        $contentCleaned = trim($contentCleaned);
+
+        $parsedJson = json_decode($contentCleaned, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($parsedJson)) {
+            return $parsedJson;
+        }
+
+        // Fallback: extract outermost JSON object if the model wrapped it with commentary
+        $firstBrace = strpos($contentCleaned, '{');
+        $lastBrace = strrpos($contentCleaned, '}');
+        if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+            $candidate = substr($contentCleaned, $firstBrace, $lastBrace - $firstBrace + 1);
+            $parsedCandidate = json_decode($candidate, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($parsedCandidate)) {
+                return $parsedCandidate;
+            }
+        }
+
+        throw new Exception("Failed to parse JSON from LLM: " . json_last_error_msg() . "\nRaw response: " . $content);
+    }
+
+    /**
+     * Send a chat completion request expecting a structured JSON response, with automatic failover.
+     *
+     * @return array<string, mixed>
+     * @throws Exception
+     */
+    protected function requestJsonCompletion(string $systemPrompt, string $userPrompt, string $contextLabel): array
+    {
+        $timeout = $this->prepareExecutionEnvironment();
+        $targets = $this->resolveProviderTargets();
+        $totalTargets = count($targets);
+
+        $lastException = null;
+        $sawRateLimit = false;
+        $sawTimeout = false;
+
+        foreach ($targets as $index => $target) {
+            $hasNextTarget = ($index + 1) < $totalTargets;
+
+            try {
+                Log::info("AIService ({$contextLabel}): Sending request to {$target['name']} ({$target['base_url']}) using model {$target['model']} (timeout: {$timeout}s)...");
+
+                $response = Http::withHeaders([
+                    'Authorization' => "Bearer {$target['api_key']}",
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout($timeout)
+                ->post("{$target['base_url']}/chat/completions", [
+                    'model' => $target['model'],
+                    'stream' => false,
+                    'messages' => [
+                        [
+                            'role' => 'system',
+                            'content' => $systemPrompt,
+                        ],
+                        [
+                            'role' => 'user',
+                            'content' => $userPrompt,
+                        ],
+                    ],
+                    'response_format' => ['type' => 'json_object'],
+                ]);
+
+                if ($response->failed()) {
+                    $status = $response->status();
+                    $body = $response->body();
+                    $isRateLimit = $this->isRateLimitFailure($status, $body);
+                    if ($isRateLimit) {
+                        $sawRateLimit = true;
+                    }
+
+                    $errorMsg = "LLM request failed with status: {$status} - {$body}";
+                    if ($hasNextTarget && $this->isFailoverEligibleFailure($status, $body)) {
+                        Log::warning("AIService ({$contextLabel}): {$target['name']} ({$target['model']}) returned HTTP {$status}, failing over to next target.", [
+                            'status' => $status,
+                            'body_preview' => substr($body, 0, 300),
+                        ]);
+                        $lastException = new Exception($errorMsg);
+                        continue;
+                    }
+
+                    throw new Exception($errorMsg);
+                }
+
+                $result = $this->decodeApiResponseBody($response->body());
+                $content = is_array($result) ? (string) ($result['choices'][0]['message']['content'] ?? '') : '';
+
+                Log::info("AIService ({$contextLabel}): Received response from {$target['name']}.", [
+                    'model' => $target['model'],
+                    'content_length' => strlen($content),
+                ]);
+
+                if (trim($content) === '') {
+                    throw new Exception("LLM returned empty content from {$target['name']} ({$target['model']}).");
+                }
+
+                return $this->parseStructuredJsonContent($content);
+            } catch (\Throwable $e) {
+                $isTimeout = $e instanceof \Illuminate\Http\Client\ConnectionException
+                    || str_contains($e->getMessage(), 'timed out')
+                    || str_contains($e->getMessage(), 'cURL error 28');
+
+                if ($isTimeout) {
+                    $sawTimeout = true;
+                }
+
+                Log::error("AIService ({$contextLabel}) Error on {$target['name']} ({$target['model']}): " . $e->getMessage(), [
+                    'exception' => get_class($e),
+                ]);
+
+                $lastException = $e;
+
+                if ($hasNextTarget && ($isTimeout || str_contains($e->getMessage(), 'empty content') || str_contains($e->getMessage(), 'Failed to parse JSON'))) {
+                    Log::warning("AIService ({$contextLabel}): Failing over to next AI provider target after transient/parse error.");
+                    continue;
+                }
+
+                break;
+            }
+        }
+
+        if ($sawRateLimit) {
+            throw new Exception(
+                "Layanan AI sedang mencapai batas kuota atau sibuk. Silakan coba beberapa saat lagi atau hubungi tim IPDS.",
+                0,
+                $lastException
+            );
+        }
+
+        if ($sawTimeout) {
+            throw new Exception(
+                "Permintaan ke AI Service melebihi batas waktu (timeout). Silakan periksa jaringan atau coba beberapa saat lagi.",
+                0,
+                $lastException
+            );
+        }
+
+        if ($lastException instanceof Exception) {
+            throw $lastException;
+        }
+
+        throw new Exception($lastException?->getMessage() ?? 'Terjadi kesalahan pada AI Service.', 0, $lastException);
     }
 
     /**
@@ -51,68 +358,12 @@ class AIService
     public function generateStructuredReport(array $rawInput, array $metaContext): array
     {
         $prompt = $this->buildPrompt($rawInput, $metaContext);
-        $timeout = $this->prepareExecutionEnvironment();
 
-        try {
-            Log::info("AIService: Sending request to LLM using model {$this->model} (timeout: {$timeout}s)...");
-            
-            $response = Http::withHeaders([
-                'Authorization' => "Bearer {$this->apiKey}",
-                'Content-Type' => 'application/json',
-            ])
-            ->timeout($timeout)
-            ->post("{$this->baseUrl}/chat/completions", [
-                'model' => $this->model,
-                'messages' => [
-                    [
-                        'role' => 'system',
-                        'content' => 'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
-                    ],
-                    [
-                        'role' => 'user',
-                        'content' => $prompt,
-                    ]
-                ],
-                'response_format' => ['type' => 'json_object']
-            ]);
-
-            if ($response->failed()) {
-                throw new Exception("LLM request failed with status: " . $response->status() . " - " . $response->body());
-            }
-
-            $result = $response->json();
-            $content = $result['choices'][0]['message']['content'] ?? '';
-            
-            Log::info("AIService: Received response from LLM.", ['content_length' => strlen($content)]);
-
-            // Clean markdown code blocks if present
-            $contentCleaned = trim($content);
-            if (str_starts_with($contentCleaned, '```json')) {
-                $contentCleaned = substr($contentCleaned, 7);
-            }
-            if (str_ends_with($contentCleaned, '```')) {
-                $contentCleaned = substr($contentCleaned, 0, -3);
-            }
-            $contentCleaned = trim($contentCleaned);
-
-            $parsedJson = json_decode($contentCleaned, true);
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new Exception("Failed to parse JSON from LLM: " . json_last_error_msg() . "\nRaw response: " . $content);
-            }
-
-            return $parsedJson;
-
-        } catch (\Throwable $e) {
-            Log::error("AIService Error: " . $e->getMessage(), [
-                'exception' => get_class($e),
-            ]);
-
-            if ($e instanceof \Illuminate\Http\Client\ConnectionException || str_contains($e->getMessage(), 'timed out') || str_contains($e->getMessage(), 'cURL error 28')) {
-                throw new Exception("Permintaan ke AI Service melebihi batas waktu (timeout). Silakan periksa jaringan atau coba beberapa saat lagi.", 0, $e);
-            }
-
-            throw $e;
-        }
+        return $this->requestJsonCompletion(
+            'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
+            $prompt,
+            'Harian'
+        );
     }
 
     /**
@@ -242,68 +493,12 @@ PROMPT;
     public function generatePeriodicStructuredReport(array $periodikData, array $metaContext): array
     {
         $prompt = $this->buildPeriodicPrompt($periodikData, $metaContext);
-        $timeout = $this->prepareExecutionEnvironment();
 
-        try {
-            Log::info("AIService: Sending periodic report request to LLM using model {$this->model} (timeout: {$timeout}s)...");
-            
-            $response = Http::withHeaders([
-                'Authorization' => "Bearer {$this->apiKey}",
-                'Content-Type' => 'application/json',
-            ])
-            ->timeout($timeout)
-            ->post("{$this->baseUrl}/chat/completions", [
-                'model' => $this->model,
-                'messages' => [
-                    [
-                        'role' => 'system',
-                        'content' => 'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
-                    ],
-                    [
-                        'role' => 'user',
-                        'content' => $prompt,
-                    ]
-                ],
-                'response_format' => ['type' => 'json_object']
-            ]);
-
-            if ($response->failed()) {
-                throw new Exception("LLM request failed with status: " . $response->status() . " - " . $response->body());
-            }
-
-            $result = $response->json();
-            $content = $result['choices'][0]['message']['content'] ?? '';
-            
-            Log::info("AIService: Received response from LLM (Periodic).", ['content_length' => strlen($content)]);
-
-            // Clean markdown code blocks if present
-            $contentCleaned = trim($content);
-            if (str_starts_with($contentCleaned, '```json')) {
-                $contentCleaned = substr($contentCleaned, 7);
-            }
-            if (str_ends_with($contentCleaned, '```')) {
-                $contentCleaned = substr($contentCleaned, 0, -3);
-            }
-            $contentCleaned = trim($contentCleaned);
-
-            $parsedJson = json_decode($contentCleaned, true);
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new Exception("Failed to parse JSON from LLM: " . json_last_error_msg() . "\nRaw response: " . $content);
-            }
-
-            return $parsedJson;
-
-        } catch (\Throwable $e) {
-            Log::error("AIService Periodic Error: " . $e->getMessage(), [
-                'exception' => get_class($e),
-            ]);
-
-            if ($e instanceof \Illuminate\Http\Client\ConnectionException || str_contains($e->getMessage(), 'timed out') || str_contains($e->getMessage(), 'cURL error 28')) {
-                throw new Exception("Permintaan ke AI Service melebihi batas waktu (timeout). Silakan periksa jaringan atau coba beberapa saat lagi.", 0, $e);
-            }
-
-            throw $e;
-        }
+        return $this->requestJsonCompletion(
+            'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
+            $prompt,
+            'Periodik'
+        );
     }
 
     /**
@@ -405,64 +600,10 @@ Keluarkan HANYA JSON valid dengan struktur yang sama seperti tabel saat ini:
 }
 PROMPT;
 
-        $timeout = $this->prepareExecutionEnvironment();
-
-        try {
-            Log::info("AIService: Sending report revision request to LLM using model {$this->model} (timeout: {$timeout}s)...");
-            
-            $response = Http::withHeaders([
-                'Authorization' => "Bearer {$this->apiKey}",
-                'Content-Type' => 'application/json',
-            ])
-            ->timeout($timeout)
-            ->post("{$this->baseUrl}/chat/completions", [
-                'model' => $this->model,
-                'messages' => [
-                    [
-                        'role' => 'system',
-                        'content' => 'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi BPS. Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk revisi.',
-                    ],
-                    [
-                        'role' => 'user',
-                        'content' => $prompt,
-                    ]
-                ],
-                'response_format' => ['type' => 'json_object']
-            ]);
-
-            if ($response->failed()) {
-                throw new Exception("LLM request failed with status: " . $response->status() . " - " . $response->body());
-            }
-
-            $result = $response->json();
-            $content = $result['choices'][0]['message']['content'] ?? '';
-            
-            $contentCleaned = trim($content);
-            if (str_starts_with($contentCleaned, '```json')) {
-                $contentCleaned = substr($contentCleaned, 7);
-            }
-            if (str_ends_with($contentCleaned, '```')) {
-                $contentCleaned = substr($contentCleaned, 0, -3);
-            }
-            $contentCleaned = trim($contentCleaned);
-
-            $parsedJson = json_decode($contentCleaned, true);
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new Exception("Failed to parse LLM revision JSON response: " . json_last_error_msg());
-            }
-
-            return $parsedJson;
-
-        } catch (\Throwable $e) {
-            Log::error("AIService Revision Error: " . $e->getMessage(), [
-                'exception' => get_class($e),
-            ]);
-
-            if ($e instanceof \Illuminate\Http\Client\ConnectionException || str_contains($e->getMessage(), 'timed out') || str_contains($e->getMessage(), 'cURL error 28')) {
-                throw new Exception("Permintaan ke AI Service melebihi batas waktu (timeout). Silakan periksa jaringan atau coba beberapa saat lagi.", 0, $e);
-            }
-
-            throw $e;
-        }
+        return $this->requestJsonCompletion(
+            'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi BPS. Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk revisi.',
+            $prompt,
+            'Revisi'
+        );
     }
 }
