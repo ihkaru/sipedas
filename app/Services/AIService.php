@@ -331,15 +331,35 @@ class AIService
     }
 
     /**
+     * Determine whether PHP is running inside a long-lived worker process (FrankenPHP / Laravel Octane).
+     */
+    protected function isLongRunningWorker(): bool
+    {
+        return (bool) ($_SERVER['FRANKENPHP_WORKER'] ?? $_ENV['FRANKENPHP_WORKER'] ?? false)
+            || (bool) ($_SERVER['LARAVEL_OCTANE'] ?? $_ENV['LARAVEL_OCTANE'] ?? false);
+    }
+
+    /**
      * Prepare environment execution time limit before making heavy external AI requests.
-     * Ensures script execution time is extended, or bounds HTTP timeout to prevent uncatchable FatalError.
+     * Extends finite execution limits on per-request SAPIs (e.g., PHP-FPM) without ever
+     * capping unlimited (0) limits or arming cumulative execution timers on long-lived workers.
      */
     public function prepareExecutionEnvironment(): int
     {
-        @set_time_limit($this->executionTimeLimit);
-        @ini_set('max_execution_time', (string) $this->executionTimeLimit);
-
         $currentMaxExec = (int) ini_get('max_execution_time');
+
+        // Never downgrade unlimited (0) execution time or poison long-lived FrankenPHP/Octane workers
+        // with a finite timer that accumulates across subsequent unrelated HTTP requests.
+        if (
+            ! $this->isLongRunningWorker()
+            && $currentMaxExec > 0
+            && $this->executionTimeLimit > $currentMaxExec
+        ) {
+            @set_time_limit($this->executionTimeLimit);
+            @ini_set('max_execution_time', (string) $this->executionTimeLimit);
+            $currentMaxExec = (int) ini_get('max_execution_time');
+        }
+
         if ($currentMaxExec > 0 && $this->timeout >= $currentMaxExec) {
             return max(5, $currentMaxExec - 3);
         }
