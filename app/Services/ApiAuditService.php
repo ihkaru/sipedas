@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ApiAuditLog;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 
 class ApiAuditService
 {
@@ -28,10 +29,10 @@ class ApiAuditService
             'api_key_id' => $apiKey?->id,
             'action' => $action,
             'method' => $request->method(),
-            'endpoint' => '/' . ltrim($request->path(), '/'),
+            'endpoint' => '/'.ltrim($request->path(), '/'),
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
-            'payload' => $request->except(['api_key', 'token', 'password']),
+            'payload' => self::sanitizePayload($request->except(['api_key', 'token', 'password'])),
             'response_status' => $statusCode,
             'target_model' => $targetModel,
             'target_id' => $targetId,
@@ -39,5 +40,35 @@ class ApiAuditService
             'state_after' => $stateAfter,
             'is_reversible' => $isReversible,
         ]);
+    }
+
+    /**
+     * Pastikan payload aman untuk JSON encoding (konversi UploadedFile / SplFileInfo menjadi metadata).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected static function sanitizePayload(array $data): array
+    {
+        $sanitized = [];
+        foreach ($data as $key => $value) {
+            if ($value instanceof UploadedFile) {
+                $sanitized[$key] = [
+                    'uploaded_file' => $value->getClientOriginalName(),
+                    'mime' => $value->getClientMimeType(),
+                    'size' => $value->getSize(),
+                ];
+            } elseif ($value instanceof \SplFileInfo) {
+                $sanitized[$key] = $value->getFilename();
+            } elseif (is_array($value)) {
+                $sanitized[$key] = self::sanitizePayload($value);
+            } elseif (is_resource($value)) {
+                $sanitized[$key] = '[resource]';
+            } else {
+                $sanitized[$key] = $value;
+            }
+        }
+
+        return $sanitized;
     }
 }

@@ -50,4 +50,15 @@ class CetakRouteTest extends TestCase
         $this->assertStringContainsString('bulan=10', $url);
         $this->assertStringContainsString('jenis_kegiatan=SURVEI', $url);
     }
+
+    public function test_cetak_laporan_perjadin_route_is_defined(): void
+    {
+        $this->assertTrue(Route::has('cetak.laporan-perjadin'), 'Route [cetak.laporan-perjadin] must be registered in routes/web.php');
+
+        $url = route('cetak.laporan-perjadin', [
+            'penugasan_id' => 6695,
+        ]);
+
+        $this->assertStringContainsString('/cetak/laporan-perjadin/6695', $url);
+    }
 }

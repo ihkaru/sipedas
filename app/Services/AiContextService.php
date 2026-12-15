@@ -19,7 +19,7 @@ class AiContextService
         $userName = $apiKey->user?->name ?? 'System User';
         $userEmail = $apiKey->user?->email ?? '-';
         $currentYear = date('Y');
-        
+
         $sbmlSensus = Setting::where('key', 'STANDAR_BIAYA_MASUKAN_LAINNYA_NON_PNS_OB_PETUGAS_PENDATAAN_LAPANGAN_SENSUS')->value('value') ?? 4694000;
         $sbmlSurvei = Setting::where('key', 'STANDAR_BIAYA_MASUKAN_LAINNYA_NON_PNS_OB_PETUGAS_PENDATAAN_LAPANGAN_SURVEI')->value('value') ?? 3353000;
         $formattedSbmlSensus = number_format($sbmlSensus, 0, ',', '.');
@@ -848,7 +848,57 @@ else:
 
 ---
 
-## 7. PANDUAN PENANGANAN ERROR & SELF-HEALING AI
+## 7. LAPORAN PERJALANAN DINAS AGENTIC API & CETAK RESMI
+
+Semua Penugasan kini mendukung siklus penuh *Laporan Perjalanan Dinas* secara agentic:
+
+1. **Identitas Pegawai Lengkap (`pangkat_golongan`)**:
+   - `GET {$baseUrl}/pegawais/{nip}` dan `GET {$baseUrl}/penugasan/{id}` kini menyertakan `pangkat`, `golongan`, dan `pangkat_golongan` lengkap (mis. `"Penata Muda (III/a)"`).
+   - `GET {$baseUrl}/penugasan/{id}` juga menyertakan `dokumen.laporan_perjadin` (`sudah_dibuat`, `status`, `url_api`, `url_cetak`, `url_cetak_pdf`).
+2. **Ambil Status, Konteks, Preset Rute & Ready Template**:
+   - `GET {$baseUrl}/penugasan/{id}/laporan-perjadin` -> Mengembalikan identitas ST/SPD, wilayah tugas, saran desa/rute, serta `agent_discovery.ready_template` yang siap diedit/dikirim kembali.
+3. **Dry-Run Validasi (Zero Mutation)**:
+   - `POST {$baseUrl}/penugasan/{id}/laporan-perjadin/check` -> Memvalidasi `tabel_kegiatan`, `uraian_kegiatan`, `harian`/`items`, `periodik`, atau `foto_base64` tanpa menulis ke DB.
+4. **Simpan / Perbarui Laporan (`POST` / `PUT` / `PATCH`)**:
+   - Endpoint: `POST {$baseUrl}/penugasan/{id}/laporan-perjadin` (mendukung header `Idempotency-Key` & `multipart/form-data` atau JSON).
+   - Menerima mode fleksibel:
+     * `tabel_kegiatan`: array `[{tanggal, waktu, uraian_kegiatan, masalah/solusi atau permasalahan_pemecahan, keterangan}]`
+     * Ringkas 1 baris: `{uraian_kegiatan, masalah, solusi, keterangan}`
+     * Mode `harian` / `periodik` dengan optional `"use_ai": true`
+   - Lampiran foto: upload multipart (`foto_files[]` / `foto[]`), `foto_base64[]` (data URI), atau `foto_dokumentasi[]`. Set `replace_photos: true` untuk mengganti semua foto lama.
+5. **Hapus & Rollback**:
+   - `DELETE {$baseUrl}/penugasan/{id}/laporan-perjadin` (tercatat reversibel di `ApiAuditLog`).
+6. **Cetak Resmi F4 (215mm x 330mm)**:
+   - HTML Print Preview: `GET /cetak/laporan-perjadin/{penugasan_id}`
+   - PDF Stream / Download: `GET /cetak/laporan-perjadin/{penugasan_id}?format=pdf&download=1`
+
+```bash
+# Simpan Laporan Perjadin + Foto Base64 via API
+curl -s -X POST "{$baseUrl}/penugasan/123/laporan-perjadin" \
+  -H "X-API-KEY: {$keyToken}" \
+  -H "Idempotency-Key: lap-123-v1" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tanggal_laporan": "2026-11-10",
+    "tabel_kegiatan": [
+      {
+        "tanggal": "2026-11-10",
+        "waktu": "08.00 - 12.00",
+        "uraian_kegiatan": "Koordinasi dan pengawasan lapangan pendataan di Kec. Segedong.",
+        "masalah": "Responden sedang berada di kebun pada pagi hari",
+        "solusi": "Penjadwalan ulang kunjungan siang dan konfirmasi via perangkat desa",
+        "keterangan": "3 rumah tangga sampel berhasil diverifikasi"
+      }
+    ],
+    "ringkasan": "Pelaksanaan pengawasan berjalan lancar.",
+    "kesimpulan": "Target tercapai 100%.",
+    "tindak_lanjut": "Menyerahkan hasil pemeriksaan ke tim teknis."
+  }'
+```
+
+---
+
+## 8. PANDUAN PENANGANAN ERROR & SELF-HEALING AI
 
 - **`401 Unauthorized`**: Token API Key tidak valid / nonaktif. Pastikan header `X-API-KEY: {$keyToken}` terkirim.
 - **`404 Not Found`**: ID Kegiatan / Honor / Mitra tidak ada. Gunakan endpoint pencarian `q=...`.

@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\HonorTanggalService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ApiAuditLog extends Model
 {
@@ -43,7 +46,7 @@ class ApiAuditLog extends Model
      */
     public function executeRollback(?User $byUser = null, ?string $reason = null): array
     {
-        if (!$this->is_reversible) {
+        if (! $this->is_reversible) {
             throw new \RuntimeException("Aksi audit log #{$this->id} ({$this->action}) tidak dapat di-rollback secara logis.");
         }
 
@@ -56,7 +59,7 @@ class ApiAuditLog extends Model
                 $alokasiId = $this->target_id;
                 $alokasi = AlokasiHonor::find($alokasiId);
 
-                if (!$alokasi) {
+                if (! $alokasi) {
                     throw new \RuntimeException("Alokasi honor #{$alokasiId} tidak ditemukan atau telah dihapus sebelumnya.");
                 }
 
@@ -67,12 +70,12 @@ class ApiAuditLog extends Model
                 $alokasi->delete();
 
                 // Bersihkan nomor surat SPK jika tidak lagi dipakai alokasi lain
-                if ($spkId && !AlokasiHonor::where('surat_perjanjian_kerja_id', $spkId)->exists()) {
+                if ($spkId && ! AlokasiHonor::where('surat_perjanjian_kerja_id', $spkId)->exists()) {
                     NomorSurat::where('id', $spkId)->delete();
                 }
 
                 // Bersihkan nomor surat BAST jika tidak lagi dipakai alokasi lain
-                if ($bastId && !AlokasiHonor::where('surat_bast_id', $bastId)->exists()) {
+                if ($bastId && ! AlokasiHonor::where('surat_bast_id', $bastId)->exists()) {
                     NomorSurat::where('id', $bastId)->delete();
                 }
 
@@ -100,10 +103,10 @@ class ApiAuditLog extends Model
                         $bastId = $alokasi->surat_bast_id;
                         $alokasi->delete();
 
-                        if ($spkId && !AlokasiHonor::where('surat_perjanjian_kerja_id', $spkId)->exists()) {
+                        if ($spkId && ! AlokasiHonor::where('surat_perjanjian_kerja_id', $spkId)->exists()) {
                             NomorSurat::where('id', $spkId)->delete();
                         }
-                        if ($bastId && !AlokasiHonor::where('surat_bast_id', $bastId)->exists()) {
+                        if ($bastId && ! AlokasiHonor::where('surat_bast_id', $bastId)->exists()) {
                             NomorSurat::where('id', $bastId)->delete();
                         }
                         $deletedCount++;
@@ -125,7 +128,7 @@ class ApiAuditLog extends Model
 
             if ($this->action === 'DELETE_ALLOCATION') {
                 $stateBefore = $this->state_before;
-                if (!empty($stateBefore)) {
+                if (! empty($stateBefore)) {
                     // Pulihkan AlokasiHonor
                     unset($stateBefore['id']);
                     $restored = AlokasiHonor::create($stateBefore);
@@ -150,7 +153,7 @@ class ApiAuditLog extends Model
                 $oldNama = $this->state_before['nama'];
 
                 $currentKegiatan = KegiatanManmit::find($currentId);
-                if (!$currentKegiatan) {
+                if (! $currentKegiatan) {
                     throw new \RuntimeException("Kegiatan dengan ID '{$currentId}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -166,9 +169,9 @@ class ApiAuditLog extends Model
                 foreach ($honors as $honor) {
                     $currHonorId = $honor->id;
                     if (str_starts_with($currHonorId, $currentId)) {
-                        $origHonorId = $oldId . substr($currHonorId, strlen($currentId));
+                        $origHonorId = $oldId.substr($currHonorId, strlen($currentId));
                     } else {
-                        $origHonorId = \Illuminate\Support\Str::upper($oldId . '-' . $honor->jabatan . '-' . $honor->jenis_honor);
+                        $origHonorId = Str::upper($oldId.'-'.$honor->jabatan.'-'.$honor->jenis_honor);
                     }
 
                     $honorData = $honor->getAttributes();
@@ -203,7 +206,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_MITRA') {
                 $mitraId = $this->target_id;
                 $mitra = Mitra::find($mitraId);
-                if (!$mitra) {
+                if (! $mitra) {
                     throw new \RuntimeException("Mitra #{$mitraId} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -218,7 +221,7 @@ class ApiAuditLog extends Model
                     unset($stateBefore['kemitraan_status'], $stateBefore['kemitraan_tahun']);
                 }
 
-                if (!empty($stateBefore)) {
+                if (! empty($stateBefore)) {
                     $mitra->update($stateBefore);
                 }
 
@@ -238,7 +241,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_KEGIATAN_MANMIT') {
                 $id = $this->state_before['id'] ?? null;
                 $kegiatan = KegiatanManmit::find($id);
-                if (!$kegiatan) {
+                if (! $kegiatan) {
                     throw new \RuntimeException("Kegiatan Manmit '{$id}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -262,7 +265,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_HONOR') {
                 $id = $this->state_before['id'] ?? null;
                 $honor = Honor::find($id);
-                if (!$honor) {
+                if (! $honor) {
                     throw new \RuntimeException("Honor '{$id}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -272,7 +275,7 @@ class ApiAuditLog extends Model
 
                 // Jika tanggal_akhir_kegiatan dikembalikan, re-propagate ke alokasi dan nomor surat
                 if (isset($stateBefore['tanggal_akhir_kegiatan'])) {
-                    \App\Services\HonorTanggalService::propagate($honor);
+                    HonorTanggalService::propagate($honor);
                 }
 
                 $this->update([
@@ -291,7 +294,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'CREATE_PEGAWAI') {
                 $nip = $this->state_after['nip'] ?? null;
                 $pegawai = Pegawai::where('nip', $nip)->first();
-                if (!$pegawai) {
+                if (! $pegawai) {
                     throw new \RuntimeException("Pegawai NIP '{$nip}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -313,7 +316,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_PEGAWAI') {
                 $nip = $this->state_before['nip'] ?? null;
                 $pegawai = Pegawai::where('nip', $nip)->first();
-                if (!$pegawai) {
+                if (! $pegawai) {
                     throw new \RuntimeException("Pegawai NIP '{$nip}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -337,7 +340,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'CREATE_KEGIATAN_MANMIT') {
                 $kegiatanId = $this->state_after['id'] ?? null;
                 $kegiatan = KegiatanManmit::with('honors')->find($kegiatanId);
-                if (!$kegiatan) {
+                if (! $kegiatan) {
                     throw new \RuntimeException("Kegiatan Manmit '{$kegiatanId}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -363,8 +366,8 @@ class ApiAuditLog extends Model
 
             if ($this->action === 'DELETE_KEGIATAN_MANMIT') {
                 $kegiatanData = $this->state_before['kegiatan'] ?? null;
-                if (!$kegiatanData) {
-                    throw new \RuntimeException("Data kegiatan sebelumnya tidak ditemukan dalam log audit.");
+                if (! $kegiatanData) {
+                    throw new \RuntimeException('Data kegiatan sebelumnya tidak ditemukan dalam log audit.');
                 }
 
                 $kegiatanId = $kegiatanData['id'];
@@ -390,14 +393,14 @@ class ApiAuditLog extends Model
 
                 return [
                     'success' => true,
-                    'message' => "Master Kegiatan Manmit '{$kegiatanId}' beserta " . count($honorsData) . " pos honor berhasil dipulihkan.",
+                    'message' => "Master Kegiatan Manmit '{$kegiatanId}' beserta ".count($honorsData).' pos honor berhasil dipulihkan.',
                 ];
             }
 
             if ($this->action === 'CREATE_HONOR') {
                 $honorId = $this->state_after['id'] ?? null;
                 $honor = Honor::find($honorId);
-                if (!$honor) {
+                if (! $honor) {
                     throw new \RuntimeException("Honor '{$honorId}' tidak ditemukan untuk di-rollback.");
                 }
 
@@ -422,8 +425,8 @@ class ApiAuditLog extends Model
 
             if ($this->action === 'DELETE_HONOR') {
                 $honorData = $this->state_before;
-                if (!$honorData) {
-                    throw new \RuntimeException("Data honor sebelumnya tidak ditemukan dalam log audit.");
+                if (! $honorData) {
+                    throw new \RuntimeException('Data honor sebelumnya tidak ditemukan dalam log audit.');
                 }
 
                 $honorId = $honorData['id'];
@@ -450,7 +453,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_ALOKASI') {
                 $alokasiId = $this->target_id;
                 $alokasi = AlokasiHonor::find($alokasiId);
-                if (!$alokasi) {
+                if (! $alokasi) {
                     throw new \RuntimeException("Alokasi honor #{$alokasiId} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -481,7 +484,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'CREATE_MITRA') {
                 $mitraId = $this->target_id;
                 $mitra = Mitra::find($mitraId);
-                if (!$mitra) {
+                if (! $mitra) {
                     throw new \RuntimeException("Mitra #{$mitraId} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -507,8 +510,8 @@ class ApiAuditLog extends Model
 
             if ($this->action === 'DELETE_MITRA') {
                 $mitraData = $this->state_before['mitra'] ?? null;
-                if (!$mitraData) {
-                    throw new \RuntimeException("Data mitra sebelumnya tidak ditemukan dalam log audit.");
+                if (! $mitraData) {
+                    throw new \RuntimeException('Data mitra sebelumnya tidak ditemukan dalam log audit.');
                 }
 
                 $mitraId = $mitraData['id'];
@@ -540,8 +543,8 @@ class ApiAuditLog extends Model
 
             if ($this->action === 'DELETE_PEGAWAI') {
                 $pegawaiData = $this->state_before;
-                if (!$pegawaiData) {
-                    throw new \RuntimeException("Data pegawai sebelumnya tidak ditemukan dalam log audit.");
+                if (! $pegawaiData) {
+                    throw new \RuntimeException('Data pegawai sebelumnya tidak ditemukan dalam log audit.');
                 }
 
                 $nip = $pegawaiData['nip'] ?? null;
@@ -568,7 +571,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_KONTRAK') {
                 $id = $this->target_id;
                 $kontrak = NomorSurat::find($id);
-                if (!$kontrak) {
+                if (! $kontrak) {
                     throw new \RuntimeException("Dokumen Kontrak #{$id} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -576,7 +579,7 @@ class ApiAuditLog extends Model
                 $updates = [];
                 if (isset($stateBefore['tanggal_nomor'])) {
                     $updates['tanggal_nomor'] = $stateBefore['tanggal_nomor'];
-                    $updates['tahun'] = $stateBefore['tahun'] ?? \Illuminate\Support\Carbon::parse($stateBefore['tanggal_nomor'])->year;
+                    $updates['tahun'] = $stateBefore['tahun'] ?? Carbon::parse($stateBefore['tanggal_nomor'])->year;
                 }
                 if (isset($stateBefore['nomor'])) {
                     $updates['nomor'] = $stateBefore['nomor'];
@@ -605,7 +608,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_BAST') {
                 $id = $this->target_id;
                 $bast = NomorSurat::find($id);
-                if (!$bast) {
+                if (! $bast) {
                     throw new \RuntimeException("Dokumen BAST #{$id} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -613,7 +616,7 @@ class ApiAuditLog extends Model
                 $updates = [];
                 if (isset($stateBefore['tanggal_nomor'])) {
                     $updates['tanggal_nomor'] = $stateBefore['tanggal_nomor'];
-                    $updates['tahun'] = $stateBefore['tahun'] ?? \Illuminate\Support\Carbon::parse($stateBefore['tanggal_nomor'])->year;
+                    $updates['tahun'] = $stateBefore['tahun'] ?? Carbon::parse($stateBefore['tanggal_nomor'])->year;
                 }
                 if (isset($stateBefore['nomor'])) {
                     $updates['nomor'] = $stateBefore['nomor'];
@@ -653,10 +656,10 @@ class ApiAuditLog extends Model
                         $penugasan->save();
 
                         // Hapus nomor surat jika tidak lagi dipakai penugasan lain
-                        if ($stId && !Penugasan::where('surat_tugas_id', $stId)->exists()) {
+                        if ($stId && ! Penugasan::where('surat_tugas_id', $stId)->exists()) {
                             NomorSurat::where('id', $stId)->delete();
                         }
-                        if ($spdId && !Penugasan::where('surat_perjadin_id', $spdId)->exists()) {
+                        if ($spdId && ! Penugasan::where('surat_perjadin_id', $spdId)->exists()) {
                             NomorSurat::where('id', $spdId)->delete();
                         }
 
@@ -684,7 +687,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'UPDATE_PENUGASAN') {
                 $id = $this->target_id;
                 $penugasan = Penugasan::find($id);
-                if (!$penugasan) {
+                if (! $penugasan) {
                     throw new \RuntimeException("Penugasan #{$id} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -720,8 +723,8 @@ class ApiAuditLog extends Model
             if ($this->action === 'BATALKAN_PENUGASAN') {
                 $stateBefore = $this->state_before;
                 $pData = $stateBefore['penugasan'] ?? null;
-                if (!$pData) {
-                    throw new \RuntimeException("Data penugasan sebelum pembatalan tidak ditemukan dalam audit log.");
+                if (! $pData) {
+                    throw new \RuntimeException('Data penugasan sebelum pembatalan tidak ditemukan dalam audit log.');
                 }
 
                 // Filter hanya kolom-kolom tabel penugasans
@@ -737,13 +740,13 @@ class ApiAuditLog extends Model
                 $restored = Penugasan::create($cleanPData);
 
                 // Pulihkan status riwayat pengajuan
-                if (!empty($stateBefore['riwayat'])) {
+                if (! empty($stateBefore['riwayat'])) {
                     $rData = $stateBefore['riwayat'];
                     $riwayatColumns = [
                         'status', 'catatan_ditolak', 'catatan_butuh_perbaikan',
                         'last_status_timestamp', 'tgl_dibatalkan', 'tgl_arahan_revisi',
                         'tgl_dikirim', 'tgl_diterima', 'tgl_dibuat', 'tgl_dikumpulkan',
-                        'tgl_ditolak', 'tgl_pencairan'
+                        'tgl_ditolak', 'tgl_pencairan',
                     ];
                     $cleanRData = array_intersect_key($rData, array_flip($riwayatColumns));
                     RiwayatPengajuan::updateOrCreate(
@@ -753,11 +756,11 @@ class ApiAuditLog extends Model
                 }
 
                 // Pulihkan tujuan penugasan jika belum ada
-                if (!empty($stateBefore['tujuan']) && is_array($stateBefore['tujuan'])) {
-                    if (!TujuanSuratTugas::where('penugasan_id', $restored->id)->exists()) {
+                if (! empty($stateBefore['tujuan']) && is_array($stateBefore['tujuan'])) {
+                    if (! TujuanSuratTugas::where('penugasan_id', $restored->id)->exists()) {
                         $tujuanColumns = [
                             'level_tujuan_penugasan', 'prov_id', 'kabkot_id',
-                            'kecamatan_id', 'desa_kel_id', 'nama_tempat_tujuan'
+                            'kecamatan_id', 'desa_kel_id', 'nama_tempat_tujuan',
                         ];
                         foreach ($stateBefore['tujuan'] as $tItem) {
                             $cleanTItem = array_intersect_key($tItem, array_flip($tujuanColumns));
@@ -783,7 +786,7 @@ class ApiAuditLog extends Model
             if ($this->action === 'TRANSITION_PENUGASAN') {
                 $id = $this->target_id;
                 $penugasan = Penugasan::with('riwayatPengajuan')->find($id);
-                if (!$penugasan) {
+                if (! $penugasan) {
                     throw new \RuntimeException("Penugasan #{$id} tidak ditemukan untuk di-rollback.");
                 }
 
@@ -800,7 +803,7 @@ class ApiAuditLog extends Model
                     $stId = $penugasan->surat_tugas_id;
                     $penugasan->surat_tugas_id = null;
                     $penugasan->save();
-                    if (!Penugasan::where('surat_tugas_id', $stId)->exists()) {
+                    if (! Penugasan::where('surat_tugas_id', $stId)->exists()) {
                         NomorSurat::where('id', $stId)->delete();
                     }
                 }
@@ -809,7 +812,7 @@ class ApiAuditLog extends Model
                     $spdId = $penugasan->surat_perjadin_id;
                     $penugasan->surat_perjadin_id = null;
                     $penugasan->save();
-                    if (!Penugasan::where('surat_perjadin_id', $spdId)->exists()) {
+                    if (! Penugasan::where('surat_perjadin_id', $spdId)->exists()) {
                         NomorSurat::where('id', $spdId)->delete();
                     }
                 }
@@ -824,6 +827,54 @@ class ApiAuditLog extends Model
                 return [
                     'success' => true,
                     'message' => "Status penugasan #{$id} berhasil dikembalikan ke '{$stateBefore['status']}'.",
+                ];
+            }
+
+            if (in_array($this->action, ['CREATE_LAPORAN_PERJADIN', 'UPDATE_LAPORAN_PERJADIN', 'DELETE_LAPORAN_PERJADIN'], true)) {
+                $columns = ['penugasan_id', 'tanggal_laporan', 'isi_kegiatan', 'hasil_kegiatan', 'foto_dokumentasi'];
+                $jsonColumns = ['isi_kegiatan', 'hasil_kegiatan', 'foto_dokumentasi'];
+                $before = is_array($this->state_before) ? array_intersect_key($this->state_before, array_flip($columns)) : [];
+
+                foreach ($jsonColumns as $jsonCol) {
+                    if (isset($before[$jsonCol]) && is_string($before[$jsonCol])) {
+                        $decoded = json_decode($before[$jsonCol], true);
+                        if (json_last_error() === JSON_ERROR_NONE) {
+                            $before[$jsonCol] = $decoded;
+                        }
+                    }
+                }
+
+                if ($this->action === 'CREATE_LAPORAN_PERJADIN') {
+                    LaporanPerjadin::where('id', $this->target_id)->delete();
+                    $message = "Pembuatan laporan perjadin #{$this->target_id} berhasil dibatalkan (di-rollback).";
+                } elseif ($this->action === 'UPDATE_LAPORAN_PERJADIN') {
+                    $laporan = LaporanPerjadin::find($this->target_id);
+                    if (! $laporan) {
+                        throw new \RuntimeException("Laporan perjadin #{$this->target_id} tidak ditemukan untuk di-rollback.");
+                    }
+                    $laporan->update($before);
+                    $message = "Perubahan laporan perjadin #{$this->target_id} berhasil dikembalikan ke state sebelumnya.";
+                } else {
+                    if (empty($before['penugasan_id'])) {
+                        throw new \RuntimeException("Snapshot state_before laporan perjadin #{$this->target_id} tidak lengkap.");
+                    }
+                    $restored = LaporanPerjadin::updateOrCreate(
+                        ['penugasan_id' => $before['penugasan_id']],
+                        $before
+                    );
+                    $message = "Laporan perjadin untuk penugasan #{$restored->penugasan_id} berhasil dipulihkan kembali.";
+                }
+
+                $this->update([
+                    'is_rolled_back' => true,
+                    'rolled_back_at' => now(),
+                    'rolled_back_by_user_id' => $byUser?->id,
+                    'rollback_reason' => $reason ?? 'Rollback laporan perjadin via audit log',
+                ]);
+
+                return [
+                    'success' => true,
+                    'message' => $message,
                 ];
             }
 

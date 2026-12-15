@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuditLogApiController;
 use App\Http\Controllers\Api\DokumenApiController;
 use App\Http\Controllers\Api\HonorApiController;
 use App\Http\Controllers\Api\KegiatanManmitApiController;
+use App\Http\Controllers\Api\LaporanPerjadinApiController;
 use App\Http\Controllers\Api\MicrositeController;
 use App\Http\Controllers\Api\MitraApiController;
 use App\Http\Controllers\Api\PegawaiApiController;
@@ -74,4 +75,10 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
     Route::match(['put', 'patch', 'post'], '/penugasan/{id}', [PenugasanApiController::class, 'update']);
     Route::delete('/penugasan/{id}', [PenugasanApiController::class, 'destroy']);
     Route::post('/penugasan/{id}/action', [PenugasanApiController::class, 'action']);
+
+    // 6. Laporan Perjalanan Dinas Endpoints (Agent-Native)
+    Route::get('/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'show']);
+    Route::post('/penugasan/{id}/laporan-perjadin/check', [LaporanPerjadinApiController::class, 'check']);
+    Route::match(['post', 'put', 'patch'], '/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'upsert']);
+    Route::delete('/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'destroy']);
 });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api;
 
+use App\Models\Penugasan;
 use App\Supports\Constants;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,13 +19,27 @@ class PenugasanApiResource extends JsonResource
         $statusKey = $this->riwayatPengajuan?->status ?? Constants::STATUS_PENGAJUAN_DIKIRIM;
         $statusLabel = Constants::STATUS_PENGAJUAN_OPTIONS[$statusKey] ?? $statusKey;
 
-        $isPegawai = !empty($this->nip);
+        /** @var Penugasan $penugasan */
+        $penugasan = $this->resource;
+        $penugasanId = $penugasan->id;
+        $pegawaiModel = $penugasan->pegawai;
+
+        $isPegawai = ! empty($this->nip);
         $personil = [
             'jenis' => $isPegawai ? 'PEGAWAI' : 'MITRA',
             'id' => $isPegawai ? $this->nip : $this->id_sobat,
-            'nama' => $isPegawai ? ($this->pegawai?->nama ?? $this->nip) : ($this->mitra?->nama_1 ?? $this->id_sobat),
-            'jabatan' => $isPegawai ? ($this->pegawai?->jabatan ?? 'Pegawai') : Constants::JABATAN_MITRA,
+            'nama' => $isPegawai ? ($pegawaiModel?->nama ?? $this->nip) : ($this->mitra?->nama_1 ?? $this->id_sobat),
+            'jabatan' => $isPegawai ? ($pegawaiModel?->jabatan ?? 'Pegawai') : Constants::JABATAN_MITRA,
+            'pangkat' => $isPegawai ? $pegawaiModel?->pangkat : null,
+            'golongan' => $isPegawai ? $pegawaiModel?->golongan : null,
+            'pangkat_golongan' => $isPegawai ? $pegawaiModel?->pangkat_golongan : null,
         ];
+
+        $laporan = $penugasan->laporanPerjadin;
+        $laporanHasContent = $laporan !== null && (
+            ! empty($laporan->hasil_kegiatan['tabel_kegiatan'])
+            || ! empty($laporan->hasil_kegiatan['uraian_kegiatan_polished'])
+        );
 
         $suratTugasNomor = $this->suratTugas?->nomor_surat_tugas;
         $suratPerjadinNomor = $this->suratPerjadin?->nomor_surat_perjadin;
@@ -80,6 +95,15 @@ class PenugasanApiResource extends JsonResource
                     'tanggal_nomor' => $this->suratPerjadin?->tanggal_nomor,
                     'url_cetak' => url("/cetak/penugasan/{$this->id}"),
                 ] : null,
+                'laporan_perjadin' => [
+                    'sudah_dibuat' => $laporan !== null,
+                    'status' => $laporan === null ? 'belum_dibuat' : ($laporanHasContent ? 'selesai' : 'draft'),
+                    'tanggal_laporan' => $laporan?->tanggal_laporan?->format('Y-m-d'),
+                    'url_api' => url("/api/v1/penugasan/{$penugasanId}/laporan-perjadin"),
+                    'url_cetak' => url("/cetak/laporan-perjadin/{$penugasanId}"),
+                    'url_cetak_pdf' => url("/cetak/laporan-perjadin/{$penugasanId}?format=pdf"),
+                    'url_halaman' => url("/a/laporan-perjadin/{$penugasanId}"),
+                ],
             ],
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

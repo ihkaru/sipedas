@@ -3,34 +3,41 @@
 namespace App\Http\Controllers;
 
 use App\Models\AlokasiHonor;
+use App\Models\KegiatanManmit;
 use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
 use App\Models\Penugasan;
 use App\Models\Plh;
 use App\Services\LampiranKontrakService;
+use App\Services\LaporanPerjadinService;
 use App\Supports\Constants;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
-class PdfController extends Controller {
-    public function cetakPenugasan($id) {
+class PdfController extends Controller
+{
+    public function cetakPenugasan($id)
+    {
         // if(auth()->user()) abort(403);
         $penugasans = Penugasan::with(['satuSurat', 'suratTugas', 'suratPerjadin', 'kegiatan', 'pegawai', 'plh'])->find($id);
         $ppk = Pegawai::getPpkByDate($penugasans->tgl_pengajuan_tugas);
         $plhAktifSaatPengajuan = Plh::getPlhAktif($penugasans->tgl_pengajuan_tugas, true);
         $plhAktifSaatPerjalanan = Plh::getPlhAktif($penugasans->tgl_mulai_tugas, true);
+
         return view('surat_tugas.sendiri.pdf', [
             'penugasans' => $penugasans,
-            "ppk" => $ppk,
+            'ppk' => $ppk,
             'namaSatker' => Pengaturan::key('NAMA_KAKO')->nilai,
             'namaSatkerTanpaLevelAdministrasi' => Pengaturan::namaSatker(false),
             'plhAktifSaatPengajuan' => $plhAktifSaatPengajuan,
             'plhAktifSaatPerjalanan' => $plhAktifSaatPerjalanan,
         ])->toHtml();
     }
-    public function cetakPenugasanBersama($id) {
+
+    public function cetakPenugasanBersama($id)
+    {
         // if(auth()->user()) abort(403);
         $penugasan = Penugasan::find($id);
         $penugasans = $penugasan->suratTugasBersamaDisetujui(['satuSurat', 'suratTugas', 'suratPerjadin', 'kegiatan', 'pegawai', 'plh']);
@@ -38,17 +45,20 @@ class PdfController extends Controller {
         $ppk = Pegawai::getPpkByDate($penugasans->first()->tgl_pengajuan_tugas);
         $plhAktifSaatPengajuan = Plh::getPlhAktif($penugasans->first()->tgl_pengajuan_tugas, true);
         $plhAktifSaatPerjalanan = Plh::getPlhAktif($penugasans->first()->tgl_mulai_tugas, true);
+
         // dd($plhAktifSaatPengajuan,$plhAktifSaatPerjalanan);
         return view('surat_tugas.bersama.pdf', [
             'penugasans' => $penugasans,
-            "ppk" => $ppk,
+            'ppk' => $ppk,
             'namaSatker' => Pengaturan::key('NAMA_KAKO')->nilai,
             'namaSatkerTanpaLevelAdministrasi' => Pengaturan::namaSatker(false),
-            "plhAktifSaatPengajuan" => $plhAktifSaatPengajuan,
-            "plhAktifSaatPerjalanan" => $plhAktifSaatPerjalanan,
+            'plhAktifSaatPengajuan' => $plhAktifSaatPengajuan,
+            'plhAktifSaatPerjalanan' => $plhAktifSaatPerjalanan,
         ])->toHtml();
     }
-    public function cetakKontrak(Request $request) {
+
+    public function cetakKontrak(Request $request)
+    {
         // Ambil parameter dari request
         $tahun = $request->input('tahun');
         $bulan = $request->input('bulan');
@@ -58,18 +68,18 @@ class PdfController extends Controller {
         $full = $request->has('full');
 
         // Validasi parameter
-        if (!$idKegiatanManmit && !$mitraIdRequest) {
+        if (! $idKegiatanManmit && ! $mitraIdRequest) {
             abort(400, 'Parameter id_kegiatan_manmit atau mitra_id diperlukan.');
         }
 
-        if (!$full && (!$tahun || !$bulan)) {
+        if (! $full && (! $tahun || ! $bulan)) {
             abort(400, 'Tahun dan bulan diperlukan jika bukan cetak full.');
         }
 
-        $bulan = $bulan ? str_pad($bulan, 2, "0", STR_PAD_LEFT) : null;
+        $bulan = $bulan ? str_pad($bulan, 2, '0', STR_PAD_LEFT) : null;
 
         // Cek jika kegiatan yang diminta adalah SENSUS atau SURVEI
-        $kegiatanRequested = $idKegiatanManmit ? \App\Models\KegiatanManmit::find($idKegiatanManmit) : null;
+        $kegiatanRequested = $idKegiatanManmit ? KegiatanManmit::find($idKegiatanManmit) : null;
         $isSensusOnly = ($kegiatanRequested?->jenis_kegiatan === 'SENSUS');
 
         // Langkah 1: Identifikasi ID Mitra yang relevan.
@@ -78,18 +88,18 @@ class PdfController extends Controller {
             if ($idKegiatanManmit) {
                 $query->where('kegiatan_manmit_id', $idKegiatanManmit);
             }
-            if (!$full) {
+            if (! $full) {
                 $query->whereYear('tanggal_akhir_kegiatan', $tahun)
                     ->whereMonth('tanggal_akhir_kegiatan', $bulan);
             }
         })
-        ->when($mitraIdRequest, fn($q) => $q->where('mitra_id', $mitraIdRequest))
-        ->distinct()
-        ->pluck('mitra_id');
+            ->when($mitraIdRequest, fn ($q) => $q->where('mitra_id', $mitraIdRequest))
+            ->distinct()
+            ->pluck('mitra_id');
 
         // Jika tidak ada mitra yang cocok, hentikan proses.
         if ($targetMitraIds->isEmpty()) {
-            return "Tidak ada data kontrak untuk dicetak pada kegiatan dan periode yang dipilih.";
+            return 'Tidak ada data kontrak untuk dicetak pada kegiatan dan periode yang dipilih.';
         }
 
         // Langkah 2: Ambil alokasi honor untuk mitra-mitra tersebut.
@@ -98,43 +108,43 @@ class PdfController extends Controller {
             'honor.kegiatanManmit',
             'kontrak' => function ($q) {
                 return $q->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA);
-            }
+            },
         ])
             ->whereIn('mitra_id', $targetMitraIds)
             ->whereHas('honor', function ($query) use ($idKegiatanManmit, $isSensusOnly, $tahun, $bulan, $full) {
                 if ($idKegiatanManmit && $isSensusOnly) {
                     // SENSUS: khusus kegiatan sensus ini
                     $query->where('kegiatan_manmit_id', $idKegiatanManmit);
-                } elseif ($idKegiatanManmit && !$isSensusOnly) {
+                } elseif ($idKegiatanManmit && ! $isSensusOnly) {
                     // SURVEI: gabungkan seluruh kegiatan SURVEI mitra di bulan tersebut
-                    $query->whereHas('kegiatanManmit', function($q) {
+                    $query->whereHas('kegiatanManmit', function ($q) {
                         $q->where('jenis_kegiatan', '!=', 'SENSUS');
                     });
                 }
-                if (!$full) {
+                if (! $full) {
                     $query->whereYear('tanggal_akhir_kegiatan', $tahun)
                         ->whereMonth('tanggal_akhir_kegiatan', $bulan);
                 }
             })
             ->whereHas('kontrak'); // Pastikan sudah punya nomor kontrak
 
-        if ($id_honor_request && !$full) {
+        if ($id_honor_request && ! $full) {
             $alokasiHonorQuery->where('honor_id', $id_honor_request);
         }
 
         $allAlokasiHonor = $alokasiHonorQuery->get();
 
         if ($allAlokasiHonor->isEmpty()) {
-            return "Tidak ada data alokasi honor yang memiliki nomor kontrak pada periode yang dipilih.";
+            return 'Tidak ada data alokasi honor yang memiliki nomor kontrak pada periode yang dipilih.';
         }
 
         $tanggalPengajuan = Carbon::parse("$tahun-$bulan-01");
         $ppk = Pegawai::getPpkByDate($tanggalPengajuan);
 
         // Pisahkan alokasi honor menjadi 2 kelompok: SURVEI (gabungan) dan SENSUS (mandiri per kegiatan)
-        $surveiAlokasi = $allAlokasiHonor->filter(fn($a) => $a->honor?->kegiatanManmit?->jenis_kegiatan !== 'SENSUS');
+        $surveiAlokasi = $allAlokasiHonor->filter(fn ($a) => $a->honor?->kegiatanManmit?->jenis_kegiatan !== 'SENSUS');
         $sensusAlokasiGroups = $allAlokasiHonor
-            ->filter(fn($a) => $a->honor?->kegiatanManmit?->jenis_kegiatan === 'SENSUS')
+            ->filter(fn ($a) => $a->honor?->kegiatanManmit?->jenis_kegiatan === 'SENSUS')
             ->groupBy('honor.kegiatan_manmit_id');
 
         $renderedHtml = '';
@@ -148,13 +158,13 @@ class PdfController extends Controller {
                 'ppk' => $ppk,
                 'id_honor' => $id_honor_request,
                 'id_kegiatan_manmit' => $idKegiatanManmit,
-                'kegiatan' => $kegiatanRequested && !$isSensusOnly ? $kegiatanRequested : null,
+                'kegiatan' => $kegiatanRequested && ! $isSensusOnly ? $kegiatanRequested : null,
             ])->render();
         }
 
         // 2. Render SENSUS (Terpisah per kegiatan sensus)
         foreach ($sensusAlokasiGroups as $kegManmitId => $sensusGroup) {
-            $kegiatanSensus = \App\Models\KegiatanManmit::find($kegManmitId);
+            $kegiatanSensus = KegiatanManmit::find($kegManmitId);
             $template = ($kegiatanSensus?->jenis_kegiatan === 'SENSUS' && view()->exists('kontrak.pdf_sensus'))
                 ? 'kontrak.pdf_sensus'
                 : 'kontrak.pdf';
@@ -216,12 +226,13 @@ class PdfController extends Controller {
         return response(view('kontrak.lampiran_pdf', $viewData)->render());
     }
 
-    public function cetakBast() {
+    public function cetakBast()
+    {
         $tahun = request('tahun') ?? now()->year;
         $bulan = request('bulan') ?? now()->month;
         // Ambil ID Kegiatan dari request. Ini adalah kunci utamanya.
         $id_kegiatan_manmit_request = request('id_kegiatan_manmit') ?? null;
-        $bulan = str_pad($bulan, 2, "0", STR_PAD_LEFT);
+        $bulan = str_pad($bulan, 2, '0', STR_PAD_LEFT);
 
         // --- AWAL LOGIKA BARU YANG DIPERBAIKI ---
         $alokasiHonorQuery = AlokasiHonor::with([
@@ -229,8 +240,8 @@ class PdfController extends Controller {
             'honor.kegiatanManmit',
             'bast' => function ($q) {
                 // Pastikan hanya memuat BAST
-                return $q->where('jenis', \App\Supports\Constants::JENIS_NOMOR_SURAT_BAST);
-            }
+                return $q->where('jenis', Constants::JENIS_NOMOR_SURAT_BAST);
+            },
         ])
             ->whereHas('bast'); // Hanya yang sudah punya nomor BAST
 
@@ -241,22 +252,22 @@ class PdfController extends Controller {
             $alokasiHonorQuery->whereHas('honor', function ($query) use ($id_kegiatan_manmit_request, $tahun, $bulan) {
                 $query->where('kegiatan_manmit_id', $id_kegiatan_manmit_request)
                       // Filter bulan dari honor.tanggal_akhir_kegiatan (sumber kebenaran bulan kontrak)
-                      ->whereYear('tanggal_akhir_kegiatan', $tahun)
-                      ->whereMonth('tanggal_akhir_kegiatan', $bulan);
+                    ->whereYear('tanggal_akhir_kegiatan', $tahun)
+                    ->whereMonth('tanggal_akhir_kegiatan', $bulan);
             });
-        } else if (!$mitraIdRequest) {
+        } elseif (! $mitraIdRequest) {
             // Fallback jika tidak ada id_kegiatan_manmit dan mitra_id
             $alokasiHonorQuery->whereHas('honor', function ($q) use ($tahun, $bulan) {
                 $q->whereYear('tanggal_akhir_kegiatan', $tahun)
-                  ->whereMonth('tanggal_akhir_kegiatan', $bulan);
+                    ->whereMonth('tanggal_akhir_kegiatan', $bulan);
             });
         }
 
         if ($mitraIdRequest) {
             $alokasiHonorQuery->where('mitra_id', $mitraIdRequest)
-                ->whereHas('honor', function($q) use ($tahun, $bulan) {
+                ->whereHas('honor', function ($q) use ($tahun, $bulan) {
                     $q->whereYear('tanggal_akhir_kegiatan', $tahun)
-                      ->whereMonth('tanggal_akhir_kegiatan', $bulan);
+                        ->whereMonth('tanggal_akhir_kegiatan', $bulan);
                 });
         }
 
@@ -273,18 +284,61 @@ class PdfController extends Controller {
         // Ini memastikan PPK selalu benar sesuai tanggal dokumen, apapun URL yang dikirim.
         // Fallback ke tahun-bulan dari URL jika tidak ada record BAST yang dimuat.
         $tanggalBastAktual = $alokasiHonor->first()?->bast?->tanggal_nomor;
-        $tanggalUntukPpk   = $tanggalBastAktual
+        $tanggalUntukPpk = $tanggalBastAktual
             ? Carbon::parse($tanggalBastAktual)
             : Carbon::parse("$tahun-$bulan-01");
         $ppk = Pegawai::getPpkByDate($tanggalUntukPpk);
 
         return view('bast.pdf', [
-            'alokasiHonor'       => $alokasiHonor,
-            'tahun'              => (int) $tahun,
-            'bulan'              => (int) $bulan,
-            'id_honor'           => $id_honor_request,
-            'ppk'                => $ppk,
+            'alokasiHonor' => $alokasiHonor,
+            'tahun' => (int) $tahun,
+            'bulan' => (int) $bulan,
+            'id_honor' => $id_honor_request,
+            'ppk' => $ppk,
             'id_kegiatan_manmit' => $id_kegiatan_manmit_request,
         ]);
+    }
+
+    public function cetakLaporanPerjadin(Request $request, int $penugasan_id, LaporanPerjadinService $laporanService)
+    {
+        $penugasan = Penugasan::with([
+            'pegawai',
+            'mitra',
+            'kegiatan',
+            'suratTugas',
+            'suratPerjadin',
+            'tujuanSuratTugas',
+            'riwayatPengajuan',
+            'laporanPerjadin',
+        ])->find($penugasan_id);
+
+        if (! $penugasan) {
+            abort(404, "Penugasan #{$penugasan_id} tidak ditemukan.");
+        }
+
+        if (! $penugasan->laporanPerjadin && ! $request->boolean('allow_empty')) {
+            abort(404, "Laporan perjalanan dinas untuk penugasan #{$penugasan_id} belum dibuat.");
+        }
+
+        $isPdf = $request->input('format') === 'pdf';
+        $viewData = array_merge(
+            $laporanService->preparePrintData($penugasan, $isPdf),
+            ['isPdf' => $isPdf]
+        );
+
+        if ($isPdf) {
+            $noStSlug = preg_replace('/[^A-Za-z0-9\-_]+/', '_', (string) ($penugasan->suratTugas->nomor_surat_tugas ?? ('ST_'.$penugasan_id)));
+            $filename = 'Laporan_Perjadin_'.trim((string) $noStSlug, '_').'.pdf';
+
+            // Ukuran resmi F4 Portrait: 215mm x 330mm (609.45pt x 935.43pt)
+            $pdf = Pdf::loadView('laporan_perjadin.pdf', $viewData)
+                ->setPaper([0, 0, 609.45, 935.43], 'portrait');
+
+            return $request->boolean('download')
+                ? $pdf->download($filename)
+                : $pdf->stream($filename);
+        }
+
+        return view('laporan_perjadin.pdf', $viewData);
     }
 }

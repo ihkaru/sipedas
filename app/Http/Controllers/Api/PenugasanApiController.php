@@ -10,7 +10,6 @@ use App\Services\SuratTugas\SuratTugasService;
 use App\Supports\Constants;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +36,8 @@ class PenugasanApiController extends Controller
             'mitra',
             'kegiatan',
             'pengaju',
-            'plh'
+            'plh',
+            'laporanPerjadin',
         ]);
 
         // 1. Search (Keyword)
@@ -45,35 +45,35 @@ class PenugasanApiController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('nip', 'like', "%{$search}%")
-                  ->orWhere('id_sobat', 'like', "%{$search}%")
-                  ->orWhere('kegiatan_id', 'like', "%{$search}%")
-                  ->orWhere('nama_tempat_tujuan', 'like', "%{$search}%")
-                  ->orWhere('grup_id', 'like', "%{$search}%")
-                  ->orWhereHas('pegawai', function ($p) use ($search) {
-                      $p->where('nama', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('mitra', function ($m) use ($search) {
-                      $m->where('nama_1', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('kegiatan', function ($k) use ($search) {
-                      $k->where('nama', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('suratTugas', function ($st) use ($search) {
-                      $cleanNum = ltrim(preg_replace('/[^0-9]/', '', $search), '0');
-                      $st->where('nomor', 'like', "%{$search}%")
-                         ->orWhere('sub_nomor', 'like', "%{$search}%");
-                      if (!empty($cleanNum)) {
-                          $st->orWhere('nomor', $cleanNum);
-                      }
-                  })
-                  ->orWhereHas('suratPerjadin', function ($spd) use ($search) {
-                      $cleanNum = ltrim(preg_replace('/[^0-9]/', '', $search), '0');
-                      $spd->where('nomor', 'like', "%{$search}%")
-                          ->orWhere('sub_nomor', 'like', "%{$search}%");
-                      if (!empty($cleanNum)) {
-                          $spd->orWhere('nomor', $cleanNum);
-                      }
-                  });
+                    ->orWhere('id_sobat', 'like', "%{$search}%")
+                    ->orWhere('kegiatan_id', 'like', "%{$search}%")
+                    ->orWhere('nama_tempat_tujuan', 'like', "%{$search}%")
+                    ->orWhere('grup_id', 'like', "%{$search}%")
+                    ->orWhereHas('pegawai', function ($p) use ($search) {
+                        $p->where('nama', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('mitra', function ($m) use ($search) {
+                        $m->where('nama_1', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('kegiatan', function ($k) use ($search) {
+                        $k->where('nama', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('suratTugas', function ($st) use ($search) {
+                        $cleanNum = ltrim(preg_replace('/[^0-9]/', '', $search), '0');
+                        $st->where('nomor', 'like', "%{$search}%")
+                            ->orWhere('sub_nomor', 'like', "%{$search}%");
+                        if (! empty($cleanNum)) {
+                            $st->orWhere('nomor', $cleanNum);
+                        }
+                    })
+                    ->orWhereHas('suratPerjadin', function ($spd) use ($search) {
+                        $cleanNum = ltrim(preg_replace('/[^0-9]/', '', $search), '0');
+                        $spd->where('nomor', 'like', "%{$search}%")
+                            ->orWhere('sub_nomor', 'like', "%{$search}%");
+                        if (! empty($cleanNum)) {
+                            $spd->orWhere('nomor', $cleanNum);
+                        }
+                    });
             });
         }
 
@@ -100,7 +100,7 @@ class PenugasanApiController extends Controller
                 'STATUS_PENGAJUAN_DIBATALKAN' => Constants::STATUS_PENGAJUAN_DIBATALKAN,
             ];
             $targetStatus = $statusMap[$statusInput] ?? $request->input('status');
-            $query->whereHas('riwayatPengajuan', fn($r) => $r->where('status', $targetStatus));
+            $query->whereHas('riwayatPengajuan', fn ($r) => $r->where('status', $targetStatus));
         }
 
         // 3. Filter Jenis Surat Tugas
@@ -147,12 +147,14 @@ class PenugasanApiController extends Controller
         if ($isCompact) {
             $data = collect($paginated->items())->map(function (Penugasan $p) {
                 $statusKey = $p->riwayatPengajuan?->status ?? Constants::STATUS_PENGAJUAN_DIKIRIM;
-                $isPegawai = !empty($p->nip);
+                $isPegawai = ! empty($p->nip);
+
                 return [
                     'id' => $p->id,
                     'grup_id' => $p->grup_id,
                     'personil_id' => $isPegawai ? $p->nip : $p->id_sobat,
                     'personil_nama' => $isPegawai ? ($p->pegawai?->nama ?? $p->nip) : ($p->mitra?->nama_1 ?? $p->id_sobat),
+                    'pangkat_golongan' => $isPegawai ? $p->pegawai?->pangkat_golongan : null,
                     'kegiatan_id' => $p->kegiatan_id,
                     'kegiatan_nama' => $p->kegiatan?->nama,
                     'jenis_surat' => $p->jenis_surat_tugas,
@@ -162,6 +164,8 @@ class PenugasanApiController extends Controller
                     'lokasi' => $p->nama_tempat_tujuan ?? $p->tujuan_penugasan ?? '-',
                     'no_st' => $p->suratTugas?->nomor_surat_tugas,
                     'no_spd' => $p->suratPerjadin?->nomor_surat_perjadin,
+                    'has_laporan_perjadin' => $p->laporanPerjadin !== null,
+                    'url_laporan_api' => url("/api/v1/penugasan/{$p->id}/laporan-perjadin"),
                 ];
             });
 
@@ -203,10 +207,11 @@ class PenugasanApiController extends Controller
             'mitra',
             'kegiatan',
             'pengaju',
-            'plh'
+            'plh',
+            'laporanPerjadin',
         ])->find($id);
 
-        if (!$penugasan) {
+        if (! $penugasan) {
             return response()->json([
                 'success' => false,
                 'message' => "Penugasan dengan ID #{$id} tidak ditemukan.",
@@ -260,12 +265,12 @@ class PenugasanApiController extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan saat membuat penugasan: ' . $e->getMessage(),
+                'message' => 'Terjadi kesalahan saat membuat penugasan: '.$e->getMessage(),
             ], 500);
         }
 
         $createdIds = collect($created)->pluck('id')->toArray();
-        $grupId = !empty($created) ? $created[0]->grup_id : null;
+        $grupId = ! empty($created) ? $created[0]->grup_id : null;
 
         // Catat Audit Log Reversibel
         $auditLog = ApiAuditService::record(
@@ -305,7 +310,7 @@ class PenugasanApiController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $penugasan = Penugasan::with(['riwayatPengajuan', 'tujuanSuratTugas'])->find($id);
-        if (!$penugasan) {
+        if (! $penugasan) {
             return response()->json([
                 'success' => false,
                 'message' => "Penugasan dengan ID #{$id} tidak ditemukan.",
@@ -325,7 +330,7 @@ class PenugasanApiController extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memperbarui penugasan: ' . $e->getMessage(),
+                'message' => 'Gagal memperbarui penugasan: '.$e->getMessage(),
             ], 400);
         }
 
@@ -354,7 +359,7 @@ class PenugasanApiController extends Controller
     public function destroy(Request $request, int $id): JsonResponse
     {
         $penugasan = Penugasan::with(['riwayatPengajuan', 'tujuanSuratTugas'])->find($id);
-        if (!$penugasan) {
+        if (! $penugasan) {
             return response()->json([
                 'success' => false,
                 'message' => "Penugasan dengan ID #{$id} tidak ditemukan.",
@@ -364,7 +369,7 @@ class PenugasanApiController extends Controller
         $stateBefore = [
             'penugasan' => $penugasan->getAttributes(),
             'riwayat' => $penugasan->riwayatPengajuan?->getAttributes(),
-            'tujuan' => $penugasan->tujuanSuratTugas->map(fn($t) => $t->getAttributes())->toArray(),
+            'tujuan' => $penugasan->tujuanSuratTugas->map(fn ($t) => $t->getAttributes())->toArray(),
         ];
 
         try {
@@ -372,7 +377,7 @@ class PenugasanApiController extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal membatalkan penugasan: ' . $e->getMessage(),
+                'message' => 'Gagal membatalkan penugasan: '.$e->getMessage(),
             ], 400);
         }
 
@@ -400,7 +405,7 @@ class PenugasanApiController extends Controller
     public function action(Request $request, int $id): JsonResponse
     {
         $penugasan = Penugasan::with(['riwayatPengajuan'])->find($id);
-        if (!$penugasan) {
+        if (! $penugasan) {
             return response()->json([
                 'success' => false,
                 'message' => "Penugasan dengan ID #{$id} tidak ditemukan.",
@@ -427,7 +432,7 @@ class PenugasanApiController extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => "Aksi transisi '{$action}' gagal dieksekusi: " . $e->getMessage(),
+                'message' => "Aksi transisi '{$action}' gagal dieksekusi: ".$e->getMessage(),
             ], 400);
         }
 

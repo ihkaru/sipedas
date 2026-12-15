@@ -23,24 +23,24 @@ class PegawaiApiController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('nip', 'like', "%{$search}%")
-                  ->orWhere('nip9', 'like', "%{$search}%")
-                  ->orWhere('panggilan', 'like', "%{$search}%")
-                  ->orWhere('jabatan', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('nomor_wa', 'like', "%{$search}%")
-                  ->orWhere('unit_kerja', 'like', "%{$search}%");
+                    ->orWhere('nip', 'like', "%{$search}%")
+                    ->orWhere('nip9', 'like', "%{$search}%")
+                    ->orWhere('panggilan', 'like', "%{$search}%")
+                    ->orWhere('jabatan', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('nomor_wa', 'like', "%{$search}%")
+                    ->orWhere('unit_kerja', 'like', "%{$search}%");
             });
         }
 
         // 2. Filter Unit Kerja
         if ($request->filled('unit_kerja')) {
-            $query->where('unit_kerja', 'like', '%' . $request->input('unit_kerja') . '%');
+            $query->where('unit_kerja', 'like', '%'.$request->input('unit_kerja').'%');
         }
 
         // 3. Filter Jabatan
         if ($request->filled('jabatan')) {
-            $query->where('jabatan', 'like', '%' . $request->input('jabatan') . '%');
+            $query->where('jabatan', 'like', '%'.$request->input('jabatan').'%');
         }
 
         // 4. Filter Golongan
@@ -73,32 +73,35 @@ class PegawaiApiController extends Controller
         $query->orderBy($sortBy, $sortOrder);
 
         // 7. Pagination
-        $perPage = min(max((int)($request->input('per_page') ?? $request->input('limit') ?? 20), 1), 100);
+        $perPage = min(max((int) ($request->input('per_page') ?? $request->input('limit') ?? 20), 1), 100);
         $paginated = $query->paginate($perPage);
 
         // 8. Compact / Token-Dense Mode (~80% hemat token)
         $isCompact = $request->boolean('compact', false) || $request->boolean('summary', false);
 
         if ($isCompact) {
-            $items = collect($paginated->items())->map(fn($p) => [
+            $items = collect($paginated->items())->map(fn ($p) => [
                 'nip' => $p->nip,
                 'nip9' => $p->nip9,
                 'nama' => $p->nama,
                 'panggilan' => $p->panggilan,
                 'jabatan' => $p->jabatan,
                 'golongan' => $p->golongan,
+                'pangkat' => $p->pangkat,
+                'pangkat_golongan' => $p->pangkat_golongan,
                 'unit_kerja' => $p->unit_kerja,
                 'nomor_wa' => $p->nomor_wa,
                 'email' => $p->email,
             ]);
         } else {
-            $items = collect($paginated->items())->map(fn($p) => [
+            $items = collect($paginated->items())->map(fn ($p) => [
                 'nip' => $p->nip,
                 'nip9' => $p->nip9,
                 'nama' => $p->nama,
                 'panggilan' => $p->panggilan,
                 'golongan' => $p->golongan,
                 'pangkat' => $p->pangkat,
+                'pangkat_golongan' => $p->pangkat_golongan,
                 'jabatan' => $p->jabatan,
                 'email' => $p->email,
                 'unit_kerja' => $p->unit_kerja,
@@ -135,7 +138,7 @@ class PegawaiApiController extends Controller
     {
         $pegawai = $this->findPegawai($nip);
 
-        if (!$pegawai) {
+        if (! $pegawai) {
             return response()->json([
                 'status' => 'error',
                 'message' => "Pegawai dengan identifier NIP/NIP9 '{$nip}' tidak ditemukan.",
@@ -151,6 +154,7 @@ class PegawaiApiController extends Controller
                 'panggilan' => $pegawai->panggilan,
                 'golongan' => $pegawai->golongan,
                 'pangkat' => $pegawai->pangkat,
+                'pangkat_golongan' => $pegawai->pangkat_golongan,
                 'jabatan' => $pegawai->jabatan,
                 'email' => $pegawai->email,
                 'unit_kerja' => $pegawai->unit_kerja,
@@ -188,7 +192,7 @@ class PegawaiApiController extends Controller
             'atasan_langsung_id' => ['nullable', 'string', 'exists:pegawais,nip'],
         ]);
 
-        if (!empty($validated['nomor_wa'])) {
+        if (! empty($validated['nomor_wa'])) {
             $validated['nomor_wa'] = $this->normalizeWhatsappNumber($validated['nomor_wa']);
         }
 
@@ -222,7 +226,7 @@ class PegawaiApiController extends Controller
     {
         $pegawai = $this->findPegawai($nip);
 
-        if (!$pegawai) {
+        if (! $pegawai) {
             return response()->json([
                 'status' => 'error',
                 'message' => "Pegawai dengan identifier NIP/NIP9 '{$nip}' tidak ditemukan.",
@@ -291,6 +295,7 @@ class PegawaiApiController extends Controller
                 'panggilan' => $pegawai->panggilan,
                 'golongan' => $pegawai->golongan,
                 'pangkat' => $pegawai->pangkat,
+                'pangkat_golongan' => $pegawai->pangkat_golongan,
                 'jabatan' => $pegawai->jabatan,
                 'email' => $pegawai->email,
                 'unit_kerja' => $pegawai->unit_kerja,
@@ -309,7 +314,7 @@ class PegawaiApiController extends Controller
     {
         $pegawai = $this->findPegawai($nip);
 
-        if (!$pegawai) {
+        if (! $pegawai) {
             return response()->json([
                 'status' => 'error',
                 'message' => "Pegawai dengan identifier '{$nip}' tidak ditemukan.",
@@ -361,9 +366,9 @@ class PegawaiApiController extends Controller
         }
 
         if (str_starts_with($digits, '0')) {
-            $digits = '62' . substr($digits, 1);
+            $digits = '62'.substr($digits, 1);
         } elseif (str_starts_with($digits, '8')) {
-            $digits = '62' . $digits;
+            $digits = '62'.$digits;
         }
 
         return $digits;

@@ -24,6 +24,7 @@ Route::view('/', 'welcome');
 Route::get('/login', fn () => redirect()->route('saml.login'))->name('login');
 Route::get('/cetak/penugasan/{id}', [PdfController::class, 'cetakPenugasan'])->name('cetak.penugasan');
 Route::get('/cetak/penugasan-bersama/{id}', [PdfController::class, 'cetakPenugasanBersama'])->name('cetak.penugasan-bersama');
+Route::get('/cetak/laporan-perjadin/{penugasan_id}', [PdfController::class, 'cetakLaporanPerjadin'])->name('cetak.laporan-perjadin');
 Route::get('/cetak/kontrak', [PdfController::class, 'cetakKontrak'])->name('cetak.kontrak');
 Route::get('/cetak/kontrak/lampiran', [PdfController::class, 'cetakLampiranKontrak'])->name('cetak.kontrak.lampiran');
 Route::get('/cetak/bast', [PdfController::class, 'cetakBast'])->name('cetak.bast');
@@ -33,7 +34,8 @@ Route::get('/surat-tugas/quick-approve/{grup_id}', [SuratTugasQuickApprovalContr
 // Backward compatibility: redirect legacy /a/sipancong URLs to /a/pembayaran
 Route::get('/a/sipancong/{path?}', function ($path = '') {
     $queryString = request()->getQueryString();
-    $target = '/a/pembayaran/' . $path . ($queryString ? '?' . $queryString : '');
+    $target = '/a/pembayaran/'.$path.($queryString ? '?'.$queryString : '');
+
     return redirect($target, 301);
 })->where('path', '.*');
 
