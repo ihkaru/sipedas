@@ -856,7 +856,7 @@ Semua Penugasan kini mendukung siklus penuh *Laporan Perjalanan Dinas* secara ag
    - `GET {$baseUrl}/pegawais/{nip}` dan `GET {$baseUrl}/penugasan/{id}` kini menyertakan `pangkat`, `golongan`, dan `pangkat_golongan` lengkap (mis. `"Penata Muda (III/a)"`).
    - `GET {$baseUrl}/penugasan/{id}` juga menyertakan `dokumen.laporan_perjadin` (`sudah_dibuat`, `status`, `url_api`, `url_cetak`, `url_cetak_pdf`).
 2. **Ambil Status, Konteks, Preset Rute & Ready Template**:
-   - `GET {$baseUrl}/penugasan/{id}/laporan-perjadin` -> Mengembalikan identitas ST/SPD, wilayah tugas, saran desa/rute, serta `agent_discovery.ready_template` yang siap diedit/dikirim kembali.
+   - `GET {$baseUrl}/penugasan/{id}/laporan-perjadin` -> Mengembalikan identitas ST/SPD (termasuk `tanggal_hari_kerja` vs `tanggal_libur_akhir_pekan`), wilayah tugas, saran desa/rute (otomatis menyesuaikan redaksi Non-SPPD tanpa visum SPPD), serta `agent_discovery.ready_template`. Tambahkan `?workdays_only=1` agar `ready_template` otomatis memfilter hari kerja saja.
 3. **Dry-Run Validasi (Zero Mutation)**:
    - `POST {$baseUrl}/penugasan/{id}/laporan-perjadin/check` -> Memvalidasi `tabel_kegiatan`, `uraian_kegiatan`, `harian`/`items`, `periodik`, atau `foto_base64` tanpa menulis ke DB.
 4. **Simpan / Perbarui Laporan (`POST` / `PUT` / `PATCH`)**:

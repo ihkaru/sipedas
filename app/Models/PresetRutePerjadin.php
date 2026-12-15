@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 class PresetRutePerjadin extends Model
 {
@@ -31,7 +32,8 @@ class PresetRutePerjadin extends Model
         if ($tingkat === 'provinsi') {
             return config('satker.provinsi', 'Kalimantan Barat');
         }
-        return ($tingkat === 'kota' ? 'Kota ' : 'Kab. ') . $nama;
+
+        return ($tingkat === 'kota' ? 'Kota ' : 'Kab. ').$nama;
     }
 
     /**
@@ -47,12 +49,12 @@ class PresetRutePerjadin extends Model
      */
     public static function getPresetForKecamatan(?string $kecamatanName): ?self
     {
-        if (!$kecamatanName) {
+        if (! $kecamatanName) {
             return self::where('is_active', true)->first() ?: self::where('nama_kecamatan', 'MEMPAWAH HILIR')->first();
         }
 
         $upperInput = strtoupper(trim(str_ireplace(['kecamatan', 'kabupaten', 'kota'], '', $kecamatanName)));
-        
+
         // Handle historical/common aliases in Kab. Mempawah (if applicable)
         if (str_contains($upperInput, 'SIANTAN') || str_contains($upperInput, 'JUNGKAT')) {
             $upperInput = 'JONGKAT';
@@ -70,7 +72,7 @@ class PresetRutePerjadin extends Model
         $matched = self::where('is_active', true)
             ->where(function ($q) use ($upperInput) {
                 $q->where('nama_kecamatan', 'LIKE', "%{$upperInput}%")
-                  ->orWhereRaw("UPPER(nama_kecamatan) = ?", [$upperInput]);
+                    ->orWhereRaw('UPPER(nama_kecamatan) = ?', [$upperInput]);
             })
             ->first();
 
@@ -80,11 +82,10 @@ class PresetRutePerjadin extends Model
     /**
      * Get default itinerary steps for a specific kecamatan name with prayer & break time adjustments.
      *
-     * @param string|null $kecamatanName
-     * @param string|null $dateString YYYY-MM-DD
-     * @return array
+     * @param  string|null  $dateString  YYYY-MM-DD
+     * @param  bool  $includeVisumSppd  Set false for Non-SPPD assignments to omit SPPD visum wording
      */
-    public static function getStepsForKecamatan(?string $kecamatanName, ?string $dateString = null): array
+    public static function getStepsForKecamatan(?string $kecamatanName, ?string $dateString = null, bool $includeVisumSppd = true): array
     {
         $isFriday = false;
         if ($dateString) {
@@ -103,7 +104,7 @@ class PresetRutePerjadin extends Model
 
         if ($preset) {
             $travelMinutes = $preset->estimasi_menit ?? 30;
-            if (!empty($preset->steps[0]['waktu'])) {
+            if (! empty($preset->steps[0]['waktu'])) {
                 $startCoord = $preset->steps[0]['waktu'];
             }
         }
@@ -121,9 +122,12 @@ class PresetRutePerjadin extends Model
             // 6. Pulang (15.15 - ...)
             $pulangEnd = Carbon::createFromFormat('H.i', '15.15')->addMinutes($travelMinutes)->format('H.i');
             $ibukota = self::getIbukotaName();
+            $step1Uraian = $includeVisumSppd
+                ? "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan serta penandatanganan/cap visum SPPD."
+                : "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan/desa terkait pelaksanaan kegiatan.";
 
             return [
-                ['step' => 1, 'waktu' => $startCoord, 'kategori' => 'berangkat_koordinasi', 'uraian' => "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan serta penandatanganan/cap visum SPPD."],
+                ['step' => 1, 'waktu' => $startCoord, 'kategori' => 'berangkat_koordinasi', 'uraian' => $step1Uraian],
                 ['step' => 2, 'waktu' => "{$pagiEnd} - 11.30", 'kategori' => 'lapangan_1', 'uraian' => 'Perjalanan menuju lokasi sampel/wilayah sasaran dan melaksanakan kegiatan pengawasan/pendataan lapangan.'],
                 ['step' => 3, 'waktu' => '11.30 - 13.00', 'kategori' => 'ishoma_jumat', 'uraian' => 'Istirahat, Ibadah Sholat Jumat, dan Makan Siang'],
                 ['step' => 4, 'waktu' => '13.00 - 15.00', 'kategori' => 'lapangan_2', 'uraian' => 'Melanjutkan pelaksanaan kegiatan lapangan, verifikasi data sampel, dan evaluasi hasil kegiatan.'],
@@ -141,9 +145,12 @@ class PresetRutePerjadin extends Model
         // 6. Pulang (15.15 - ...)
         $pulangEnd = Carbon::createFromFormat('H.i', '15.15')->addMinutes($travelMinutes)->format('H.i');
         $ibukota = self::getIbukotaName();
+        $step1Uraian = $includeVisumSppd
+            ? "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan serta penandatanganan/cap visum SPPD."
+            : "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan/desa terkait pelaksanaan kegiatan.";
 
         return [
-            ['step' => 1, 'waktu' => $startCoord, 'kategori' => 'berangkat_koordinasi', 'uraian' => "Perjalanan dari {$ibukota} menuju lokasi penugasan dan berkoordinasi dengan pihak kecamatan serta penandatanganan/cap visum SPPD."],
+            ['step' => 1, 'waktu' => $startCoord, 'kategori' => 'berangkat_koordinasi', 'uraian' => $step1Uraian],
             ['step' => 2, 'waktu' => "{$pagiEnd} - 12.00", 'kategori' => 'lapangan_1', 'uraian' => 'Perjalanan menuju lokasi sampel/wilayah sasaran dan melaksanakan kegiatan pengawasan/pendataan lapangan.'],
             ['step' => 3, 'waktu' => '12.00 - 13.00', 'kategori' => 'ishoma_zhuhur', 'uraian' => 'Istirahat, Sholat Zhuhur, dan Makan Siang'],
             ['step' => 4, 'waktu' => '13.00 - 15.00', 'kategori' => 'lapangan_2', 'uraian' => 'Melanjutkan pelaksanaan kegiatan lapangan, verifikasi data sampel, dan evaluasi hasil kegiatan.'],
@@ -176,7 +183,7 @@ class PresetRutePerjadin extends Model
 
         $options = [];
         foreach ($presets as $p) {
-            $formattedName = 'Kecamatan ' . \Illuminate\Support\Str::title(strtolower($p->nama_kecamatan));
+            $formattedName = 'Kecamatan '.Str::title(strtolower($p->nama_kecamatan));
             $options[$formattedName] = "{$formattedName} (~{$p->estimasi_menit} mnt - {$p->jarak_kategori})";
         }
 
@@ -186,12 +193,11 @@ class PresetRutePerjadin extends Model
     /**
      * Get list of villages/desa for a given kecamatan.
      *
-     * @param string|null $kecamatanName
      * @return array<string> List of village names (e.g. "Desa Parit Bugis", "Desa Peniti Besar")
      */
     public static function getDesaListForKecamatan(?string $kecamatanName): array
     {
-        if (!$kecamatanName) {
+        if (! $kecamatanName) {
             return [];
         }
 
@@ -217,21 +223,22 @@ class PresetRutePerjadin extends Model
         try {
             if (class_exists(MasterSls::class)) {
                 $dbDesas = MasterSls::where('kecamatan', 'LIKE', "%{$clean}%")
-                    ->orWhereRaw("UPPER(kecamatan) = ?", [$clean])
+                    ->orWhereRaw('UPPER(kecamatan) = ?', [$clean])
                     ->select('desa_kel')
                     ->distinct()
                     ->pluck('desa_kel')
                     ->map(function ($d) {
-                        $title = \Illuminate\Support\Str::title(strtolower($d));
+                        $title = Str::title(strtolower($d));
                         if (in_array(strtoupper($d), ['TENGAH', 'TERUSAN', 'TANJUNG', 'PULAU PEDALAMAN', 'SUNGAI PINYUH', 'ANJUNGAN MELANCAR'])) {
-                            return 'Kelurahan ' . $title;
+                            return 'Kelurahan '.$title;
                         }
-                        return 'Desa ' . $title;
+
+                        return 'Desa '.$title;
                     })
                     ->values()
                     ->toArray();
 
-                if (!empty($dbDesas)) {
+                if (! empty($dbDesas)) {
                     return $dbDesas;
                 }
             }
@@ -257,20 +264,21 @@ class PresetRutePerjadin extends Model
         $preset = self::getPresetForKecamatan($kecamatanName);
         $kabLabel = self::getKabupatenLabel();
         $defaultKecName = self::where('is_active', true)->value('nama_kecamatan') ?? 'Mempawah Hilir';
-        $kecTitle = $preset ? 'Kec. ' . \Illuminate\Support\Str::title(strtolower($preset->nama_kecamatan)) : 'Kec. ' . \Illuminate\Support\Str::title(strtolower($defaultKecName));
-        
-        if ($spotName && !empty(trim($spotName))) {
+        $kecTitle = $preset ? 'Kec. '.Str::title(strtolower($preset->nama_kecamatan)) : 'Kec. '.Str::title(strtolower($defaultKecName));
+
+        if ($spotName && ! empty(trim($spotName))) {
             $cleanSpot = trim(str_ireplace(['(Visum SPPD)', '(Visum SPPD & Koordinasi)'], '', $spotName));
-            if (!str_starts_with($cleanSpot, 'Lokasi Lapangan') && !str_starts_with($cleanSpot, 'Titik Utama')) {
+            if (! str_starts_with($cleanSpot, 'Lokasi Lapangan') && ! str_starts_with($cleanSpot, 'Titik Utama')) {
                 return "{$cleanSpot}, {$kecTitle}, {$kabLabel}";
             }
         }
 
-        if ($preset && !empty($preset->kantor_camat_alamat)) {
+        if ($preset && ! empty($preset->kantor_camat_alamat)) {
             $alamat = $preset->kantor_camat_alamat;
-            if (!str_contains($alamat, $kabLabel)) {
+            if (! str_contains($alamat, $kabLabel)) {
                 $alamat .= ", {$kabLabel}";
             }
+
             return $alamat;
         }
 
@@ -282,16 +290,16 @@ class PresetRutePerjadin extends Model
      */
     public static function getResolvedCoordinateForSpot(?string $kecamatanName, ?string $coordInput = null, ?string $spotName = null): string
     {
-        if (!empty($coordInput) && str_contains($coordInput, ',')) {
+        if (! empty($coordInput) && str_contains($coordInput, ',')) {
             $coord = trim($coordInput);
         } else {
             $preset = self::getPresetForKecamatan($kecamatanName);
-            $coord = $preset !== null && !empty($preset->kantor_camat_koordinat) ? $preset->kantor_camat_koordinat : '0.354167, 108.961111';
+            $coord = $preset !== null && ! empty($preset->kantor_camat_koordinat) ? $preset->kantor_camat_koordinat : '0.354167, 108.961111';
         }
 
-        if ($spotName && !empty(trim($spotName))) {
+        if ($spotName && ! empty(trim($spotName))) {
             $cleanSpot = trim(str_ireplace(['(Visum SPPD)', '(Visum SPPD & Koordinasi)'], '', $spotName));
-            if (!str_starts_with($cleanSpot, 'Lokasi Lapangan') && !str_starts_with($cleanSpot, 'Titik Utama')) {
+            if (! str_starts_with($cleanSpot, 'Lokasi Lapangan') && ! str_starts_with($cleanSpot, 'Titik Utama')) {
                 return "{$coord} ({$cleanSpot})";
             }
         }
@@ -306,39 +314,40 @@ class PresetRutePerjadin extends Model
     {
         $preset = self::getPresetForKecamatan($kecamatanName);
         $defaultKecName = self::where('is_active', true)->value('nama_kecamatan') ?? 'Mempawah Hilir';
-        $cleanKec = $preset ? 'Kec. ' . \Illuminate\Support\Str::title(strtolower($preset->nama_kecamatan)) : 'Kec. ' . \Illuminate\Support\Str::title(strtolower($defaultKecName));
-        $kecBaseName = $preset ? \Illuminate\Support\Str::title(strtolower($preset->nama_kecamatan)) : \Illuminate\Support\Str::title(strtolower($defaultKecName));
-        
+        $cleanKec = $preset ? 'Kec. '.Str::title(strtolower($preset->nama_kecamatan)) : 'Kec. '.Str::title(strtolower($defaultKecName));
+        $kecBaseName = $preset ? Str::title(strtolower($preset->nama_kecamatan)) : Str::title(strtolower($defaultKecName));
+
         $spotRaw = trim($spotName ?? '');
         $isGenericSpot = empty($spotRaw) || str_starts_with($spotRaw, 'Lokasi Lapangan') || str_starts_with($spotRaw, 'Titik Utama');
 
         // Priority 1: User explicitly typed a specific village / spot name
-        if (!$isGenericSpot) {
+        if (! $isGenericSpot) {
             $cleanSpot = trim(str_ireplace(['(Visum SPPD)', '(Visum SPPD & Koordinasi)'], '', $spotRaw));
-            if (!str_contains(strtolower($cleanSpot), strtolower($kecBaseName))) {
+            if (! str_contains(strtolower($cleanSpot), strtolower($kecBaseName))) {
                 return "{$cleanSpot}, {$cleanKec} ({$tglLabel})";
             }
+
             return "{$cleanSpot} ({$tglLabel})";
         }
 
         // Priority 2: User provided a note/uraian -> Smart sanitize into formal Title Case phrase
-        if (!empty(trim($uraian ?? ''))) {
+        if (! empty(trim($uraian ?? ''))) {
             $text = strip_tags($uraian);
-            
+
             // Fix common typos / informal words
             $text = (string) preg_replace('/\bpengaawasan\b/i', 'pengawasan', $text);
             $text = (string) preg_replace('/\bkoordinasii\b/i', 'koordinasi', $text);
             $text = (string) preg_replace('/^(melakukan|mengikuti|melaksanakan)\s+/i', '', $text);
-            
+
             // Split into words
             $words = preg_split('/\s+/', trim($text));
             if ($words !== false) {
                 if (count($words) > 6) {
                     $words = array_slice($words, 0, 6);
                 }
-                
+
                 // Remove trailing conjunctions / prepositions at cut boundary
-                while (!empty($words)) {
+                while (! empty($words)) {
                     $lastWord = strtolower(end($words));
                     if (in_array($lastWord, ['dan', 'da', 'yang', 'di', 'ke', 'untuk', 'serta', 'terkait', 'dalam', 'dengan', 'pada', 'tentang', 'fasih'])) {
                         array_pop($words);
@@ -347,10 +356,10 @@ class PresetRutePerjadin extends Model
                     }
                 }
 
-                if (!empty($words)) {
+                if (! empty($words)) {
                     $phrase = implode(' ', $words);
-                    $titleCased = \Illuminate\Support\Str::title($phrase);
-                    
+                    $titleCased = Str::title($phrase);
+
                     // Preserve official BPS acronyms
                     $titleCased = (string) preg_replace('/\bPpl\b/', 'PPL', $titleCased);
                     $titleCased = (string) preg_replace('/\bPml\b/', 'PML', $titleCased);
@@ -358,10 +367,11 @@ class PresetRutePerjadin extends Model
                     $titleCased = (string) preg_replace('/\bBps\b/', 'BPS', $titleCased);
                     $titleCased = (string) preg_replace('/\bKsa\b/', 'KSA', $titleCased);
                     $titleCased = (string) preg_replace('/\bFasih\b/i', 'FASIH', $titleCased);
-                    
-                    if (!str_contains(strtolower($titleCased), strtolower($kecBaseName))) {
+
+                    if (! str_contains(strtolower($titleCased), strtolower($kecBaseName))) {
                         return "{$titleCased} - {$cleanKec} ({$tglLabel})";
                     }
+
                     return "{$titleCased} ({$tglLabel})";
                 }
             }

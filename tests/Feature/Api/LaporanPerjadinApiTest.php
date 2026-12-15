@@ -324,4 +324,51 @@ class LaporanPerjadinApiTest extends TestCase
         $this->get("/cetak/laporan-perjadin/{$this->penugasan->id}")
             ->assertStatus(404);
     }
+
+    public function test_non_sppd_omits_visum_sppd_wording_and_supports_workdays_only_template(): void
+    {
+        $nonSppd = Penugasan::create([
+            'id' => 6696,
+            'nip' => $this->pegawai->nip,
+            'kegiatan_id' => 'KEG-LAP-01',
+            'tgl_pengajuan_tugas' => '2026-12-09',
+            'tgl_mulai_tugas' => '2026-12-10', // Kamis
+            'tgl_akhir_tugas' => '2026-12-14', // Senin (mencakup Sabtu 12 Des & Minggu 13 Des)
+            'level_tujuan_penugasan' => 'Kecamatan',
+            'nama_tempat_tujuan' => 'Kecamatan Jongkat',
+            'nip_pengaju' => $this->pegawai->nip,
+            'jenis_surat_tugas' => Constants::NON_SPPD,
+            'jenis_peserta' => 'Individu',
+            'plh_id' => $this->pegawai->nip,
+            'transportasi' => Constants::TRANSPORTASI_KENDARAAN_PRIBADI,
+        ]);
+
+        $headers = ['X-API-KEY' => $this->apiKeyPlain];
+
+        // Default full calendar range (5 hari: 10-14 Des), tanpa wording visum SPPD
+        $fullRes = $this->getJson("/api/v1/penugasan/{$nonSppd->id}/laporan-perjadin", $headers)
+            ->assertOk();
+
+        $step1Default = $fullRes->json('data.agent_discovery.preset_rute.default_steps_sample.0.uraian');
+        $this->assertStringNotContainsString('visum SPPD', $step1Default);
+        $this->assertCount(5, $fullRes->json('data.identitas.tanggal_rentang'));
+        $this->assertSame(['2026-12-10', '2026-12-11', '2026-12-14'], $fullRes->json('data.identitas.tanggal_hari_kerja'));
+        $this->assertSame(['2026-12-12', '2026-12-13'], $fullRes->json('data.identitas.tanggal_libur_akhir_pekan'));
+
+        // workdays_only=1 memfilter ready_template ke hari kerja saja (3 hari x 6 langkah = 18 baris)
+        $workdaysRes = $this->getJson("/api/v1/penugasan/{$nonSppd->id}/laporan-perjadin?workdays_only=1", $headers)
+            ->assertOk();
+
+        $datesInTemplate = collect($workdaysRes->json('data.agent_discovery.ready_template.tabel_kegiatan'))
+            ->pluck('tanggal')
+            ->unique()
+            ->values()
+            ->toArray();
+
+        $this->assertSame(['2026-12-10', '2026-12-11', '2026-12-14'], $datesInTemplate);
+        $this->assertStringNotContainsString(
+            'visum SPPD',
+            (string) $workdaysRes->json('data.agent_discovery.ready_template.tabel_kegiatan.0.uraian_kegiatan')
+        );
+    }
 }

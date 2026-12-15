@@ -22,7 +22,7 @@ class LaporanPerjadinApiController extends Controller
     /**
      * Ambil detail laporan perjadin beserta konteks penugasan, preset rute, dan template siap pakai.
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $penugasan = Penugasan::with([
             'pegawai',
@@ -44,7 +44,7 @@ class LaporanPerjadinApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->service->serialize($penugasan, true),
+            'data' => $this->service->serialize($penugasan, true, $request->boolean('workdays_only', false)),
         ]);
     }
 

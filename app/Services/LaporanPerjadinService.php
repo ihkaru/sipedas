@@ -7,6 +7,7 @@ use App\Models\Pengaturan;
 use App\Models\Penugasan;
 use App\Models\PresetRutePerjadin;
 use App\Supports\Constants;
+use App\Supports\TanggalMerah;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class LaporanPerjadinService
      *
      * @return array<string, mixed>
      */
-    public function serialize(Penugasan $penugasan, bool $includeDiscovery = true): array
+    public function serialize(Penugasan $penugasan, bool $includeDiscovery = true, bool $workdaysOnly = false): array
     {
         $penugasan->loadMissing([
             'pegawai',
@@ -77,7 +78,7 @@ class LaporanPerjadinService
         ];
 
         if ($includeDiscovery) {
-            $data['agent_discovery'] = $this->buildDiscoveryMetadata($penugasan, $identitas);
+            $data['agent_discovery'] = $this->buildDiscoveryMetadata($penugasan, $identitas, $workdaysOnly);
         }
 
         return $data;
@@ -341,6 +342,7 @@ class LaporanPerjadinService
         $tglAkhir = $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->format('Y-m-d') : $tglMulai;
         $wilayahTugas = $this->resolveWilayahTugas($penugasan);
         $dates = $this->buildDateRange($tglMulai, $tglAkhir);
+        [$workdays, $offdays] = $this->partitionWorkdays($dates);
 
         return [
             'pelaksana_jenis' => $isPegawai ? 'PEGAWAI' : 'MITRA',
@@ -365,6 +367,8 @@ class LaporanPerjadinService
             'tgl_mulai_tugas' => $tglMulai,
             'tgl_akhir_tugas' => $tglAkhir,
             'tanggal_rentang' => $dates,
+            'tanggal_hari_kerja' => $workdays,
+            'tanggal_libur_akhir_pekan' => $offdays,
         ];
     }
 
@@ -372,17 +376,21 @@ class LaporanPerjadinService
      * @param  array<string, mixed>  $identitas
      * @return array<string, mixed>
      */
-    protected function buildDiscoveryMetadata(Penugasan $penugasan, array $identitas): array
+    protected function buildDiscoveryMetadata(Penugasan $penugasan, array $identitas, bool $workdaysOnly = false): array
     {
         $wilayah = (string) ($identitas['wilayah_tugas'] ?? '');
         $dates = is_array($identitas['tanggal_rentang'] ?? null) ? $identitas['tanggal_rentang'] : [];
-        $firstDate = $dates[0] ?? now()->format('Y-m-d');
+        $workdays = is_array($identitas['tanggal_hari_kerja'] ?? null) ? $identitas['tanggal_hari_kerja'] : [];
+        $templateDates = ($workdaysOnly && ! empty($workdays)) ? $workdays : $dates;
+
+        $firstDate = $templateDates[0] ?? ($dates[0] ?? now()->format('Y-m-d'));
+        $includeVisumSppd = ($penugasan->jenis_surat_tugas !== Constants::NON_SPPD);
         $preset = PresetRutePerjadin::getPresetForKecamatan($wilayah);
-        $steps = PresetRutePerjadin::getStepsForKecamatan($wilayah, $firstDate);
+        $steps = PresetRutePerjadin::getStepsForKecamatan($wilayah, $firstDate, $includeVisumSppd);
 
         $templateTabel = [];
-        foreach ($dates as $date) {
-            $daySteps = PresetRutePerjadin::getStepsForKecamatan($wilayah, $date);
+        foreach ($templateDates as $date) {
+            $daySteps = PresetRutePerjadin::getStepsForKecamatan($wilayah, $date, $includeVisumSppd);
             foreach ($daySteps as $step) {
                 $templateTabel[] = [
                     'tanggal' => $date,
@@ -951,6 +959,39 @@ class LaporanPerjadinService
         }
 
         return $dates;
+    }
+
+    /**
+     * Pisahkan rentang tanggal menjadi hari kerja vs akhir pekan/tanggal merah.
+     *
+     * @param  array<int, string>  $dates
+     * @return array{0: array<int, string>, 1: array<int, string>}
+     */
+    protected function partitionWorkdays(array $dates): array
+    {
+        $workdays = [];
+        $offdays = [];
+
+        foreach ($dates as $date) {
+            $carbon = Carbon::parse($date);
+            $isHoliday = $carbon->isWeekend();
+
+            if (! $isHoliday) {
+                try {
+                    $isHoliday = (bool) TanggalMerah::isLibur($carbon);
+                } catch (\Throwable) {
+                    $isHoliday = false;
+                }
+            }
+
+            if ($isHoliday) {
+                $offdays[] = $date;
+            } else {
+                $workdays[] = $date;
+            }
+        }
+
+        return [$workdays, $offdays];
     }
 
     protected function resolveStatus(?LaporanPerjadin $laporan): string
