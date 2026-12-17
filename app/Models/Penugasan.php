@@ -13,10 +13,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property int $id
@@ -318,6 +320,21 @@ class Penugasan extends Model
             $created = app(SuratTugasService::class)->create($data);
 
             return ! empty($created) ? true : null;
+        } catch (ValidationException $e) {
+            Log::warning('Pengajuan penugasan ditolak oleh validasi: ' . $e->getMessage(), [
+                'errors' => $e->errors(),
+            ]);
+
+            if (! app()->runningInConsole()) {
+                Notification::make()
+                    ->danger()
+                    ->title('Pengajuan Surat Tugas Ditolak')
+                    ->body(collect($e->errors())->flatten()->implode(' '))
+                    ->persistent()
+                    ->send();
+            }
+
+            return null;
         } catch (\Throwable $e) {
             Log::error('Gagal mengajukan penugasan: '.$e->getMessage(), [
                 'exception' => $e,

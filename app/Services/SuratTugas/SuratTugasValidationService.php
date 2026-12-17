@@ -387,6 +387,28 @@ class SuratTugasValidationService
                     }
                 }
             }
+
+            // c. Cek Jenis Surat & Kuota Matriks Alokasi Translok pada Kegiatan (berlaku untuk SPPD maupun Non-SPPD ber-translok)
+            if ($kegiatan) {
+                $translokService = app(TranslokQuotaService::class);
+                $requestedDays = $translokService->calculateDays($tglMulai, $tglAkhir);
+                $translokCheck = $translokService->validateAllocation(
+                    $kegiatan,
+                    $data['jenis_surat_tugas'],
+                    $nips,
+                    $mitras,
+                    $requestedDays
+                );
+
+                if (! $translokCheck['eligible']) {
+                    foreach ($translokCheck['errors'] as $key => $msgs) {
+                        $errors[$key] = $msgs;
+                    }
+                    foreach ($translokCheck['remediations'] as $key => $hint) {
+                        $remediations[$key] = $hint;
+                    }
+                }
+            }
         }
 
         // 7. Validasi Level dan Lokasi Tujuan
