@@ -1,0 +1,379 @@
+<?php
+
+namespace App\Filament\Resources\KegiatanResource\RelationManagers;
+
+use App\Filament\Resources\KegiatanResource;
+use App\Filament\Support\TranslokLocationForm;
+use App\Filament\Support\TranslokMatrixActions;
+use App\Models\AlokasiTranslok;
+use App\Models\Kegiatan;
+use App\Models\Mitra;
+use App\Models\Pegawai;
+use App\Services\SuratTugas\TranslokQuotaService;
+use App\Services\SuratTugas\TranslokScheduleService;
+use App\Supports\Constants;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms;
+use Filament\Notifications\Notification;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Tables;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rule;
+
+class AlokasiTranslokRelationManager extends RelationManager
+{
+    protected static string $relationship = 'alokasiTransloks';
+
+    protected static ?string $title = 'Matriks Alokasi Translok';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return $ownerRecord instanceof Kegiatan && $ownerRecord->has_translok === true;
+    }
+
+    private function canEditMatrix(): bool
+    {
+        return KegiatanResource::canEdit($this->getOwnerRecord());
+    }
+
+    private function getKegiatanOwner(): Kegiatan
+    {
+        /** @var Kegiatan $kegiatan */
+        $kegiatan = $this->getOwnerRecord();
+
+        return $kegiatan;
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->schema([
+            Forms\Components\Select::make('peran')
+                ->label('Peran')
+                ->options(AlokasiTranslok::PERAN_OPTIONS)
+                ->required(),
+            Forms\Components\TextInput::make('kuota_translok')
+                ->label('Jumlah Kali Translok (Kuota)')
+                ->numeric()
+                ->minValue(1)
+                ->required(),
+            Forms\Components\Select::make('level_lokasi_mitra')
+                ->label('Level Lokasi Penugasan (Khusus Mitra)')
+                ->options([
+                    Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => 'Level Desa / Kelurahan',
+                    Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
+                    Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota',
+                    Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat',
+                ])
+                ->live()
+                ->visible(fn (?AlokasiTranslok $record): bool => $record?->jenis_petugas === AlokasiTranslok::JENIS_MITRA),
+            ...TranslokLocationForm::make('lokasi_penugasan', null, 'level_lokasi_mitra'),
+            Forms\Components\Textarea::make('catatan')
+                ->label('Catatan')
+                ->rows(2)
+                ->columnSpanFull(),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->recordTitleAttribute('id')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['pegawai', 'mitra', 'kegiatan', 'penugasanMitra.riwayatPengajuan'])->withCount('jadwalTransloks'))
+            ->columns([
+                Tables\Columns\TextColumn::make('nama_petugas')
+                    ->label('Nama Petugas')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->where(function (Builder $q) use ($search) {
+                            $q->whereHas('pegawai', fn (Builder $p) => $p->where('nama', 'like', "%{$search}%"))
+                                ->orWhereHas('mitra', fn (Builder $m) => $m->where('nama_1', 'like', "%{$search}%"))
+                                ->orWhere('nip', 'like', "%{$search}%")
+                                ->orWhere('id_sobat', 'like', "%{$search}%");
+                        });
+                    }),
+                Tables\Columns\TextColumn::make('kode_petugas')
+                    ->label('NIP / ID Sobat')
+                    ->copyable(),
+                Tables\Columns\TextColumn::make('jenis_petugas')
+                    ->label('Jenis')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === AlokasiTranslok::JENIS_PEGAWAI ? 'primary' : 'info'),
+                Tables\Columns\SelectColumn::make('peran')
+                    ->label('Peran')
+                    ->options(AlokasiTranslok::PERAN_OPTIONS)
+                    ->selectablePlaceholder(false)
+                    ->rules(['required', Rule::in(array_keys(AlokasiTranslok::PERAN_OPTIONS))])
+                    ->disabled(fn (): bool => ! $this->canEditMatrix())
+                    ->extraInputAttributes(['style' => 'min-width: 8.5rem;']),
+                Tables\Columns\TextInputColumn::make('kuota_translok')
+                    ->label('Jatah Translok')
+                    ->type('number')
+                    ->inputMode('numeric')
+                    ->step(1)
+                    ->sortable()
+                    ->disabled(fn (): bool => ! $this->canEditMatrix())
+                    ->rules(function (AlokasiTranslok $record): array {
+                        $filledCount = (int) ($record->getAttribute('jadwal_transloks_count') ?? $record->jadwalTransloks()->count());
+
+                        return ['required', 'integer', 'min:' . max(1, $filledCount), 'max:365'];
+                    })
+                    ->validationMessages([
+                        'min' => 'Jatah translok tidak boleh kurang dari jadwal yang sudah terisi.',
+                    ])
+                    ->extraInputAttributes(['min' => 1, 'max' => 365, 'style' => 'width: 5.5rem; text-align: center;'])
+                    ->updateStateUsing(function (AlokasiTranslok $record, mixed $state): int {
+                        $record->kuota_translok = (int) $state;
+                        $record->save();
+
+                        return $record->kuota_translok;
+                    }),
+                Tables\Columns\TextColumn::make('jadwal_transloks_count')
+                    ->label('Jadwal Terisi')
+                    ->badge()
+                    ->formatStateUsing(fn (int $state, AlokasiTranslok $record): string => $record->jenis_petugas === AlokasiTranslok::JENIS_MITRA
+                        ? ($record->penugasan_mitra_id ? 'ST Diajukan' : 'Belum Ajukan ST')
+                        : "{$state} / {$record->kuota_translok}")
+                    ->color(fn (int $state, AlokasiTranslok $record): string => $record->jenis_petugas === AlokasiTranslok::JENIS_MITRA
+                        ? ($record->penugasan_mitra_id ? 'success' : 'warning')
+                        : ($state >= $record->kuota_translok ? 'success' : 'warning')),
+                Tables\Columns\TextColumn::make('lokasi_mitra_ringkas')
+                    ->label('Lokasi (Mitra)')
+                    ->limit(45)
+                    ->tooltip(fn (string $state): string => $state)
+                    ->placeholder('-'),
+                Tables\Columns\TextInputColumn::make('catatan')
+                    ->label('Catatan')
+                    ->placeholder('Ketik catatan...')
+                    ->rules(['nullable', 'string', 'max:500'])
+                    ->disabled(fn (): bool => ! $this->canEditMatrix())
+                    ->extraInputAttributes(['style' => 'min-width: 10rem;'])
+                    ->toggleable(isToggledHiddenByDefault: false),
+            ])
+            ->paginated([25, 50, 100, 'all'])
+            ->defaultPaginationPageOption(50)
+            ->filters([
+                SelectFilter::make('jenis_petugas')
+                    ->label('Jenis Petugas')
+                    ->options([
+                        AlokasiTranslok::JENIS_PEGAWAI => 'Pegawai Organik',
+                        AlokasiTranslok::JENIS_MITRA => 'Mitra Statistik',
+                    ]),
+            ])
+            ->headerActions([
+                TranslokMatrixActions::makeIsiCepatPegawaiAction(
+                    fn (): Kegiatan => $this->getKegiatanOwner(),
+                    fn (): bool => $this->canEditMatrix()
+                ),
+                TranslokMatrixActions::makePasteExcelAction(
+                    fn (): Kegiatan => $this->getKegiatanOwner(),
+                    fn (): bool => $this->canEditMatrix()
+                ),
+                Action::make('tambah_alokasi')
+                    ->label('Tambah Petugas')
+                    ->icon('heroicon-o-user-plus')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->canEditMatrix())
+                    ->form([
+                        Forms\Components\Select::make('jenis_petugas')
+                            ->label('Jenis Petugas')
+                            ->options([
+                                AlokasiTranslok::JENIS_PEGAWAI => 'Pegawai Organik',
+                                AlokasiTranslok::JENIS_MITRA => 'Mitra Statistik (PPL/PML)',
+                            ])
+                            ->default(AlokasiTranslok::JENIS_PEGAWAI)
+                            ->live()
+                            ->required(),
+                        Forms\Components\Select::make('nips')
+                            ->label('Pilih Pegawai')
+                            ->multiple()
+                            ->searchable()
+                            ->options(fn (): array => Pegawai::query()->orderBy('nama')->pluck('nama', 'nip')->toArray())
+                            ->visible(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_PEGAWAI)
+                            ->required(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_PEGAWAI),
+                        Forms\Components\Select::make('id_sobats')
+                            ->label('Pilih Mitra')
+                            ->multiple()
+                            ->searchable()
+                            ->getSearchResultsUsing(function (string $search): array {
+                                return Mitra::query()
+                                    ->where(function (Builder $q) use ($search) {
+                                        $q->where('nama_1', 'like', "%{$search}%")
+                                            ->orWhere('id_sobat', 'like', "%{$search}%");
+                                    })
+                                    ->limit(50)
+                                    ->get()
+                                    ->mapWithKeys(fn (Mitra $m): array => [
+                                        $m->id_sobat => "({$m->id_sobat}) {$m->nama_1}",
+                                    ])
+                                    ->toArray();
+                            })
+                            ->getOptionLabelsUsing(function (array $values): array {
+                                return Mitra::query()
+                                    ->whereIn('id_sobat', $values)
+                                    ->get()
+                                    ->mapWithKeys(fn (Mitra $m): array => [
+                                        $m->id_sobat => "({$m->id_sobat}) {$m->nama_1}",
+                                    ])
+                                    ->toArray();
+                            })
+                            ->visible(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA)
+                            ->required(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA),
+                        Forms\Components\Select::make('peran')
+                            ->label('Peran')
+                            ->options(AlokasiTranslok::PERAN_OPTIONS)
+                            ->default('PEGAWAI')
+                            ->required(),
+                        Forms\Components\TextInput::make('kuota_translok')
+                            ->label('Berapa Kali Translok (Kuota)')
+                            ->numeric()
+                            ->minValue(1)
+                            ->default(1)
+                            ->required(),
+                        Forms\Components\Select::make('level_lokasi_mitra')
+                            ->label('Level Lokasi Penugasan Mitra')
+                            ->options([
+                                Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => 'Level Desa / Kelurahan',
+                                Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
+                                Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota',
+                                Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat',
+                            ])
+                            ->default(Constants::LEVEL_PENUGASAN_DESA_KELURAHAN)
+                            ->live()
+                            ->visible(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA)
+                            ->required(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA),
+                        ...TranslokLocationForm::make('lokasi_penugasan', null, 'level_lokasi_mitra'),
+                        Forms\Components\Textarea::make('catatan')
+                            ->label('Catatan')
+                            ->rows(2),
+                    ])
+                    ->action(function (array $data): void {
+                        /** @var Kegiatan $kegiatan */
+                        $kegiatan = $this->getOwnerRecord();
+                        $jenis = (string) $data['jenis_petugas'];
+                        $saved = 0;
+
+                        if ($jenis === AlokasiTranslok::JENIS_PEGAWAI) {
+                            foreach ((array) ($data['nips'] ?? []) as $nip) {
+                                AlokasiTranslok::updateOrCreate(
+                                    ['kegiatan_id' => $kegiatan->id, 'nip' => (string) $nip],
+                                    [
+                                        'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+                                        'id_sobat' => null,
+                                        'peran' => $data['peran'] ?? 'PEGAWAI',
+                                        'kuota_translok' => (int) $data['kuota_translok'],
+                                        'catatan' => $data['catatan'] ?? null,
+                                    ]
+                                );
+                                $saved++;
+                            }
+                        } else {
+                            foreach ((array) ($data['id_sobats'] ?? []) as $sobat) {
+                                AlokasiTranslok::updateOrCreate(
+                                    ['kegiatan_id' => $kegiatan->id, 'id_sobat' => (string) $sobat],
+                                    [
+                                        'jenis_petugas' => AlokasiTranslok::JENIS_MITRA,
+                                        'nip' => null,
+                                        'peran' => $data['peran'] ?? 'PPL',
+                                        'kuota_translok' => (int) $data['kuota_translok'],
+                                        'level_lokasi_mitra' => $data['level_lokasi_mitra'] ?? null,
+                                        'lokasi_penugasan' => $data['lokasi_penugasan'] ?? null,
+                                        'catatan' => $data['catatan'] ?? null,
+                                    ]
+                                );
+                                $saved++;
+                            }
+                        }
+
+                        Notification::make()
+                            ->title('Matriks Translok Diperbarui')
+                            ->body("{$saved} petugas berhasil ditambahkan/diperbarui pada matriks translok.")
+                            ->success()
+                            ->send();
+                    }),
+
+                Action::make('tarik_dari_manmit')
+                    ->label('Tarik Petugas dari Manmit')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('success')
+                    ->visible(fn (): bool => $this->canEditMatrix() && ! empty($this->getKegiatanOwner()->kegiatan_manmit_id))
+                    ->form([
+                        Forms\Components\TextInput::make('kuota_default')
+                            ->label('Jumlah Kali Translok Default per Petugas')
+                            ->numeric()
+                            ->minValue(1)
+                            ->default(1)
+                            ->required(),
+                    ])
+                    ->action(function (array $data): void {
+                        $kegiatan = $this->getKegiatanOwner();
+                        $res = app(TranslokQuotaService::class)->importFromKegiatanManmit(
+                            $kegiatan,
+                            (int) $data['kuota_default']
+                        );
+
+                        Notification::make()
+                            ->title('Impor dari Manmit Selesai')
+                            ->body("Ditambahkan: {$res['created']} mitra. Dilewati (sudah ada): {$res['skipped']} mitra.")
+                            ->success()
+                            ->send();
+                    }),
+
+                Action::make('ajukan_st_mitra')
+                    ->label('Ajukan ST Mitra')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->color('warning')
+                    ->visible(function (): bool {
+                        if (! $this->canEditMatrix()) {
+                            return false;
+                        }
+
+                        return AlokasiTranslok::query()
+                            ->where('kegiatan_id', $this->getKegiatanOwner()->id)
+                            ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
+                            ->whereNull('penugasan_mitra_id')
+                            ->exists();
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Ajukan Surat Tugas untuk Semua Mitra?')
+                    ->modalDescription('Sistem akan membuat pengajuan Surat Tugas untuk seluruh Mitra yang belum memiliki ST dengan tanggal mulai s.d. tanggal akhir kegiatan dan lokasi yang sudah ditentukan PJ.')
+                    ->action(function (): void {
+                        $kegiatan = $this->getKegiatanOwner();
+                        try {
+                            $res = app(TranslokScheduleService::class)->submitMitraSuratTugas($kegiatan);
+                            $body = "Berhasil diajukan: {$res['created']} ST Mitra.";
+                            if (! empty($res['errors'])) {
+                                $body .= ' Gagal: ' . implode(' | ', $res['errors']);
+                            }
+                            Notification::make()
+                                ->title('Pengajuan ST Mitra Selesai')
+                                ->body($body)
+                                ->color(empty($res['errors']) ? 'success' : 'warning')
+                                ->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Gagal Mengajukan ST Mitra')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+            ])
+            ->actions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ])
+            ->bulkActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+}

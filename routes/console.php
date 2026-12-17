@@ -25,3 +25,6 @@ Schedule::call(function () {
         }
     }
 })->daily()->name('storage:prune-logs');
+
+// Pengingat otomatis hari kerja untuk jadwal translok & batas pengajuan perjadin 1 bulan
+Schedule::command('perjadin:remind-deadlines')->weekdays()->at('08:00');

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany; // <-- Import ini
  * @property string|null $kabupaten_domisili
  * @property string|null $kecamatan_domisili
  * @property string|null $desa_domisili
+ * @property-read string|null $whatsapp_target
  * @property-read string $kabupaten_name
  * @property-read string $kecamatan_name
  * @property-read string $desa_name

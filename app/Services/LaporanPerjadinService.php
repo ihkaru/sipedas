@@ -59,8 +59,10 @@ class LaporanPerjadinService
                 'url_check' => url("/api/v1/penugasan/{$penugasan->id}/laporan-perjadin/check"),
                 'url_cetak' => url("/cetak/laporan-perjadin/{$penugasan->id}"),
                 'url_cetak_pdf' => url("/cetak/laporan-perjadin/{$penugasan->id}?format=pdf"),
+                'url_cetak_sptjm' => url("/cetak/laporan-perjadin/{$penugasan->id}/sptjm"),
                 'url_halaman' => url("/a/laporan-perjadin/{$penugasan->id}"),
             ],
+            'kepatuhan_tenggat' => app(PerjadinDeadlineService::class)->evaluate($penugasan, $laporan),
             'isi_kegiatan' => $isi,
             'hasil_kegiatan' => [
                 'dasar_pelaksanaan' => $hasil['dasar_pelaksanaan'] ?? $identitas['dasar_pelaksanaan'],
@@ -133,6 +135,15 @@ class LaporanPerjadinService
             $warnings[] = 'Penugasan belum memiliki nomor Surat Tugas resmi; dasar_pelaksanaan akan memakai fallback keterangan ST.';
         }
 
+        $deadlineEval = app(PerjadinDeadlineService::class)->evaluate($penugasan, $existing);
+        $submitPencairan = filter_var($payload['submit_pencairan'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($submitPencairan && $deadlineEval['is_terlambat']) {
+            $alasan = trim((string) ($payload['alasan_keterlambatan'] ?? $existing->alasan_keterlambatan ?? ''));
+            if ($alasan === '') {
+                $errors[] = 'Pengajuan pencairan melewati batas 1 bulan (' . $deadlineEval['batas_pengajuan_at'] . '). Field alasan_keterlambatan wajib diisi untuk penerbitan SPTJM.';
+            }
+        }
+
         $normalizedPreview = null;
         if (empty($errors)) {
             $normalized = $this->normalizePayloadWithoutSideEffects($penugasan, $identitas, $payload);
@@ -196,13 +207,28 @@ class LaporanPerjadinService
         }
 
         $storedPhotoPaths = $this->resolveAndPersistPhotos($penugasan, $payload, $uploadedFiles);
+        $deadlineService = app(PerjadinDeadlineService::class);
+        $existing = $penugasan->laporanPerjadin;
+        $deadlineDate = $existing->batas_pengajuan_at ?? $deadlineService->calculateDeadline($penugasan);
+        $submitPencairan = filter_var($payload['submit_pencairan'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $diajukanAt = $existing->diajukan_pencairan_at ?? ($submitPencairan ? now() : null);
+        $alasanTerlambat = array_key_exists('alasan_keterlambatan', $payload)
+            ? (trim((string) $payload['alasan_keterlambatan']) ?: null)
+            : $existing?->alasan_keterlambatan;
+        $isTerlambat = $deadlineDate !== null && ($diajukanAt ?? now())->gt($deadlineDate->copy()->endOfDay());
+        $statusDispensasi = (string) ($payload['status_dispensasi'] ?? $existing->status_dispensasi ?? ($isTerlambat && $submitPencairan ? LaporanPerjadin::DISPENSASI_MENUNGGU_PPK : LaporanPerjadin::DISPENSASI_NONE));
 
         /** @var LaporanPerjadin $laporan */
-        $laporan = DB::transaction(function () use ($penugasan, $normalized, $storedPhotoPaths): LaporanPerjadin {
+        $laporan = DB::transaction(function () use ($penugasan, $normalized, $storedPhotoPaths, $deadlineDate, $diajukanAt, $isTerlambat, $alasanTerlambat, $statusDispensasi): LaporanPerjadin {
             return LaporanPerjadin::updateOrCreate(
                 ['penugasan_id' => $penugasan->id],
                 [
                     'tanggal_laporan' => $normalized['tanggal_laporan'],
+                    'batas_pengajuan_at' => $deadlineDate?->toDateString(),
+                    'diajukan_pencairan_at' => $diajukanAt,
+                    'is_terlambat' => $isTerlambat,
+                    'alasan_keterlambatan' => $alasanTerlambat,
+                    'status_dispensasi' => $statusDispensasi,
                     'isi_kegiatan' => $normalized['isi_kegiatan'],
                     'hasil_kegiatan' => $normalized['hasil_kegiatan'],
                     'foto_dokumentasi' => $storedPhotoPaths,

@@ -11,6 +11,7 @@ use App\Models\Penugasan;
 use App\Models\Plh;
 use App\Services\LampiranKontrakService;
 use App\Services\LaporanPerjadinService;
+use App\Services\PerjadinDeadlineService;
 use App\Supports\Constants;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -340,5 +341,45 @@ class PdfController extends Controller
         }
 
         return view('laporan_perjadin.pdf', $viewData);
+    }
+
+    public function cetakSptjmKeterlambatan(Request $request, int $penugasan_id, PerjadinDeadlineService $deadlineService)
+    {
+        $penugasan = Penugasan::with([
+            'pegawai',
+            'mitra',
+            'kegiatan',
+            'suratTugas',
+            'suratPerjadin',
+            'tujuanSuratTugas',
+            'laporanPerjadin',
+        ])->find($penugasan_id);
+
+        if (! $penugasan) {
+            abort(404, "Penugasan #{$penugasan_id} tidak ditemukan.");
+        }
+
+        $eval = $deadlineService->evaluate($penugasan, $penugasan->laporanPerjadin);
+        $ppk = Pegawai::getPpkByDate($penugasan->tgl_pengajuan_tugas ?? now());
+        $isPdf = $request->input('format') === 'pdf';
+
+        $viewData = [
+            'penugasan' => $penugasan,
+            'evaluasi' => $eval,
+            'ppk' => $ppk,
+            'alasan' => trim((string) ($request->query('alasan') ?: ($penugasan->laporanPerjadin->alasan_keterlambatan ?? '-'))),
+            'isPdf' => $isPdf,
+        ];
+
+        if ($isPdf) {
+            $pdf = Pdf::loadView('laporan_perjadin.sptjm_keterlambatan', $viewData)
+                ->setPaper([0, 0, 609.45, 935.43], 'portrait');
+
+            return $request->boolean('download')
+                ? $pdf->download("SPTJM_Keterlambatan_{$penugasan_id}.pdf")
+                : $pdf->stream("SPTJM_Keterlambatan_{$penugasan_id}.pdf");
+        }
+
+        return view('laporan_perjadin.sptjm_keterlambatan', $viewData);
     }
 }

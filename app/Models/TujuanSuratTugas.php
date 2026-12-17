@@ -61,11 +61,12 @@ class TujuanSuratTugas extends Model
         if ($data['level_tujuan_penugasan'] == Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA) {
             $res = [];
             foreach ($data['kabkot_ids'] as $d) {
+                $dStr = (string) $d;
                 $res[] = [
                     'penugasan_id' => $pengajuan_id,
                     'level_tujuan_penugasan' => $data['level_tujuan_penugasan'],
-                    'prov_id' => $data['prov_ids'][0],
-                    'kabkot_id' => $d,
+                    'prov_id' => strlen($dStr) >= 4 ? substr($dStr, 0, 2) : ($data['prov_ids'][0] ?? null),
+                    'kabkot_id' => $dStr,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -75,12 +76,13 @@ class TujuanSuratTugas extends Model
         if ($data['level_tujuan_penugasan'] == Constants::LEVEL_PENUGASAN_KECAMATAN) {
             $res = [];
             foreach ($data['kecamatan_ids'] as $d) {
+                $dStr = (string) $d;
                 $res[] = [
                     'penugasan_id' => $pengajuan_id,
                     'level_tujuan_penugasan' => $data['level_tujuan_penugasan'],
-                    'prov_id' => $data['prov_ids'][0],
-                    'kabkot_id' => $data['kabkot_ids'][0],
-                    'kecamatan_id' => $d,
+                    'prov_id' => strlen($dStr) >= 7 ? substr($dStr, 0, 2) : ($data['prov_ids'][0] ?? null),
+                    'kabkot_id' => strlen($dStr) >= 7 ? substr($dStr, 0, 4) : ($data['kabkot_ids'][0] ?? null),
+                    'kecamatan_id' => $dStr,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -90,13 +92,14 @@ class TujuanSuratTugas extends Model
         if ($data['level_tujuan_penugasan'] == Constants::LEVEL_PENUGASAN_DESA_KELURAHAN) {
             $res = [];
             foreach ($data['desa_kel_ids'] as $d) {
+                $dStr = (string) $d;
                 $res[] = [
                     'penugasan_id' => $pengajuan_id,
                     'level_tujuan_penugasan' => $data['level_tujuan_penugasan'],
-                    'prov_id' => $data['prov_ids'][0],
-                    'kabkot_id' => $data['kabkot_ids'][0],
-                    'kecamatan_id' => $data['kecamatan_ids'][0],
-                    'desa_kel_id' => $d,
+                    'prov_id' => strlen($dStr) >= 10 ? substr($dStr, 0, 2) : ($data['prov_ids'][0] ?? null),
+                    'kabkot_id' => strlen($dStr) >= 10 ? substr($dStr, 0, 4) : ($data['kabkot_ids'][0] ?? null),
+                    'kecamatan_id' => strlen($dStr) >= 10 ? substr($dStr, 0, 7) : ($data['kecamatan_ids'][0] ?? null),
+                    'desa_kel_id' => $dStr,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
