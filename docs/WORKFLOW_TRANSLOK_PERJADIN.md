@@ -69,7 +69,7 @@ flowchart TD
 ### Tahap 4 — Persetujuan Surat Tugas
 - Mengikuti `st_approval_mode` (dan `st_non_sppd_mode` untuk `NON_SPPD`).
 - Saat disetujui, direvisi, atau *quick-approve*, sistem mengunci baris Pegawai (`lockForUpdate`) dan mengecek ulang bentrok tanggal.
-- Penolakan (`tolak()`) atau pembatalan (`batalkan()`) otomatis menghapus baris `jadwal_transloks` terkait dan mengembalikan kuota.
+- Penolakan (`tolak()`) atau pembatalan (`batalkan()`) otomatis menghapus baris `jadwal_transloks` terkait dan mengembalikan kuota, serta melepas tautan `penugasan_mitra_id` pada `alokasi_transloks` agar ST Mitra yang ditolak/dibatalkan dapat diajukan ulang.
 
 ### Tahap 5 — Turun Lapangan, Foto GPS, & Laporan Perjadin *(PWA / Desktop)*
 Berlaku seragam untuk **SPPD** maupun **`NON_SPPD`** (template `NON_SPPD` otomatis tanpa teks visum SPPD):

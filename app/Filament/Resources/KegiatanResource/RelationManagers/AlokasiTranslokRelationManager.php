@@ -10,6 +10,7 @@ use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
 use App\Models\Mitra;
 use App\Models\Pegawai;
+use App\Models\Setting;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Services\TranslokReminderService;
@@ -29,6 +30,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
@@ -142,14 +144,44 @@ class AlokasiTranslokRelationManager extends RelationManager
                         return $record->kuota_translok;
                     }),
                 Tables\Columns\TextColumn::make('jadwal_transloks_count')
-                    ->label('Jadwal Terisi')
+                    ->label('Jadwal / Status ST')
                     ->badge()
-                    ->formatStateUsing(fn (int $state, AlokasiTranslok $record): string => $record->jenis_petugas === AlokasiTranslok::JENIS_MITRA
-                        ? ($record->penugasan_mitra_id ? 'ST Diajukan' : 'Belum Ajukan ST')
-                        : "{$state} / {$record->kuota_translok}")
-                    ->color(fn (int $state, AlokasiTranslok $record): string => $record->jenis_petugas === AlokasiTranslok::JENIS_MITRA
-                        ? ($record->penugasan_mitra_id ? 'success' : 'warning')
-                        : ($state >= $record->kuota_translok ? 'success' : 'warning')),
+                    ->formatStateUsing(function (int $state, AlokasiTranslok $record): string {
+                        if ($record->jenis_petugas !== AlokasiTranslok::JENIS_MITRA) {
+                            return "{$state} / {$record->kuota_translok}";
+                        }
+
+                        if ($record->penugasan_mitra_id === null || $record->penugasanMitra === null) {
+                            return 'Belum Ajukan ST';
+                        }
+
+                        $status = (string) ($record->penugasanMitra->riwayatPengajuan->status ?? '');
+
+                        return 'ST: ' . (Constants::STATUS_PENGAJUAN_OPTIONS[$status] ?? 'Diajukan');
+                    })
+                    ->color(function (int $state, AlokasiTranslok $record): string {
+                        if ($record->jenis_petugas !== AlokasiTranslok::JENIS_MITRA) {
+                            return $state >= $record->kuota_translok ? 'success' : 'warning';
+                        }
+
+                        if ($record->penugasan_mitra_id === null || $record->penugasanMitra === null) {
+                            return 'warning';
+                        }
+
+                        $status = (string) ($record->penugasanMitra->riwayatPengajuan->status ?? '');
+
+                        return match ($status) {
+                            Constants::STATUS_PENGAJUAN_DIKIRIM => 'info',
+                            Constants::STATUS_PENGAJUAN_PERLU_REVISI => 'warning',
+                            Constants::STATUS_PENGAJUAN_DISETUJUI,
+                            Constants::STATUS_PENGAJUAN_DICETAK,
+                            Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
+                            Constants::STATUS_PENGAJUAN_DICAIRKAN => 'success',
+                            Constants::STATUS_PENGAJUAN_DITOLAK,
+                            Constants::STATUS_PENGAJUAN_DIBATALKAN => 'danger',
+                            default => 'info',
+                        };
+                    }),
                 Tables\Columns\TextColumn::make('lokasi_mitra_ringkas')
                     ->label('Lokasi (Mitra)')
                     ->limit(45)
@@ -353,25 +385,56 @@ class AlokasiTranslokRelationManager extends RelationManager
                     ->label('Ajukan ST Mitra')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('warning')
-                    ->visible(function (): bool {
-                        if (! $this->canEditMatrix()) {
-                            return false;
+                    ->visible(fn (): bool => $this->canEditMatrix() && $this->pendingMitraQuery()->exists())
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (): string => "Ajukan Surat Tugas untuk {$this->pendingMitraQuery()->count()} Mitra?")
+                    ->modalDescription(function (): string {
+                        $kegiatan = $this->getKegiatanOwner();
+                        $pending = $this->pendingMitraQuery()->get(['id', 'lokasi_penugasan']);
+                        $count = $pending->count();
+                        $withoutLocation = $pending->filter(fn (AlokasiTranslok $row): bool => empty($row->lokasi_penugasan))->count();
+
+                        $tglMulai = $kegiatan->tgl_awal_perjadin ? Carbon::parse($kegiatan->tgl_awal_perjadin)->translatedFormat('d M Y') : '-';
+                        $tglAkhir = $kegiatan->tgl_akhir_perjadin ? Carbon::parse($kegiatan->tgl_akhir_perjadin)->translatedFormat('d M Y') : '-';
+
+                        $globalMode = Setting::get('st_approval_mode', 'delegasi_ppspm');
+                        $nonSppdMode = Setting::get('st_non_sppd_mode', 'auto_approve_notify');
+                        $isAutoApprove = ($globalMode === 'auto_approve')
+                            || ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent'], true));
+
+                        $lines = [
+                            "Sistem akan membuat {$count} pengajuan Surat Tugas Mitra pada kegiatan \"{$kegiatan->nama}\" untuk periode {$tglMulai} s.d. {$tglAkhir}.",
+                            $isAutoApprove
+                                ? 'Status awal: Disetujui otomatis.'
+                                : 'Status awal: Dikirim (menunggu persetujuan di Pengajuan Surat Tugas).',
+                        ];
+
+                        if ($withoutLocation > 0) {
+                            $lines[] = "Catatan: {$withoutLocation} Mitra belum memiliki lokasi (akan diisi Tanpa Lokasi).";
                         }
 
-                        return AlokasiTranslok::query()
-                            ->where('kegiatan_id', $this->getKegiatanOwner()->id)
-                            ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
-                            ->whereNull('penugasan_mitra_id')
-                            ->exists();
+                        return implode(' ', $lines);
                     })
-                    ->requiresConfirmation()
-                    ->modalHeading('Ajukan Surat Tugas untuk Semua Mitra?')
-                    ->modalDescription('Sistem akan membuat pengajuan Surat Tugas untuk seluruh Mitra yang belum memiliki ST dengan tanggal mulai s.d. tanggal akhir kegiatan dan lokasi yang sudah ditentukan PJ.')
                     ->action(function (): void {
                         $kegiatan = $this->getKegiatanOwner();
+                        $pengajuNip = auth()->user()?->pegawai?->nip;
+
+                        $globalMode = Setting::get('st_approval_mode', 'delegasi_ppspm');
+                        $nonSppdMode = Setting::get('st_non_sppd_mode', 'auto_approve_notify');
+                        $isAutoApprove = ($globalMode === 'auto_approve')
+                            || ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent'], true));
+
                         try {
-                            $res = app(TranslokScheduleService::class)->submitMitraSuratTugas($kegiatan);
+                            $res = app(TranslokScheduleService::class)->submitMitraSuratTugas($kegiatan, $pengajuNip);
                             $body = "Berhasil diajukan: {$res['created']} ST Mitra.";
+                            if (($res['skipped'] ?? 0) > 0) {
+                                $body .= " Dilewati: {$res['skipped']}.";
+                            }
+                            if (($res['created'] ?? 0) > 0) {
+                                $body .= $isAutoApprove
+                                    ? ' Otomatis disetujui.'
+                                    : ' Status awal: Menunggu persetujuan (lihat Pengajuan Surat Tugas).';
+                            }
                             if (! empty($res['errors'])) {
                                 $body .= ' Gagal: ' . implode(' | ', $res['errors']);
                             }
@@ -505,5 +568,16 @@ class AlokasiTranslokRelationManager extends RelationManager
                         }),
                 ]),
             ]);
+    }
+
+    /**
+     * @return Builder<AlokasiTranslok>
+     */
+    private function pendingMitraQuery(): Builder
+    {
+        return AlokasiTranslok::query()
+            ->where('kegiatan_id', $this->getKegiatanOwner()->id)
+            ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
+            ->whereNull('penugasan_mitra_id');
     }
 }

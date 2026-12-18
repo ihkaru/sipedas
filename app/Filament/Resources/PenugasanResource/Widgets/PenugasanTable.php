@@ -60,8 +60,7 @@ class PenugasanTable extends BaseWidget
                 'tujuanSuratTugas',
                 'suratTugas',
                 'plh',
-            ])
-            ->orderBy('tgl_mulai_tugas', 'desc');
+            ]);
     }
     public function table(Table $table): Table
     {
@@ -71,8 +70,9 @@ class PenugasanTable extends BaseWidget
             //     $this->getTableHeaderActions()
             // )
             ->query(
-                $this->getTableQuery()->latest('created_at')
+                $this->getTableQuery()
             )
+            ->defaultSort('penugasans.created_at', 'desc')
             ->columns([
                 TextColumn::make('tertugas')
                     ->label("Tertugas")
@@ -94,7 +94,13 @@ class PenugasanTable extends BaseWidget
                     ->sortable(),
                 TextColumn::make('tgl_perjadin')
                     ->badge()
+                    ->sortable(['tgl_mulai_tugas', 'tgl_akhir_tugas'])
                     ->label('Tanggal Perjadin'),
+                TextColumn::make('created_at')
+                    ->label('Dibuat Pada')
+                    ->dateTime('d M Y H:i')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('riwayatPengajuan.last_status')
                     ->label("Status")
                     // ->color('danger')
