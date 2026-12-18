@@ -32,7 +32,7 @@ Jangan menebak hak akses hanya dari nama role; gunakan `user.capabilities` dari 
 | **Pegawai** *(semua user ber-NIP)* | Lihat dashboard pribadi, alokasi (`scope=mine`), isi tanggal, reschedule/batal jadwal 1 hari, tandai visum dicap, upload foto GPS, isi laporan, ajukan pencairan/SPTJM. |
 | **`capabilities.is_pj_kegiatan`** | Semua hak Pegawai + tab/filter **Pantau Tim (`scope=pj`)**: melihat alokasi/jadwal/penugasan kegiatan yang dipimpinnya, menekan **Ingatkan** (cooldown 24 jam), dan **Tandai Dikumpulkan**. |
 | **`capabilities.can_approve_dispensasi`** *(PPK / Super Admin)* | Akses halaman `/dispensasi` (`GET /api/pwa/dispensasi` + putuskan `DISETUJUI`/`DITOLAK`). |
-| **`capabilities.is_global_monitor`** *(Bendahara / Super Admin)* | Dapat memakai filter `scope=all` dan menandai **Sudah Dikumpulkan**. |
+| **`capabilities.is_global_monitor`** *(Super Admin / Operator Umum / Bendahara / Kepala Satker / PPSPM / PPK)* | Dapat memakai filter `scope=all` dan menandai **Sudah Dikumpulkan**. |
 
 ---
 
@@ -94,3 +94,7 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
 - **`403`**: Tampilkan pesan izin dari server tanpa memaksa retry.
 - **`422`**: Render pesan `errors` di bawah field terkait (atau alert banner jika error kuota/bentrok).
 - **Idempotency**: Kirim header `Idempotency-Key: <uuid>` pada `POST/PUT/PATCH /penugasan/{id}/laporan-perjadin` untuk mencegah pengiriman ganda saat sinyal seluler putus-nyambung.
+- **Catatan Perilaku Kontrak**:
+  - `PATCH /api/pwa/jadwal-translok/{id}/reschedule` hanya mengubah `tanggal` (lokasi dan transportasi mengikuti jadwal sebelumnya).
+  - `POST /api/pwa/jadwal-translok/{id}/visum-stamped` bersifat satu arah (belum tersedia endpoint *undo*).
+  - `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` mengirim JSON body `{"path": "..."}` (pastikan wrapper HTTP tidak membuang body pada request `DELETE`).
