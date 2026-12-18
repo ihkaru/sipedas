@@ -10,6 +10,7 @@ use App\Models\MasterSls;
 use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\SuratTugasService;
 use App\Services\SuratTugas\SuratTugasValidationService;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
@@ -1006,11 +1007,44 @@ class PenugasanResource extends Resource
         ]);
     }
 
+    /**
+     * Eager-load jumlah anggota dan jumlah status DIKIRIM dalam satu grup_id.
+     *
+     * @param  Builder<Penugasan>  $query
+     * @return Builder<Penugasan>
+     */
+    public static function withGroupCounts(Builder $query): Builder
+    {
+        return $query->withCount([
+            'satuGrupPengajuan',
+            'satuGrupPengajuan as grup_pending_count' => fn (Builder $q) => $q->whereHas(
+                'riwayatPengajuan',
+                fn (Builder $rq) => $rq->where('status', Constants::STATUS_PENGAJUAN_DIKIRIM)
+            ),
+        ]);
+    }
+
+    private static function pendingGroupCount(Penugasan $record): int
+    {
+        $cached = $record->getAttribute('grup_pending_count');
+        if ($cached !== null) {
+            return (int) $cached;
+        }
+
+        if (empty($record->grup_id)) {
+            return 0;
+        }
+
+        return $record->satuGrupPengajuan()
+            ->whereHas('riwayatPengajuan', fn (Builder $q) => $q->where('status', Constants::STATUS_PENGAJUAN_DIKIRIM))
+            ->count();
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->modifyQueryUsing(function (Builder $query) {
-                return $query->with(['riwayatPengajuan']);
+                return self::withGroupCounts($query->with(['riwayatPengajuan']));
             })
             ->defaultSort('penugasans.created_at', 'desc')
             ->columns([
@@ -1103,12 +1137,23 @@ class PenugasanResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
                     ->mountUsing(function (Schema $form, Penugasan $record) {
-                        $pegawais = Pegawai::whereIn('nip', Penugasan::find($record->id)->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
-                            $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
-                        })->pluck('nip'));
-                        $mitras = Mitra::whereIn('id_sobat', Penugasan::find($record->id)->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
-                            $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
-                        })->pluck('id_sobat'));
+                        $status = $record->riwayatPengajuan?->status;
+                        $useGrup = in_array($status, [
+                            Constants::STATUS_PENGAJUAN_DIKIRIM,
+                            Constants::STATUS_PENGAJUAN_PERLU_REVISI,
+                        ], true) && ! empty($record->grup_id);
+
+                        if ($useGrup) {
+                            $pegawais = Pegawai::whereIn('nip', $record->satuGrupPengajuan()->whereNotNull('nip')->pluck('nip'));
+                            $mitras = Mitra::whereIn('id_sobat', $record->satuGrupPengajuan()->whereNotNull('id_sobat')->pluck('id_sobat'));
+                        } else {
+                            $pegawais = Pegawai::whereIn('nip', $record->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
+                                $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
+                            })->pluck('nip'));
+                            $mitras = Mitra::whereIn('id_sobat', $record->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
+                                $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
+                            })->pluck('id_sobat'));
+                        }
                         $form->fill([
                             ...$record->toArray(),
                             ...[
@@ -1144,6 +1189,36 @@ class PenugasanResource extends Resource
                         return self::notify('danger', 'Aksi penyetujuan gagal');
                     })
                     ->label('Setujui'),
+                Action::make('setujui_grup')
+                    ->label(fn (Penugasan $record): string => 'Setujui Grup ('.self::pendingGroupCount($record).')')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->visible(fn (Penugasan $record): bool => $record->canSetujui()
+                        && ! empty($record->grup_id)
+                        && self::pendingGroupCount($record) > 1)
+                    ->requiresConfirmation()
+                    ->modalHeading('Setujui Seluruh Surat Tugas dalam 1 Grup?')
+                    ->modalDescription(function (Penugasan $record): string {
+                        $count = self::pendingGroupCount($record);
+                        $kegiatanNama = $record->kegiatan->nama ?? '-';
+
+                        return "Sebanyak {$count} pengajuan Surat Tugas pada kegiatan \"{$kegiatanNama}\" akan disetujui sekaligus dan memakai 1 nomor ST"
+                            .($record->jenis_surat_tugas !== Constants::NON_SPPD ? ' (serta 1 nomor SPD).' : '.');
+                    })
+                    ->action(function (Penugasan $record): void {
+                        try {
+                            $res = app(SuratTugasService::class)->approveGroup((string) $record->grup_id, checkRole: true);
+                            $nomor = $res['nomor_st'] ? " (No. ST: {$res['nomor_st']})" : '';
+                            self::notify('success', "Berhasil menyetujui {$res['approved']} pengajuan dalam 1 grup{$nomor}.");
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Persetujuan Grup Ditolak')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->persistent()
+                                ->send();
+                        }
+                    }),
                 Action::make('batalkan')
                     ->visible(function (Penugasan $record) {
                         return $record->canBatalkan();
@@ -1170,6 +1245,25 @@ class PenugasanResource extends Resource
                         return self::notify('danger', 'Aksi penolakan gagal');
                     })
                     ->label('Tolak'),
+                Action::make('tolak_grup')
+                    ->label(fn (Penugasan $record): string => 'Tolak Grup ('.self::pendingGroupCount($record).')')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (Penugasan $record): bool => $record->canTolak()
+                        && ! empty($record->grup_id)
+                        && self::pendingGroupCount($record) > 1)
+                    ->requiresConfirmation()
+                    ->modalHeading('Tolak Seluruh Surat Tugas dalam 1 Grup?')
+                    ->modalDescription(fn (Penugasan $record): string => 'Sebanyak '.self::pendingGroupCount($record).' pengajuan pada grup ini akan ditolak sekaligus.')
+                    ->action(function (Penugasan $record): void {
+                        $res = app(SuratTugasService::class)->rejectGroup((string) $record->grup_id, checkRole: true);
+                        self::notify(
+                            $res['rejected'] > 0 ? 'success' : 'danger',
+                            $res['rejected'] > 0
+                                ? "Berhasil menolak {$res['rejected']} pengajuan dalam 1 grup."
+                                : 'Aksi penolakan grup gagal.'
+                        );
+                    }),
                 // Action::make("cetak")
                 //     ->visible(function (Penugasan $record){
                 //         return $record->canCetak();

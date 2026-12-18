@@ -7,12 +7,9 @@ use App\Models\Pengaturan;
 use App\Models\Penugasan;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\SuratTugas\SuratTugasNotificationService;
-use App\Services\SuratTugas\TranslokQuotaService;
+use App\Services\SuratTugas\SuratTugasService;
 use App\Supports\Constants;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class SuratTugasQuickApprovalController extends Controller
@@ -124,36 +121,11 @@ class SuratTugasQuickApprovalController extends Controller
         $approverLabel = $approverPegawai ? ($approverPegawai->panggilan ?? $approverPegawai->nama) : 'Pimpinan Satker';
 
         try {
-            DB::transaction(function () use ($penugasans, $approverLabel) {
-                $translokQuota = app(TranslokQuotaService::class);
-                foreach ($penugasans as $p) {
-                    if ($p->riwayatPengajuan?->status === Constants::STATUS_PENGAJUAN_DIKIRIM) {
-                        if (! empty($p->nip) && $p->tgl_mulai_tugas && $p->tgl_akhir_tugas) {
-                            $p->loadMissing('kegiatan');
-                            if (TranslokQuotaService::isPerjadinOrTranslok((string) $p->jenis_surat_tugas, $p->kegiatan)) {
-                                Pegawai::where('nip', $p->nip)->lockForUpdate()->first(['nip']);
-                                $dates = Penugasan::generateDateRange(
-                                    Carbon::parse($p->tgl_mulai_tugas)->startOfDay(),
-                                    Carbon::parse($p->tgl_akhir_tugas)->startOfDay()
-                                );
-                                $conflict = $translokQuota->findPegawaiDateConflicts([(string) $p->nip], $dates, (int) $p->id);
-                                if (! empty($conflict['overlapping_dates'])) {
-                                    throw new \RuntimeException(implode(' ', $conflict['messages']));
-                                }
-                            }
-                        }
-
-                        if (! $p->surat_tugas_id) {
-                            $p->assignNomorSuratTugas();
-                        }
-                        if ($p->jenis_surat_tugas !== Constants::NON_SPPD && ! $p->surat_perjadin_id) {
-                            $p->assignNomorSuratPerjadin();
-                        }
-                        $p->riwayatPengajuan->updateStatus(Constants::STATUS_PENGAJUAN_DISETUJUI, 'tgl_diterima', now());
-                        SuratTugasNotificationService::notifyDisetujui($p, $approverLabel);
-                    }
-                }
-            });
+            app(SuratTugasService::class)->approveGroup(
+                $grup_id,
+                checkRole: false,
+                approverLabel: $approverLabel
+            );
 
             $first->refresh();
             $first->load(['suratTugas', 'suratPerjadin']);

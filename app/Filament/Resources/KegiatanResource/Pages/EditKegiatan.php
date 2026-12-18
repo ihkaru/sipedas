@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\KegiatanResource\Pages;
 
 use App\Filament\Resources\KegiatanResource;
+use App\Filament\Support\SuratTugasBersamaAction;
 use App\Models\Kegiatan;
 use Filament\Actions;
 use Filament\Notifications\Notification;
@@ -16,6 +17,15 @@ class EditKegiatan extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            SuratTugasBersamaAction::make(
+                function (): Kegiatan {
+                    /** @var Kegiatan $record */
+                    $record = $this->getRecord();
+
+                    return $record;
+                },
+                fn (): bool => KegiatanResource::canEdit($this->getRecord())
+            ),
             KegiatanResource::makeDuplicateAction(),
             Actions\DeleteAction::make(),
         ];

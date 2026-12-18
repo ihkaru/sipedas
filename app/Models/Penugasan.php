@@ -320,6 +320,9 @@ class Penugasan extends Model
         return $query->where('surat_tugas_id', $surat_tugas_id)->count() > 1;
     }
 
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<Penugasan, $this>
+     */
     public function satuGrupPengajuan()
     {
         return $this->hasMany(Penugasan::class, 'grup_id', 'grup_id');

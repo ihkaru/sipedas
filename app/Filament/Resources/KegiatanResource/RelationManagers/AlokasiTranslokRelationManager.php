@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\KegiatanResource\RelationManagers;
 
 use App\Filament\Resources\KegiatanResource;
+use App\Filament\Support\SuratTugasBersamaAction;
 use App\Filament\Support\TranslokLocationForm;
 use App\Filament\Support\TranslokMatrixActions;
 use App\Models\AlokasiTranslok;
@@ -77,6 +78,7 @@ class AlokasiTranslokRelationManager extends RelationManager
                     Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
                     Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota',
                     Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat',
+                    Constants::LEVEL_PENUGASAN_TANPA_LOKASI => 'Tanpa Lokasi Tujuan',
                 ])
                 ->live()
                 ->visible(fn (?AlokasiTranslok $record): bool => $record?->jenis_petugas === AlokasiTranslok::JENIS_MITRA),
@@ -282,8 +284,9 @@ class AlokasiTranslokRelationManager extends RelationManager
                                 Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
                                 Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota',
                                 Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat',
+                                Constants::LEVEL_PENUGASAN_TANPA_LOKASI => 'Tanpa Lokasi Tujuan',
                             ])
-                            ->default(Constants::LEVEL_PENUGASAN_DESA_KELURAHAN)
+                            ->default(fn (): string => $this->getKegiatanOwner()->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_KECAMATAN)
                             ->live()
                             ->visible(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA)
                             ->required(fn (Get $get): bool => $get('jenis_petugas') === AlokasiTranslok::JENIS_MITRA),
@@ -382,6 +385,12 @@ class AlokasiTranslokRelationManager extends RelationManager
                             ->success()
                             ->send();
                     }),
+
+                SuratTugasBersamaAction::make(
+                    fn (): Kegiatan => $this->getKegiatanOwner(),
+                    fn (): bool => $this->canEditMatrix(),
+                    'matriks'
+                ),
 
                 Action::make('ajukan_st_mitra')
                     ->label('Ajukan ST Mitra')
@@ -592,6 +601,10 @@ class AlokasiTranslokRelationManager extends RelationManager
             ])
             ->bulkActions([
                 BulkActionGroup::make([
+                    SuratTugasBersamaAction::makeBulkFromMatrix(
+                        fn (): Kegiatan => $this->getKegiatanOwner(),
+                        fn (): bool => $this->canEditMatrix()
+                    ),
                     DeleteBulkAction::make()
                         ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
                             $deleted = 0;

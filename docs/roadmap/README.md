@@ -30,7 +30,8 @@ docs/
     ├── phase-005/                      # PLN-P005 (Translok, SSOT Laporan, API PWA)
     ├── phase-006/                      # PLN-P006 (Smart WA Reminder & Akselerasi PJ)
     ├── phase-007/                      # PLN-P007 (Pengaman Transisi & Default Aman)
-    └── phase-008/                      # PLN-P008 (1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama)
+    ├── phase-008/                      # PLN-P008 (1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama)
+    └── phase-009/                      # PLN-P009 (Akselerasi UX ST Bersama & Approval Grup)
 ```
 
 ### Aturan Penomoran & Hierarki
@@ -73,6 +74,7 @@ docs/
 | **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | [phase-006/README.md](phase-006/README.md) | 8 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **007** | `PLN-P007` | Pengaman Transisi & Default Aman Pra-PWA | [phase-007/README.md](phase-007/README.md) | 3 Modul | Aktif (gerbang rilis) | `IN_PROGRESS` |
 | **008** | `PLN-P008` | Invarian 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama | [phase-008/README.md](phase-008/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
+| **009** | `PLN-P009` | Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup | [phase-009/README.md](phase-009/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 
 ---
 
