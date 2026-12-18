@@ -75,9 +75,9 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
 |:---|:---|:---|
 | `/auth/callback?code=...` | Redirect dari rIDM SSO SAML | Tukar `code` via `POST /api/pwa/auth/exchange`, simpan token, redirect ke tujuan awal. |
 | `/alokasi-translok/:id` | `T1`, `T2`, `T7` *(kuota belum lengkap)* | Pilih tanggal turun + lokasi + transportasi → `POST /jadwal`. |
-| `/jadwal-translok/:id` | `T3`, `T4a`, `T4b`, `T6`, `T7` *(jadwal)* | 1-tap `Visum Dicap`, `Reschedule`, `Batal`, `Collect` (PJ), `Ingatkan` (PJ). |
-| `/penugasan/:id/laporan` | `T5`, `T6`, `T8` *(laporan / SPTJM)* | Lengkapi laporan, AI polish, cetak PDF, SPTJM, dan **Ajukan Pencairan**. |
-| `/penugasan/:id/laporan?tab=foto` | `T4b` *(di lokasi lapangan)* | Langsung buka panel unggah/kamera **Foto GPS**. |
+| `/jadwal-translok/:id` | `T3` *(jika belum terhubung ST)*, `T4a`/`T4b` *(jika belum terhubung ST)*, `T5`/`T6` *(jika belum terhubung ST)*, `T7` *(jadwal)* | 1-tap `Visum Dicap`, `Reschedule`, `Batal`, `Collect` (PJ), `Ingatkan` (PJ). |
+| `/penugasan/:id/laporan` | `T3` *(jika `requires_visum=false`)*, `T5`, `T6`, `T8`, `T9` *(hasil)* | Lengkapi laporan, AI polish, cetak PDF, SPTJM, dan **Ajukan Pencairan**. |
+| `/penugasan/:id/laporan?tab=foto` | `T4a`, `T4b` *(saat sudah terhubung ST)* | Langsung buka panel unggah/kamera **Foto GPS**. |
 | `/dispensasi` | `T9` *(PPK saat ada pengajuan telat)* | Daftar antrean `MENUNGGU_PPK` + tombol `Setujui` / `Tolak`. |
 
 **URL Cetak Resmi Backend** *(buka dengan `<a target="_blank" rel="noopener">` ke domain backend, jangan fetch lewat JSON)*:

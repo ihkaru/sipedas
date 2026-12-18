@@ -16,6 +16,7 @@ flowchart LR
     P007 --> P008["Fase 008: 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama (IN_PROGRESS)"]
     P008 --> P009["Fase 009: Akselerasi UX ST Bersama & Approval Grup (IN_PROGRESS)"]
     P009 --> P010["Fase 010: Sinkronisasi API PWA & Handoff E2E (IN_PROGRESS)"]
+    P010 --> P011["Fase 011: Visum vs SPD & Kelengkapan E2E/WA Handoff (IN_PROGRESS)"]
     P002 --> P003["Fase 003: Interoperabilitas BPS (PROPOSED)"]
     P003 --> P004["Fase 004: Cloud Multi-Tenant & SRE (PROPOSED)"]
 ```
@@ -38,6 +39,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **008** | `PLN-P008` | Invarian 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-008/README.md](roadmap/phase-008/README.md) |
 | **009** | `PLN-P009` | Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-009/README.md](roadmap/phase-009/README.md) |
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-010/README.md](roadmap/phase-010/README.md) |
+| **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-011/README.md](roadmap/phase-011/README.md) |
 
 ---
 
@@ -82,6 +84,10 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 ### Fase 010 — Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff (`IN_PROGRESS`)
 - Isolasi `GET /api/pwa/penugasan?scope=mine` (`nip = user`), penambahan `dashboard.upcoming_penugasans` untuk ST non-Matriks/ST Bersama, metadata tim (`is_surat_tugas_bersama`, `grup_member_count`, `url_cetak_efektif`), penyelarasan fallback `LEVEL_PENUGASAN_KECAMATAN` & transportasi, serta pembaruan `openapi.yaml`, UX/UI, dan diagram E2E lengkap di `docs/pwa-handoff/`.
 - Rujukan: [phase-010/README.md](roadmap/phase-010/README.md) (2 modul `001`–`002`).
+
+### Fase 011 — Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA (`IN_PROGRESS`)
+- Pemisahan `requires_visum` (bernilai `true` untuk `SPPD` & `NON_SPPD` ber-translok; `false` hanya untuk `NON_SPPD` tanpa translok) dari `requires_spd` (`true` hanya untuk `SPPD`), perbaikan `cetakStUrl()` untuk ST Bersama, audit parity 100% rute `/api/pwa/*` vs `openapi.yaml`, serta pelengkapan peta WA (Event ST real-time + `T1`–`T9` + fallback Desktop) di `docs/pwa-handoff/`.
+- Rujukan: [phase-011/README.md](roadmap/phase-011/README.md) (2 modul `001`–`002`).
 
 ---
 

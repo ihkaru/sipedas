@@ -114,14 +114,17 @@ class RemindTranslokFieldCheckCommand extends Command
             $jenisSurat = $penugasan->jenis_surat_tugas
                 ?? $jadwal->kegiatan->jenis_surat_tugas_default
                 ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
-            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat);
+            $hasTranslok = $jadwal->kegiatan?->has_translok;
+            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat, $hasTranslok);
+            $requiresSpd = TranslokDeepLinkService::requiresSpd($jenisSurat);
 
             $found++;
             $this->line("[T3 H-1] {$nama} | {$kegiatanNama} | {$tglLabel}");
 
             if (! $dryRun && ! empty($targetWa)) {
+                $docLabel = $requiresSpd ? 'Surat Tugas / SPD' : 'Surat Tugas';
                 $actionLine = $requiresVisum
-                    ? 'Pastikan Surat Tugas / SPD sudah dicetak dan *lembar visum sudah dimasukkan ke tas* sebelum berangkat.'
+                    ? "Pastikan {$docLabel} sudah dicetak dan *lembar visum sudah dimasukkan ke tas* sebelum berangkat."
                     : 'Pastikan kesiapan jadwal turun lapangan dan siapkan dokumentasi foto GPS saat bertugas.';
 
                 $link = $penugasan
@@ -174,7 +177,7 @@ class RemindTranslokFieldCheckCommand extends Command
             $jenisSurat = $penugasan->jenis_surat_tugas
                 ?? $jadwal->kegiatan->jenis_surat_tugas_default
                 ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
-            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat);
+            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat, $jadwal->kegiatan?->has_translok);
 
             $found++;
             $this->line("[T4a H-0 PAGI] {$nama} | {$kegiatanNama} | {$lokasi}");
@@ -229,7 +232,7 @@ class RemindTranslokFieldCheckCommand extends Command
             $jenisSurat = $penugasan->jenis_surat_tugas
                 ?? $jadwal->kegiatan->jenis_surat_tugas_default
                 ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
-            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat);
+            $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat, $jadwal->kegiatan?->has_translok);
 
             if ($requiresVisum && $jadwal->visum_dicap_at !== null && ! $force) {
                 continue;

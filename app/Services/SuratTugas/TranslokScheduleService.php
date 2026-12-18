@@ -616,7 +616,7 @@ class TranslokScheduleService
     }
 
     /**
-     * Tandai lembar visum sudah dicap di lokasi lapangan (khusus SPPD).
+     * Tandai lembar visum sudah dicap di lokasi lapangan (SPPD & Non-SPPD ber-translok).
      *
      * @throws ValidationException
      */
@@ -634,9 +634,9 @@ class TranslokScheduleService
             ?? $jadwal->kegiatan->jenis_surat_tugas_default
             ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
 
-        if (! TranslokDeepLinkService::requiresVisum($jenis)) {
+        if (! TranslokDeepLinkService::requiresVisum($jenis, $jadwal->kegiatan?->has_translok)) {
             throw ValidationException::withMessages([
-                'visum' => ['Tugas Non-SPPD tidak menggunakan lembar visum.'],
+                'visum' => ['Tugas Non-SPPD tanpa translok tidak menggunakan lembar visum.'],
             ]);
         }
 

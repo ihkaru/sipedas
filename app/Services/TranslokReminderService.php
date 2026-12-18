@@ -215,7 +215,7 @@ class TranslokReminderService
         $jenisSurat = $penugasan->jenis_surat_tugas
             ?? $jadwal->kegiatan->jenis_surat_tugas_default
             ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
-        $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat);
+        $requiresVisum = TranslokDeepLinkService::requiresVisum($jenisSurat, $jadwal->kegiatan?->has_translok);
 
         if ($laporan === null) {
             return $requiresVisum

@@ -47,8 +47,9 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 
 | Situasi | Teks yang Direkomendasikan |
 |:---|:---|
-| Pra-berangkat (`SPPD`) | *"Pastikan lembar Surat Tugas & Visum dibawa. Jangan lupa minta cap/TTD di lokasi."* |
-| Pra-berangkat (`NON_SPPD`) | *"Tugas Non-SPPD: cukup ambil foto GPS dokumentasi dan lengkapi laporan perjadin."* *(Dilarang menyebut visum/cap desa!)* |
+| Pra-berangkat (`requires_visum=true && requires_spd=true`) | *"Pastikan lembar Surat Tugas / SPD & Visum dibawa. Jangan lupa minta cap/TTD di lokasi."* |
+| Pra-berangkat (`NON_SPPD` ber-translok: `requires_visum=true && requires_spd=false`) | *"Pastikan Surat Tugas & lembar Visum dibawa. Jangan lupa minta cap/TTD di lokasi."* *(Jangan sebut `"SPD"`!)* |
+| Pra-berangkat (`NON_SPPD` tanpa translok: `requires_visum=false`) | *"Tugas Non-SPPD: cukup ambil foto GPS dokumentasi dan lengkapi laporan perjadin."* *(Jangan sebut `"visum"` maupun `"SPD"`!)* |
 | Visum belum dicap | *"Sudah tiba di kantor desa/kecamatan? Tandai jika visum sudah dicap & ditandatangani."* |
 | Visum sudah dicap | *"Visum dicap pada {tanggal jam}. Pengingat H-0 siang tidak akan dikirim lagi."* |
 | Pratinjau gabungan tanggal | *"Tanggal berurutan otomatis digabung menjadi 1 Surat Tugas; tanggal terpisah dibuat ST tersendiri."* |

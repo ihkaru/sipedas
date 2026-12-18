@@ -33,10 +33,12 @@ class PwaPenugasanResource extends PenugasanApiResource
         }
         $isBersama = $grupCount > 1;
 
+        $hasTranslok = $penugasan->kegiatan?->has_translok;
         $data['grup_member_count'] = $grupCount;
         $data['is_surat_tugas_bersama'] = $isBersama;
         $data['is_non_sppd'] = $penugasan->jenis_surat_tugas === Constants::NON_SPPD;
-        $data['requires_visum'] = TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas);
+        $data['requires_visum'] = TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas, $hasTranslok);
+        $data['requires_spd'] = TranslokDeepLinkService::requiresSpd((string) $penugasan->jenis_surat_tugas);
 
         if (isset($data['dokumen']['surat_tugas']) && is_array($data['dokumen']['surat_tugas'])) {
             $data['dokumen']['surat_tugas']['url_cetak_efektif'] = $isBersama

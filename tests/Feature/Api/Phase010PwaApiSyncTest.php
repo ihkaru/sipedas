@@ -12,6 +12,7 @@ use App\Models\Pengaturan;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\SuratTugas\SuratTugasService;
+use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -252,7 +253,8 @@ class Phase010PwaApiSyncTest extends TestCase
         $this->withToken($tokenB)->getJson("/api/pwa/alokasi-translok/{$alokasi->id}")
             ->assertOk()
             ->assertJsonPath('data.alokasi.kegiatan.level_lokasi_pegawai', Constants::LEVEL_PENUGASAN_KECAMATAN)
-            ->assertJsonPath('data.alokasi.kegiatan.requires_visum', false)
+            ->assertJsonPath('data.alokasi.kegiatan.requires_visum', true)
+            ->assertJsonPath('data.alokasi.kegiatan.requires_spd', false)
             ->assertJsonPath('data.alokasi.kegiatan.requires_transportasi', false)
             ->assertJsonPath('data.alokasi.kegiatan.default_transportasi', null);
 
@@ -264,6 +266,52 @@ class Phase010PwaApiSyncTest extends TestCase
                 ],
             ],
         ])->assertCreated();
+
+        $penugasanNonSppdId = $submit->json('data.penugasans.0.id');
+        $this->assertNotNull($penugasanNonSppdId);
+
+        $this->withToken($tokenB)->getJson("/api/pwa/penugasan/{$penugasanNonSppdId}")
+            ->assertOk()
+            ->assertJsonPath('data.requires_visum', true)
+            ->assertJsonPath('data.requires_spd', false)
+            ->assertJsonPath('data.is_non_sppd', true);
+
+        // Kontrol: NON_SPPD tanpa translok -> requires_visum=false, requires_spd=false
+        $kegNonTanpaTranslok = Kegiatan::create([
+            'id' => 'keg-ns-no-translok-p10',
+            'nama' => 'Rapat Internal Non-SPPD',
+            'pj_kegiatan_id' => $this->pj->nip,
+            'jenis_surat_tugas_default' => Constants::NON_SPPD,
+            'has_translok' => false,
+            'tgl_awal_perjadin' => $monday->toDateString(),
+            'tgl_akhir_perjadin' => $monday->copy()->addDays(4)->toDateString(),
+        ]);
+        $stTanpaTranslok = app(SuratTugasService::class)->create([
+            'kegiatan_id' => $kegNonTanpaTranslok->id,
+            'nips' => [$this->pegawaiB->nip],
+            'tgl_mulai_tugas' => $monday->copy()->addDays(2)->toDateString(),
+            'tgl_akhir_tugas' => $monday->copy()->addDays(2)->toDateString(),
+            'level_tujuan_penugasan' => Constants::LEVEL_PENUGASAN_TANPA_LOKASI,
+        ], $this->pj->nip)[0];
+
+        $this->withToken($tokenB)->getJson("/api/pwa/penugasan/{$stTanpaTranslok->id}")
+            ->assertOk()
+            ->assertJsonPath('data.requires_visum', false)
+            ->assertJsonPath('data.requires_spd', false)
+            ->assertJsonPath('data.is_non_sppd', true);
+
+        // Verifikasi cetakStUrl untuk ST tunggal vs ST Bersama
+        $stSolo = $stTanpaTranslok->fresh();
+        $this->assertStringContainsString("/cetak/penugasan/{$stSolo->id}", TranslokDeepLinkService::cetakStUrl($stSolo));
+
+        $stBersama = app(SuratTugasService::class)->create([
+            'kegiatan_id' => $kegNonTanpaTranslok->id,
+            'nips' => [$this->pj->nip, $this->pegawaiB->nip],
+            'tgl_mulai_tugas' => $monday->copy()->addDays(3)->toDateString(),
+            'tgl_akhir_tugas' => $monday->copy()->addDays(3)->toDateString(),
+            'level_tujuan_penugasan' => Constants::LEVEL_PENUGASAN_TANPA_LOKASI,
+        ], $this->pj->nip)[0]->fresh();
+        $this->assertStringContainsString("/cetak/penugasan-bersama/{$stBersama->id}", TranslokDeepLinkService::cetakStUrl($stBersama));
 
         $this->assertNull($submit->json('data.penugasans.0.transportasi'));
     }

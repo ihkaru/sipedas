@@ -7,7 +7,7 @@ description: >-
   translok scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or
   configuring Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   api_contract: "contracts/openapi.yaml"
 ---
 
@@ -54,7 +54,7 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
 - Gunakan `multipart/form-data` ke `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos`.
 
 ### D. `NON_SPPD`, Tab Laporan, & ST Bersama
-- Sebelum menampilkan label atau tombol terkait visum (`Visum Dicap`, `Cetak SPD`, pengingat cap desa), cek `requires_visum !== false && jenis_surat_tugas !== 'NON_SPPD'`.
+- Gate label atau tombol terkait visum (`Visum Dicap`, pengingat cap desa) pada `requires_visum === true` (`SPPD` & `NON_SPPD` ber-translok), dan gate label atau field SPD (`Cetak SPD`, `nomor_spd`, `include_visum_sppd`) pada `requires_spd === true` (hanya `SPPD`).
 - Tab `/laporan` memanggil `GET /api/pwa/penugasan?scope=mine&perjadin_only=true` secara default (`scope=mine` hanya menampilkan milik user sendiri); sediakan chip filter untuk membuka `perjadin_only=false`.
 - Untuk item dengan `is_surat_tugas_bersama === true`, tampilkan badge `ST Bersama · {grup_member_count} org`, gunakan `url_cetak_efektif` / `url_cetak`, dan pertahankan 1 laporan per `penugasan.id` Pegawai.
 

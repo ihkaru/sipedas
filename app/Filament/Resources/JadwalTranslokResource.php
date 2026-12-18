@@ -286,7 +286,7 @@ class JadwalTranslokResource extends Resource
                             ?? $record->kegiatan->jenis_surat_tugas_default
                             ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
 
-                        return TranslokDeepLinkService::requiresVisum($jenis)
+                        return TranslokDeepLinkService::requiresVisum($jenis, $record->kegiatan?->has_translok)
                             && TranslokScheduleService::canManageSchedule(auth()->user(), $record);
                     })
                     ->requiresConfirmation()

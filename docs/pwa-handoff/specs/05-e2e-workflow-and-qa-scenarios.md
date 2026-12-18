@@ -22,7 +22,7 @@ flowchart TD
 
     subgraph F1["2. SAAT DI LAPANGAN — Aksi Cepat di HP (PWA)"]
         AP --> H0["Beranda PWA (/):<br/>upcoming_jadwals + upcoming_penugasans"]
-        H0 --> V1["SPPD: 1-Tap Visum Dicap<br/>(/jadwal-translok/:id)<br/>(Hentikan Reminder H-0 Siang)"]
+        H0 --> V1["requires_visum=true<br/>(SPPD & NON_SPPD Ber-Translok):<br/>1-Tap Visum Dicap (/jadwal-translok/:id)<br/>(Hentikan Reminder H-0 Siang)"]
         H0 --> PH["Semua Perjadin/Translok:<br/>Ambil Foto GPS di Lokasi<br/>(/penugasan/:id/laporan?tab=foto)"]
     end
 
@@ -55,15 +55,15 @@ flowchart TD
 
 ## 3. Matriks Perilaku per Jenis ST & Jalur di PWA
 
-| Jenis Kegiatan / ST | Pintu Masuk | Muncul di Beranda PWA (`/` ) | Visum & SPD | Transportasi | Laporan di PWA (`/laporan`) | PDF Cetak |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **PDK Matriks** (`has_translok=Ya`) | PWA `/alokasi-translok/:id` | Ya (`upcoming_jadwals`) | **Ya** (`requires_visum=true`) | Wajib (kecuali `TANPA_LOKASI`) | **Ya** (1 laporan per ST) | `/cetak/penugasan/{id}` |
-| **PDK ST Bersama** (`has_translok=Ya/Tidak`) | Desktop `Ajukan ST Bersama` | Ya (`upcoming_penugasans` jika non-jadwal) | **Ya** | Sesuai pilihan saat pengajuan | **Ya** (**1 laporan per Pegawai**) | `url_cetak_efektif` (`penugasan-bersama`) |
-| **Paket Meeting (Hotel)** | Desktop `Ajukan ST Bersama` | Ya (`upcoming_penugasans`) | **Ya** | Wajib (default `KENDARAAN_UMUM`) | **Ya** (**1 laporan per Pegawai**) | `url_cetak_efektif` (`penugasan-bersama`) |
-| **Perjadin Luar Kota** | Desktop `Pengajuan` / `ST Bersama` | Ya (`upcoming_penugasans`) | **Ya** | Wajib | **Ya** (1 laporan per Pegawai) | `url_cetak_efektif` |
-| **`NON_SPPD` Ber-Translok** | PWA `/alokasi-translok/:id` | Ya (`upcoming_jadwals`) | **Tidak** (`requires_visum=false`, tanpa SPD/teks visum) | **`null`** (disembunyikan) | **Ya** (template tanpa teks visum) | `url_cetak_efektif` |
-| **`NON_SPPD` Tanpa Translok** *(Zoom/Rapat)* | Desktop `ST Bersama` / `Pengajuan` | Tidak (hanya perjadin/translok di Beranda) | **Tidak** | **`null`** | Tersembunyi default; muncul jika toggle **Tampilkan Non-SPPD** aktif | `url_cetak_efektif` |
-| **Hybrid (Zoom + Hotel)** | 2 `Kegiatan` dalam 1 `Rangkaian` | Hanya sesi Hotel / ber-translok | Mengikuti jenis ST per sesi | Mengikuti jenis ST per sesi | Sesi Hotel muncul di `perjadin_only=true` | Terpisah per sesi kegiatan |
+| Jenis Kegiatan / ST | Pintu Masuk | Muncul di Beranda PWA (`/` ) | Visum (`requires_visum`) | SPD (`requires_spd`) | Transportasi | Laporan di PWA (`/laporan`) | PDF Cetak |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **PDK Matriks** (`has_translok=Ya`) | PWA `/alokasi-translok/:id` | Ya (`upcoming_jadwals`) | **Ya (`true`)** | **Ya (`true`)** | Wajib (kecuali `TANPA_LOKASI`) | **Ya** (1 laporan per ST) | `/cetak/penugasan/{id}` |
+| **PDK ST Bersama** (`has_translok=Ya/Tidak`) | Desktop `Ajukan ST Bersama` | Ya (`upcoming_penugasans` jika non-jadwal) | **Ya (`true`)** | **Ya (`true`)** | Sesuai pilihan saat pengajuan | **Ya** (**1 laporan per Pegawai**) | `url_cetak_efektif` (`penugasan-bersama`) |
+| **Paket Meeting (Hotel)** | Desktop `Ajukan ST Bersama` | Ya (`upcoming_penugasans`) | **Ya (`true`)** | **Ya (`true`)** | Wajib (default `KENDARAAN_UMUM`) | **Ya** (**1 laporan per Pegawai**) | `url_cetak_efektif` (`penugasan-bersama`) |
+| **Perjadin Luar Kota** | Desktop `Pengajuan` / `ST Bersama` | Ya (`upcoming_penugasans`) | **Ya (`true`)** | **Ya (`true`)** | Wajib | **Ya** (1 laporan per Pegawai) | `url_cetak_efektif` |
+| **`NON_SPPD` Ber-Translok** (`has_translok=Ya`) | PWA `/alokasi-translok/:id` | Ya (`upcoming_jadwals`) | **Ya (`true`)** | **Tidak (`false`)** *(tanpa `nomor_spd`/frasa SPD)* | **`null`** (disembunyikan) | **Ya** (template tanpa frasa `"visum SPPD"`) | `url_cetak_efektif` |
+| **`NON_SPPD` Tanpa Translok** *(Zoom/Rapat)* | Desktop `ST Bersama` / `Pengajuan` | Tidak (hanya perjadin/translok di Beranda) | **Tidak (`false`)** | **Tidak (`false`)** | **`null`** | Tersembunyi default; muncul jika toggle **Tampilkan Non-SPPD** aktif | `url_cetak_efektif` |
+| **Hybrid (Zoom + Hotel)** | 2 `Kegiatan` dalam 1 `Rangkaian` | Hanya sesi Hotel / ber-translok | Mengikuti jenis & `has_translok` per sesi | Mengikuti jenis ST per sesi | Mengikuti jenis ST per sesi | Sesi Hotel muncul di `perjadin_only=true` | Terpisah per sesi kegiatan |
 
 ---
 
@@ -79,18 +79,39 @@ flowchart TD
 
 ---
 
-## 5. Peta Ringkas Pengingat WhatsApp (`T1`–`T9`) → Deep-Link PWA
+## 5. Peta Lengkap Pengingat WhatsApp → Deep-Link PWA & Fallback Desktop
 
-| Kode | Pemicu / Jadwal | Target Penerima | Rute PWA Tujuan |
-| :--- | :--- | :--- | :--- |
-| `T1` | Tombol batch PJ di Matriks Alokasi | Pegawai | `/alokasi-translok/:id` |
-| `T2` | Digest pagi `08:00` hari kerja (kuota belum penuh) | Pegawai | `/alokasi-translok/:id` |
-| `T3` | `H-1` `15:30` hari kerja terakhir sebelum tugas | Pegawai | `/jadwal-translok/:id` |
-| `T4a` | `H-0` `07:00` ceklist pagi sebelum berangkat | Pegawai | `/jadwal-translok/:id` |
-| `T4b` | `H-0` `14:00` ceklist siang (dilewati bila `visum_dicap_at` terisi) | Pegawai | `/penugasan/:id/laporan?tab=foto` |
-| `T5`, `T6`, `T8` | Digest `08:00` hari kerja (`H+1`, `H+3+`, `H-7/H-3/H-1` tenggat 1 bulan) | Pegawai | `/penugasan/:id/laporan` |
-| `T7` | Rekap PJ (`08:30` Senin/Kamis) & tombol **Ingatkan** manual (`cooldown` 24 jam) | PJ / Pegawai | `/jadwal-translok/:id` |
-| `T9` | Event pengajuan terlambat (`MENUNGGU_PPK`) & keputusan PPK | PPK / Pegawai | `/dispensasi` / `/penugasan/:id/laporan` |
+### A. Event Surat Tugas Real-Time (`SuratTugasNotificationService`)
+
+| Event | Pemicu | Toggle & Mode | Target & Konsolidasi | Tautan Tujuan |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pengajuan ST Baru** | `ajukan()` / submit jadwal | `whatsapp_notify_st_baru`; menghormati `st_approval_mode` & `st_non_sppd_mode` (`auto_approve_notify`, `follow_global`, `auto_approve_silent`) | Pimpinan/Approval; **1 pesan konsolidasi per `grup_id`** (ST Bersama tidak spam) | Tautan *Quick Approval* `/surat-tugas/quick-approve/{grup_id}` (bila butuh approval) |
+| **ST Disetujui** | Approval (manual / *auto-approve* / quick WA) | `whatsapp_notify_st_disetujui` | Pegawai / Pengaju | Tautan cetak ST (`/cetak/penugasan/{id}` atau `/cetak/penugasan-bersama/{id}`) |
+| **ST Perlu Revisi** | Arahkan Revisi | `whatsapp_notify_st_revisi` | Pengaju | Halaman pengajuan Desktop |
+| **ST Ditolak** | Tolak ST | `whatsapp_notify_st_ditolak` | Pengaju | Halaman pengajuan Desktop |
+
+### B. Pengingat Terjadwal & Manual (`T1`–`T9`)
+
+> [!NOTE] **Default Opt-In (`WhatsappNotifier::DEFAULT_DISABLED_EVENTS`)**
+> Event `whatsapp_notify_perjadin_deadline`, `whatsapp_notify_perjadin_visum`, dan `whatsapp_notify_perjadin_pj_digest` **nonaktif secara default** pada instalasi baru sampai diaktifkan admin di menu **Pengaturan**.
+
+| Kode | Pemicu / Jadwal | Cakupan Data | Toggle & Cooldown | Target | Deep-Link PWA (`PWA_ENABLED=true`) | Fallback Desktop (`PWA_ENABLED=false`) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `T1` | Tombol batch PJ di Matriks Alokasi | `AlokasiTranslok` (Pegawai) | `whatsapp_notify_perjadin_deadline` | Pegawai | `/alokasi-translok/:id` | `/a/jadwal-transloks` |
+| `T2` | Digest pagi `08:00` hari kerja (`perjadin:remind-deadlines`) | `AlokasiTranslok` (kuota belum penuh) | `whatsapp_notify_perjadin_deadline`, cooldown **`3` hari** (`REMINDER_COOLDOWN_DAYS`), prioritas `urgent_days_threshold=3` hari | Pegawai | `/alokasi-translok/:id` | `/a/jadwal-transloks` |
+| `T3` | `H-1` `15:30` hari kerja terakhir sebelum tugas (`perjadin:remind-field-check --window=h1`) | `JadwalTranslok` (Pegawai) | `whatsapp_notify_perjadin_visum`, 1× per jadwal (`reminded_h1_at`); `requires_spd=true` menyebut `"Surat Tugas / SPD"`, `requires_visum=true && requires_spd=false` menyebut `"Surat Tugas"` + visum | Pegawai | `requires_visum=true` & terhubung ST → `/cetak/penugasan[-bersama]/{id}`; `requires_visum=false` → `/penugasan/:id/laporan`; belum terhubung → `/jadwal-translok/:id` | `/cetak/penugasan[-bersama]/{id}`, `/a/laporan-perjadin/{id}`, atau `/a/jadwal-transloks` |
+| `T4a` | `H-0` `07:00` hari kerja (`--window=h0_pagi`) | `JadwalTranslok` (Pegawai) | `whatsapp_notify_perjadin_visum`, 1× per jadwal (`reminded_h0_pagi_at`) | Pegawai | Terhubung ST → `/penugasan/:id/laporan?tab=foto`; belum terhubung → `/jadwal-translok/:id` *(untuk 1-tap Visum Dicap: kartu Beranda `/` atau `/jadwal-translok/:id`)* | `/a/laporan-perjadin/{id}` atau `/a/jadwal-transloks` |
+| `T4b` | `H-0` `14:00` hari kerja (`--window=h0_siang`) | `JadwalTranslok` (Pegawai) | `whatsapp_notify_perjadin_visum`, 1× (`reminded_h0_siang_at`), **dilewati bila `requires_visum=true && visum_dicap_at !== null`** | Pegawai | Sama dengan `T4a` | `/a/laporan-perjadin/{id}` atau `/a/jadwal-transloks` |
+| `T5`, `T6` | Digest pagi `08:00` hari kerja (`H+1` & `H+3+` belum kumpul, `overdue_start_days=3`) | `JadwalTranslok` aktif belum kumpul | `whatsapp_notify_perjadin_deadline`, cooldown **`3` hari** | Pegawai / Mitra (`T6`) | Terhubung ST → `/penugasan/:id/laporan`; belum terhubung → `/jadwal-translok/:id` | `/a/laporan-perjadin/{id}` atau `/a/jadwal-transloks` |
+| `T8` | Digest pagi `08:00` hari kerja (`H-7`/`H-3`/`H-1` tenggat 1 bulan) | **Seluruh `Penugasan`** (`PerjadinDeadlineService`) | `whatsapp_notify_perjadin_deadline`, deduplikasi per tahap | Pegawai / Mitra | `/penugasan/:id/laporan` | `/a/laporan-perjadin/{id}` |
+| `T7` *(jadwal)* | Scheduler `08:30` hari kerja (`perjadin:remind-pj-summary`); dikirim **Senin & Kamis** atau saat `H-3`/`H-1`/`H-0` mendekati `target_pengumpulan_at` | Kegiatan `has_translok=true` (`AlokasiTranslok` + `JadwalTranslok`) | `whatsapp_notify_perjadin_pj_digest`, maks 1×/hari per kegiatan (`last_pj_digest_at`) | PJ Kegiatan | — *(tautan panel kelola)* | `/a/jadwal-transloks` |
+| `T7` *(manual)* | Tombol **Ingatkan** PJ (`POST /alokasi-translok/{id}/remind` & `POST /jadwal-translok/{id}/remind`) | `AlokasiTranslok` / `JadwalTranslok` | `whatsapp_notify_perjadin_deadline`, cooldown **`24` jam** (`REMINDER_NUDGE_COOLDOWN_HOURS`) | Pegawai | `/alokasi-translok/:id` atau `/jadwal-translok/:id` | `/a/jadwal-transloks` |
+| `T9` | Event pengajuan terlambat (`MENUNGGU_PPK`) & keputusan PPK (`LaporanPerjadinService`) | **Seluruh `Penugasan`** | `whatsapp_notify_perjadin_deadline` | PPK / Pegawai | `/dispensasi` (ke PPK) / `/penugasan/:id/laporan` (ke Pegawai) | `/a/laporan-perjadin` / `/a/laporan-perjadin/{id}` |
+
+### C. Pengaman Transisi, Rollout, & Batasan Cakupan
+- **Toggle `PWA_ENABLED=false`**: Saat PWA belum diaktifkan, seluruh rute `/api/pwa/*` mengembalikan `503` dan seluruh deep-link WhatsApp otomatis fallback ke rute Desktop `/a/...`.
+- **Cutoff Pengingat (`REMINDER_DEADLINE_CUTOFF_DATE`)**: Penugasan berstatus `DICAIRKAN` atau sebelum tanggal cutoff dievaluasi sebagai `SELESAI_DIAJUKAN` sehingga data historis tidak memicu spam pengingat.
+- **Batasan Cakupan Saat Ini**: Reminder lapangan `T3`/`T4a`/`T4b` (H-1 & H-0) saat ini hanya memindai `JadwalTranslok` (Matriks Translok, termasuk ST Bersama pada kegiatan `has_translok=true`), sedangkan `T8`, `T9`, dan Event ST real-time mencakup **seluruh `Penugasan`** (termasuk `Paket Meeting` dan `Luar Kota` non-Matriks).
 
 ---
 
@@ -102,8 +123,9 @@ flowchart TD
 4. **Anti-Dobel-Translok Lintas Jenis**: Pegawai diblokir per tanggal kalender lintas semua ST SPPD dan `NON_SPPD` pada kegiatan ber-`has_translok=true`. Gunakan `disabled_dates`, `occupied_dates`, dan `libur_dates` dari `GET /api/pwa/alokasi-translok/{id}` — jangan menghitung hari libur secara manual di klien.
 5. **Backdate Diizinkan**: Tanggal lampau dalam rentang `[tgl_awal_perjadin, tgl_akhir_perjadin]` valid selama tidak masuk `disabled_dates`.
 6. **Mode Monitoring (`enforce_kuota_translok = false`)**: Tampilkan banner informasi bahwa kuota bersifat estimasi; jangan memblokir tampilan hanya karena kuota terlihat penuh.
-7. **Aturan `NON_SPPD` & `TANPA_LOKASI`**:
-   - Bila `requires_visum === false` (`NON_SPPD`), `libur_dates` bernilai `[]`, `nomor_spd` bernilai `null`, `permissions.can_mark_visum_stamped` selalu `false`, dan UI **dilarang** menampilkan kata `"visum"`, `"cap desa"`, atau `"SPD"`.
+7. **Aturan `NON_SPPD` & `TANPA_LOKASI` (`requires_visum` vs `requires_spd`)**:
+   - Pada semua `NON_SPPD` (`is_non_sppd === true`), `libur_dates` bernilai `[]`, `nomor_spd` bernilai `null`, dan `requires_spd === false`.
+   - **Visum (`requires_visum`)**: bernilai `true` untuk seluruh `SPPD` **dan** `NON_SPPD` ber-translok (`has_translok === true`); bernilai `false` hanya untuk `NON_SPPD` tanpa translok. Tombol **Visum Dicap** dan teks visum digate pada `requires_visum === true`, sedangkan label/field **SPD** digate pada `requires_spd === true`.
    - Bila `requires_transportasi === false` (`NON_SPPD` atau `level_lokasi_pegawai === LEVEL_PENUGASAN_TANPA_LOKASI`), sembunyikan dropdown transportasi dan kirim `null` (default `level_lokasi_pegawai` adalah `LEVEL_PENUGASAN_KECAMATAN`).
 8. **ST Multi-Hari Dikumpulkan Sebagian**: `POST /jadwal-translok/{id}/collect` pada 1 tanggal tidak memajukan status ST sampai seluruh tanggal aktif pada ST tersebut berstatus `sudah_dikumpulkan = true`.
 9. **Batas 1 Bulan No-Overflow & SPTJM**: Saat `kepatuhan_tenggat.is_terlambat === true`, form pengajuan pencairan wajib meminta `alasan_keterlambatan` dan lampiran `sptjm_file` (dengan tombol cetak template `/cetak/laporan-perjadin/{id}/sptjm`).
@@ -138,7 +160,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
 | `QA-03` | Pegawai | Ajukan 2 tanggal berurutan + 1 tanggal terpisah di **SPKRT** | Pratinjau klien & respons server membentuk **2 Surat Tugas** terpisah; kuota terpakai bertambah. |
 | `QA-04` | Pegawai | Buka jadwal SPKRT berstatus `DIKIRIM` → **Ubah Tanggal** (`reschedule`) & **Batalkan** (`DELETE`) | Tombol muncul hanya saat `DIKIRIM`/`PERLU_REVISI` ST 1 hari; setelah dibatalkan kuota kembali. |
 | `QA-05` | Pegawai | Buka jadwal SPKRT berstatus `DISETUJUI` hari ini → tap **Visum Dicap** *(lakukan sebelum `QA-08`)* | `visum_dicap_at` terisi, `permissions.can_mark_visum_stamped` berubah menjadi `false`. |
-| `QA-06` | Pegawai | Buka jadwal **Simoppel (`NON_SPPD`)** belum kumpul | UI tidak menampilkan kata visum/SPD/tombol Visum Dicap & menyembunyikan transportasi; badge `MENDEKATI_BATAS` tampil. |
+| `QA-06` | Pegawai | Buka jadwal **Simoppel (`NON_SPPD` ber-translok, `has_translok=true`)** belum kumpul, serta kontrol `NON_SPPD` tanpa translok | Pada Simoppel (`requires_visum=true`, `requires_spd=false`), tombol **Visum Dicap** tampil (`POST /visum-stamped` sukses `200`) sementara **SPD / `nomor_spd`** & dropdown **transportasi** disembunyikan dan badge `MENDEKATI_BATAS` tampil; pada `NON_SPPD` *tanpa* translok (`requires_visum=false`), tombol Visum Dicap maupun SPD sama-sama disembunyikan. |
 | `QA-07` | Pegawai | Buka `/penugasan/:id/laporan?tab=foto` jadwal SPKRT `DICETAK` → upload foto GPS, rapikan AI (`use_ai`), simpan draf/final, cetak PDF | Foto terkompresi <1.5 MB terunggah dengan koordinat; hapus foto via `DELETE /photos`; link `/cetak/laporan-perjadin/{id}?format=pdf` terbuka. |
 | `QA-08` | PJ | Login `qa.pj` → buka `/jadwal?scope=pj` & `/alokasi-translok` (`scope=mine` vs `scope=pj`) → tap **Ingatkan** & **Dikumpulkan** pada jadwal Simoppel | `scope=pj` menampilkan semua jadwal kegiatan yang dipimpinnya; `collect` menutup tunggakan dan memajukan status ST menjadi `DIKUMPULKAN`. |
 | `QA-09` | Pegawai | Buka jadwal **SKLNP** yang `TERLAMBAT` & `status_dispensasi=NONE` → cetak SPTJM, isi alasan, unggah SPTJM, **Ajukan Pencairan** | Tanpa alasan/file ditolak `422`; setelah submit `status_dispensasi` menjadi `MENUNGGU_PPK`. |

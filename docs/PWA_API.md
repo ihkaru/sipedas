@@ -109,11 +109,11 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 ### Master & Referensi
 - `GET /api/pwa/master/options` — enum jenis ST, transportasi, level penugasan, status pengajuan/dispensasi, info satker.
 - `GET /api/pwa/master/wilayah?level=kabkot|kecamatan|desa&kec_id=&q=`
-- `GET /api/pwa/master/preset-rute?kecamatan=&include_visum_sppd=1`
+- `GET /api/pwa/master/preset-rute?kecamatan=&include_visum_sppd=1` *(set `0` untuk `NON_SPPD` agar template langkah tanpa frasa `"cap visum SPPD"`)*
 - `GET /api/pwa/master/kegiatan?has_translok=1&active_only=0&q=&per_page=30`
 
 ### Pembaruan Sinkronisasi Fase 010 (Aditif / *Non-Breaking*)
 - `GET /api/pwa/dashboard` menambahkan `upcoming_penugasans` untuk menampilkan ST SPPD atau `NON_SPPD` ber-translok aktif/mendatang di luar `jadwal_transloks` (mis. Pelatihan Hotel `Paket Meeting`, Perjadin Luar Kota, ST Bersama).
 - `GET /api/pwa/penugasan?scope=mine` kini ketat memfilter `nip = user` (opsional `include_submitted=true` bila ingin menyertakan pengajuan yang dibuat untuk orang lain).
-- `PwaAlokasiTranslokResource` menyertakan `rangkaian_nama`, `requires_visum`, `requires_transportasi`, dan `default_transportasi` (fallback level lokasi: `LEVEL_PENUGASAN_KECAMATAN`).
-- `PwaPenugasanResource` dan `PwaJadwalTranslokResource` menyertakan metadata tim (`grup_member_count`, `is_surat_tugas_bersama`, `requires_visum`, dan `url_cetak_efektif` / `url_cetak` yang otomatis memilih `/cetak/penugasan-bersama/{id}` bila anggota > 1).
+- `PwaAlokasiTranslokResource` menyertakan `rangkaian_nama`, `requires_visum` (`true` untuk SPPD & `NON_SPPD` ber-translok; `false` untuk `NON_SPPD` tanpa translok), `requires_spd` (`true` hanya untuk SPPD), `requires_transportasi`, dan `default_transportasi` (fallback level lokasi: `LEVEL_PENUGASAN_KECAMATAN`).
+- `PwaPenugasanResource` dan `PwaJadwalTranslokResource` menyertakan metadata tim (`grup_member_count`, `is_surat_tugas_bersama`, `requires_visum`, `requires_spd`, dan `url_cetak_efektif` / `url_cetak` yang otomatis memilih `/cetak/penugasan-bersama/{id}` bila anggota > 1).

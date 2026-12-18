@@ -64,7 +64,19 @@ class TranslokDeepLinkService
 
     public static function cetakStUrl(Penugasan $penugasan): string
     {
-        return url("/cetak/penugasan/{$penugasan->id}");
+        $rawCount = $penugasan->getAttribute('satu_grup_pengajuan_count');
+        if ($rawCount !== null) {
+            $isBersama = (int) $rawCount > 1;
+        } else {
+            $isBersama = $penugasan->isSuratTugasBersama() === true;
+            if (! $isBersama && ! empty($penugasan->grup_id)) {
+                $isBersama = $penugasan->satuGrupPengajuan()->count() > 1;
+            }
+        }
+
+        return $isBersama
+            ? url("/cetak/penugasan-bersama/{$penugasan->id}")
+            : url("/cetak/penugasan/{$penugasan->id}");
     }
 
     public static function sptjmUrl(Penugasan $penugasan): string
@@ -81,7 +93,12 @@ class TranslokDeepLinkService
         return url('/a/laporan-perjadin');
     }
 
-    public static function requiresVisum(?string $jenisSuratTugas): bool
+    public static function requiresVisum(?string $jenisSuratTugas, ?bool $hasTranslok = null): bool
+    {
+        return $jenisSuratTugas !== Constants::NON_SPPD || $hasTranslok === true;
+    }
+
+    public static function requiresSpd(?string $jenisSuratTugas): bool
     {
         return $jenisSuratTugas !== Constants::NON_SPPD;
     }

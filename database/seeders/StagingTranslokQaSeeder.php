@@ -225,7 +225,7 @@ class StagingTranslokQaSeeder extends Seeder
             'catatan' => '[QA] Skenario mode monitoring (kuota tidak dikunci), level kecamatan, dan uji occupied_dates lintas kegiatan.',
         ]);
 
-        // 3. Kegiatan NON_SPPD (Simoppel): uji guard tanpa visum/SPD, MENDEKATI_BATAS, dan SELESAI_DIAJUKAN
+        // 3. Kegiatan NON_SPPD (Simoppel): uji NON_SPPD ber-translok (visum aktif, tanpa SPD/transportasi), MENDEKATI_BATAS, dan SELESAI_DIAJUKAN
         $kegSimoppel = Kegiatan::updateOrCreate(
             ['id' => 'qa-translok-simoppel-nonsppd-2026'],
             [

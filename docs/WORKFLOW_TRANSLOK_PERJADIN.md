@@ -117,7 +117,7 @@ Seluruh pengingat otomatis dijalankan melalui Laravel Scheduler pada hari kerja 
 - **`T3` (`H-1 15:30`), `T4a` (`H-0 07:00`), `T4b` (`H-0 14:00`)** — `perjadin:remind-field-check`:
   - `T3` mengingatkan pada hari kerja terakhir sebelum berangkat (Senin diingatkan Jumat sore, atau Kamis sore jika Jumat libur) untuk mencetak ST & membawa lembar visum.
   - `T4a` ceklist pagi sebelum berangkat; `T4b` pengingat siang sebelum kantor desa/camat tutup untuk minta cap/TTD visum & mengambil foto GPS (otomatis dilewati jika `visum_dicap_at` sudah ditandai).
-  - Tugas `NON_SPPD` tidak pernah menyebut kata visum.
+  - `requires_visum` bernilai `true` untuk seluruh **SPPD** dan **`NON_SPPD` ber-translok (`has_translok=true`)**, serta `false` hanya untuk `NON_SPPD` tanpa translok; sementara `requires_spd` bernilai `true` hanya untuk **SPPD** (tugas `NON_SPPD` tidak pernah menyebut `"SPD"`).
 - **`T2` + `T5` (`H+1`) + `T6` (`H+3+` / lewat `target_pengumpulan_at`) + `T8` (`H-7/H-3/H-1` batas 1 bulan)** — `perjadin:remind-deadlines` (`08:00` hari kerja):
   - Digabung menjadi **1 *digest* pagi per Pegawai** dengan ritme adaptif (1 hari kerja saat `<= 3` hari menjelang `target_pengumpulan_at`/`tgl_akhir_perjadin`, normal 3 hari) dan pesan spesifik sesuai status `laporan_perjadins` (`belum ada` vs `draf` vs `selesai`).
 - **`T7` (`08:30` Senin/Kamis & H-3/H-1 target PJ)** — `perjadin:remind-pj-summary`:

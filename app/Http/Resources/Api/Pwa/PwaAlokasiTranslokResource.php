@@ -50,7 +50,8 @@ class PwaAlokasiTranslokResource extends JsonResource
                 'level_lokasi_pegawai' => $levelPegawai,
                 'level_lokasi_pegawai_label' => Constants::LEVEL_PENUGASAN_OPTIONS[$levelPegawai] ?? $levelPegawai,
                 'enforce_kuota_translok' => (bool) $kegiatan->enforce_kuota_translok,
-                'requires_visum' => TranslokDeepLinkService::requiresVisum($jenisDefault),
+                'requires_visum' => TranslokDeepLinkService::requiresVisum($jenisDefault, $kegiatan->has_translok),
+                'requires_spd' => TranslokDeepLinkService::requiresSpd($jenisDefault),
                 'requires_transportasi' => $requiresTransportasi,
                 'default_transportasi' => $requiresTransportasi
                     ? TranslokScheduleService::defaultTransportasiForJenis($jenisDefault)
