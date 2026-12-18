@@ -34,7 +34,7 @@ docs/
 ### Aturan Penomoran & Hierarki
 1. **Nomor Fase Imutabel (`phase-NNN`)**: Gunakan 3 digit (`phase-001` s.d. `phase-999`). Nomor fase yang sudah terbit **tidak pernah diubah atau digeser** meskipun urutan eksekusinya berubah; urutan pengerjaan diatur lewat kolom **Prioritas Eksekusi**.
 2. **Entry Point Fase (`README.md`)**: Setiap folder `phase-NNN/` wajib memiliki `README.md` dengan ID `PLN-P{NNN}`.
-3. **Modul Kerja Bernomor (`MMM_<slug>.md`)**: Setiap modul rinci memakai 3 digit (`001_<slug>.md` s.d. `999_<slug>.md`) dengan ID `PLN-P{NNN}-{MMM}` dan hanya menyimpan detail teknisnya di berkas modul tersebut (*single source of truth*, tanpa duplikasi ke `ROADMAP.md` atau `GEMINI.md`).
+3. **Modul Kerja Bernomor (`MMM_<slug>.md`)**: Setiap modul rinci memakai 3 digit (`001_<slug>.md` s.d. `999_<slug>.md`) dengan ID `PLN-P{NNN}-{MMM}` dan hanya menyimpan detail teknisnya di berkas modul tersebut (*single source of truth*, tanpa duplikasi ke `ROADMAP.md` atau `AGENTS.md`).
 4. **Portabilitas Mutlak**: Seluruh berkas di `docs/` hanya boleh memakai tautan relatif repositori (mis. `../../WORKFLOW_TRANSLOK_PERJADIN.md`) dan dilarang mencantumkan path mesin lokal (`file:///...`) atau kredensial.
 
 ---

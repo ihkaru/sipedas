@@ -1,7 +1,8 @@
 # 11. Fleksibilitas Autentikasi: Mode Lokal (Email/Password), SSO SAML, dan Hybrid
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-11`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-011`
+> - **Status**: `COMPLETED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P0 (Kritis)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

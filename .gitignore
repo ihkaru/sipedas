@@ -21,6 +21,7 @@ yarn-error.log
 vendor.zip
 frankenphp
 .build_hash
+/god-files-report.csv
 .config/
 *.zip
 
@@ -33,6 +34,9 @@ database/data/*.xls
 database/data/MenuMitraKepka/
 database/data/MenuSeleksiMitra/
 database/data/backup/
+references/data/*.csv
+references/data/*.xlsx
+references/data/*.xls
 public/vendor/
 /appDataDir
 

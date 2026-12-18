@@ -1,7 +1,8 @@
 # 07. Branding, Logo & Kop Naskah Dinas Satker Dinamis
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-07`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-007`
+> - **Status**: `PROPOSED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P2 (Menengah)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

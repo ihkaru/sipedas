@@ -29,7 +29,7 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 |:---|:---|:---:|
 | 📍 [**Roadmap Pengembangan Dokter-V**](docs/ROADMAP.md) | Peta jalan strategis multi-fase (Fase `001`–`006`). | **Active** |
 | 📂 [**Katalog Fase & Modul Bernomor**](docs/roadmap/README.md) | Spesifikasi modular (`phase-002`, `phase-005`, `phase-006`, dst.). | **Active** |
-| 🏛️ [**Standar Arsitektur & Alur Kerja (GEMINI.md)**](GEMINI.md) | Pedoman rekayasa, protokol *Roadmap-First*, dan *Verification Gauntlet*. | **Active** |
+| 🏛️ [**Standar Arsitektur & Alur Kerja (AGENTS.md)**](AGENTS.md) | Pedoman rekayasa, protokol *Roadmap-First*, dan *Verification Gauntlet* (dengan wrapper kompatibilitas [GEMINI.md](GEMINI.md)). | **Active** |
 
 ---
 
@@ -39,6 +39,7 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 |:---|:---|
 | [Alur End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md) | Panduan operasional lengkap dari buat kegiatan, matriks kuota, laporan, SPTJM, hingga pengingat WA |
 | [Spesifikasi REST API PWA (`/api/pwa/*`)](docs/PWA_API.md) | Kontrak endpoint mobile companion berbasis Sanctum & SSO SAML *one-time code* |
+| [Agent Skill REST API (`/api/v1/*`)](.agents/skills/dokter-v-contract-bast-agent/SKILL.md) | Paket skill standar terbuka untuk integrasi AI agent ke endpoint `/api/v1/*` |
 | [Dokumentasi Arsitektur Enterprise (arc42)](docs/architecture/01_introduction_and_goals.md) | Rancangan arsitektur lengkap dalam 12 seksi modular standar arc42 |
 | [Aturan Bisnis & Kontrak (Business Rules)](docs/BUSINESS_RULES.md) | Aturan bisnis untuk SPK, BAST, PPK, dan perhitungan tanggal |
 | [Standar Operasional Prosedur (SOP)](docs/SOP_DOKTER-V.md) | Alur kerja operasional harian kantor |

@@ -1,9 +1,9 @@
 # 01. Fase 1: Fondasi Inti, Kepatuhan Regulasi & Stabilitas Operasional
 
-> [!INFO] **Metadata Dokumen**
-> - **ID Rencana**: `PLN-PHASE-01`
+> [!NOTE] **Metadata Dokumen**
+> - **ID Rencana**: `PLN-P001`
 > - **Fase**: Fase 1 — *Core Foundation, Business Rule Compliance & Operational Hardening*
-> - **Status**: `SELESAI (COMPLETED)`
+> - **Status**: `COMPLETED`
 > - **Basis Implementasi**: BPS Kabupaten Mempawah (Satker 6104)
 > - **Dokumen Induk**: [Roadmap Keseluruhan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md)
 

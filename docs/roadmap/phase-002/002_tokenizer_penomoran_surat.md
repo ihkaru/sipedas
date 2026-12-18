@@ -1,7 +1,8 @@
 # 02. Mesin Penomoran Surat Berbasis Token (Template Tokenizer)
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-02`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-002`
+> - **Status**: `COMPLETED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P0 (Fondasi Wajib)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

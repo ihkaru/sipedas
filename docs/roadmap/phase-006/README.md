@@ -58,8 +58,8 @@ flowchart LR
 4. ***Deep Link* Sekali Klik**: setiap pesan menyertakan tautan langsung ke PWA (`config('pwa.url')`) atau cetak `/cetak/penugasan/{id}`.
 5. **Menghormati Opt-Out & Toggle per Kategori**: seluruh pengiriman melewati `WhatsappNotifier::send()` dengan kategori toggle terpisah di `Pengaturan`.
 
-> [!IMPORTANT] **Catatan Konfirmasi Sebelum Eksekusi**
-> Jam kirim default (`07:00`, `08:00`, `08:30`, `14:00`, `15:30` WIB) dibuat dapat dikonfigurasi via `config/dokter_v.php` dan perlu dikonfirmasi sesuai jam tutup kantor desa/kecamatan setempat sebelum status fase diubah menjadi `ACCEPTED`.
+> [!NOTE] **Penyesuaian Jam Kirim Produksi**
+> Jam kirim default (`07:00`, `08:00`, `08:30`, `14:00`, `15:30` WIB) dikonfigurasi via `config/dokter_v.php` (`REMINDER_*_TIME`) dan dapat disesuaikan dengan jam tutup kantor desa/kecamatan setempat sebelum mengaktifkan cron produksi.
 
 ---
 

@@ -1,11 +1,20 @@
 ---
 name: dokter-v-contract-bast-agent
-description: REST API skill untuk pembuatan alokasi honor mitra, penerbitan kontrak/SPK, dan BAST otomatis di Dokter V BPS dengan optimasi efisiensi token AI.
-version: 1.4.0
-auth_header: X-API-KEY <your_api_key>
+description: >-
+  Interacts with the Dokter V REST API (/api/v1/*) to query kegiatan manmit,
+  honors, mitras, and pegawais; run SBML and overlap pre-flight checks; create,
+  update, or delete honor allocations, SPK/BAST records, and surat tugas; and
+  roll back mutations via audit logs. Use when automating Dokter V /api/v1/*
+  workflows or referencing the v1 agent contract (do not use for /api/pwa/*).
+metadata:
+  version: "1.4.0"
+  auth_header: "X-API-KEY <your_api_key>"
 ---
 
 # Dokter V Contract & BAST Agent Protocol (October 2026 Edition)
+
+> [!NOTE] **Sumber Runtime API**
+> Endpoint publik `GET /api/v1/skill` dan `GET /api/v1/skill.md` disajikan secara dinamis oleh [`SkillApiController.php`](../../../app/Http/Controllers/Api/SkillApiController.php) (dan `AiContextService`). Berkas ini adalah paket Agent Skill statis untuk *progressive disclosure* di repositori—sinkronkan keduanya saat mengubah kontrak `/api/v1/*`.
 
 Skill ini memberikan instruksi lengkap bagi AI Coding Agent untuk berinteraksi dengan REST API Dokter V secara deterministik, presisi, dan hemat token.
 

@@ -75,13 +75,13 @@ graph TD
 ## 5.2 Rincian Cara Kerja Masing-Masing Bagian
 
 ### 1. Modul Surat Tugas (Surat Tugas Engine)
-- Lokasi kode: [`app/Filament/Resources/PenugasanResource.php`](file:///root/projects/sipedas/app/Filament/Resources/PenugasanResource.php), [`app/Models/Penugasan.php`](file:///root/projects/sipedas/app/Models/Penugasan.php), [`app/Http/Controllers/SuratTugasQuickApprovalController.php`](file:///root/projects/sipedas/app/Http/Controllers/SuratTugasQuickApprovalController.php), dan [`app/Services/SuratTugas/`](file:///root/projects/sipedas/app/Services/SuratTugas/).
+- Lokasi kode: [`app/Filament/Resources/PenugasanResource.php`](../../app/Filament/Resources/PenugasanResource.php), [`app/Models/Penugasan.php`](../../app/Models/Penugasan.php), [`app/Http/Controllers/SuratTugasQuickApprovalController.php`](../../app/Http/Controllers/SuratTugasQuickApprovalController.php), dan [`app/Services/SuratTugas/`](../../app/Services/SuratTugas/).
 - **Formulir Pengajuan**: Pegawai memilih tanggal berangkat, tanggal pulang, tujuan, mata anggaran (MAK), dan siapa saja pegawai yang ikut bertugas.
 - **Pengecek Jadwal Bentrok**: Sebelum disimpan, sistem otomatis mencocokkan tanggal dengan riwayat tugas pegawai yang dipilih. Jika ada yang sedang dinas di hari yang sama, sistem langsung menolak dan memunculkan peringatan.
 - **Pembuat Tautan WA Kriptografis (1-Click Approval)**: Menghasilkan temporary signed route ber-HMAC yang dikirim ke pengesah yang didelegasikan (`st_approval_mode`). Pimpinan cukup sekali klik dari HP tanpa login, dilengkapi deteksi bot crawler untuk mencegah persetujuan prematur saat WhatsApp me-load preview tautan.
 
 ### 2. Modul Honor & Mitra (Honor & Mitra Engine)
-- Lokasi kode: [`app/Filament/Resources/HonorResource.php`](file:///root/projects/sipedas/app/Filament/Resources/HonorResource.php) dan [`app/Filament/Pages/MonitorHonorMitra.php`](file:///root/projects/sipedas/app/Filament/Pages/MonitorHonorMitra.php).
+- Lokasi kode: [`app/Filament/Resources/HonorResource.php`](../../app/Filament/Resources/HonorResource.php) dan [`app/Filament/Pages/MonitorHonorMitra.php`](../../app/Filament/Pages/MonitorHonorMitra.php).
 - **Pengontrol Batas Honor (SBM 2026)**: Menghitung total honor yang sudah dialokasikan kepada seorang mitra pada bulan bersangkutan. Jika alokasi baru membuat totalnya melewati batas resmi (Rp 3.353.000 untuk survei atau Rp 4.694.000 untuk sensus), penyimpanan otomatis dibatalkan.
 - **Pencetak Kontrak (SPK) & BAST**: Membuat naskah kontrak kerja bulanan dan lembar serah terima hasil kerja yang bisa langsung dicetak dalam bentuk PDF resmi instansi.
 - **Layar Pantau Mitra**: Menampilkan dashboard yang menunjukkan mitra mana yang jadwalnya masih kosong, pas, atau terlalu padat, serta bisa diunduh ke Excel.
@@ -89,13 +89,13 @@ graph TD
 ### 3. Modul Verifikasi Keuangan (Codename Modul: Sipancong)
 > [!NOTE]
 > Modul verifikasi pembayaran ini secara internal memiliki codename modul **Sipancong** (tercermin pada struktur namespace `app/Models/Sipancong/` dan rute redirect legacy). Sipancong bukan nama aplikasi, melainkan nama modul pembayaran di dalam sistem **Dokter-V**.
-- Lokasi kode: [`app/Filament/Resources/PengajuanResource.php`](file:///root/projects/sipedas/app/Filament/Resources/PengajuanResource.php) dan [`app/Models/Pengajuan.php`](file:///root/projects/sipedas/app/Models/Pengajuan.php).
+- Lokasi kode: [`app/Filament/Resources/Sipancong/PengajuanResource.php`](../../app/Filament/Resources/Sipancong/PengajuanResource.php) dan [`app/Models/Sipancong/Pengajuan.php`](../../app/Models/Sipancong/Pengajuan.php).
 - **Jalur Berkas Berjenjang**: Memastikan berkas diperiksa langkah demi langkah. Bendahara memeriksa bukti fisik awal $\rightarrow$ PPSPM memeriksa ketersediaan anggaran DIPA $\rightarrow$ PPK menyetujui perintah bayar $\rightarrow$ Bendahara mencatat nomor bukti transfer bank.
 
 ### 4. Modul Pembuat Laporan Berbantuan AI (LPD AI Engine)
-- Lokasi kode: [`app/Services/AIService.php`](file:///root/projects/sipedas/app/Services/AIService.php) dan [`app/Filament/Pages/LaporanPerjalananDinas.php`](file:///root/projects/sipedas/app/Filament/Pages/LaporanPerjalananDinas.php).
+- Lokasi kode: [`app/Services/AIService.php`](../../app/Services/AIService.php) dan [`app/Filament/Pages/LaporanPerjadinPage.php`](../../app/Filament/Pages/LaporanPerjadinPage.php).
 - Menghubungkan aplikasi ke layanan kecerdasan buatan Google Gemini. Catatan lapangan disusun menjadi bab-bab standar: Latar Belakang, Maksud Kegiatan, Waktu dan Tempat, Hasil Pelaksanaan, serta Kesimpulan dan Saran.
 
 ### 5. Modul Pengirim Pesan (WhatsApp Gateway Client)
-- Lokasi kode: [`app/Services/WhatsappNotifier.php`](file:///root/projects/sipedas/app/Services/WhatsappNotifier.php) dan [`app/Models/WhatsappOptOut.php`](file:///root/projects/sipedas/app/Models/WhatsappOptOut.php).
+- Lokasi kode: [`app/Services/WhatsappNotifier.php`](../../app/Services/WhatsappNotifier.php) dan [`app/Models/Setting.php`](../../app/Models/Setting.php) (key `whatsapp_opt_out_numbers`).
 - Mengirim pesan dengan aman. Jika mesin WhatsApp utama sedang sibuk atau mati, sistem otomatis beralih ke saluran cadangan agar pesan pemberitahuan tetap sampai ke pegawai.
