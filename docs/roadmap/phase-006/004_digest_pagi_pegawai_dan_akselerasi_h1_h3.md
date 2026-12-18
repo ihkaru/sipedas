@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-004`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P0`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-001`, `PLN-P006-002`
 
 ---
@@ -46,9 +46,9 @@ Mengonsolidasikan seluruh pengingat rutin pagi hari (`08:00`) menjadi **1 pesan 
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Pegawai dengan 3 kegiatan aktif belum lengkap menerima **1 pesan digest**, bukan 3 pesan terpisah.
-- [ ] Jadwal yang sudah berumur H+3 muncul di digest (atau lebih cepat jika melewati `target_pengumpulan_at`).
-- [ ] Pesan membedakan status laporan aktual (`belum ada` vs `draft` vs `selesai`).
+- [x] Pegawai dengan 3 kegiatan aktif belum lengkap menerima **1 pesan digest**, bukan 3 pesan terpisah.
+- [x] Jadwal yang sudah berumur H+3 muncul di digest (atau lebih cepat jika melewati `target_pengumpulan_at`).
+- [x] Pesan membedakan status laporan aktual (`belum ada` vs `draft` vs `selesai`).
 
 ---
 

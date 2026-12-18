@@ -39,6 +39,7 @@ class PwaAlokasiTranslokResource extends JsonResource
                 'nama' => $kegiatan->nama,
                 'tgl_awal_perjadin' => $kegiatan->tgl_awal_perjadin,
                 'tgl_akhir_perjadin' => $kegiatan->tgl_akhir_perjadin,
+                'target_pengumpulan_at' => $kegiatan->target_pengumpulan_at?->toDateString(),
                 'jenis_surat_tugas_default' => $jenisDefault,
                 'jenis_surat_tugas_label' => Constants::JENIS_SURAT_TUGAS_OPTIONS[$jenisDefault] ?? $jenisDefault,
                 'level_lokasi_pegawai' => $levelPegawai,

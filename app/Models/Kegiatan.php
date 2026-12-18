@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $nomor_surat_referensi
  * @property string|null $tgl_awal_perjadin
  * @property string|null $tgl_akhir_perjadin
+ * @property \Illuminate\Support\Carbon|null $target_pengumpulan_at
+ * @property \Illuminate\Support\Carbon|null $last_pj_digest_at
  * @property string|null $pj_kegiatan_id
  * @property string|null $kegiatan_manmit_id
  * @property bool|null $has_translok
@@ -32,6 +34,8 @@ class Kegiatan extends Model
     protected $casts = [
         'has_translok' => 'boolean',
         'enforce_kuota_translok' => 'boolean',
+        'target_pengumpulan_at' => 'date',
+        'last_pj_digest_at' => 'datetime',
     ];
 
     /**

@@ -2,7 +2,7 @@
 
 > [!NOTE] **Metadata Fase**
 > - **ID Rencana**: `PLN-P006`
-> - **Status**: `PROPOSED` *(menunggu konfirmasi jam operasional kirim WA sebelum masuk `ACCEPTED`)*
+> - **Status**: `IN_PROGRESS` *(seluruh 8 modul selesai & lolos QA di branch fitur `feat/translok-perjadin-matrix`, menunggu merge & rilis produksi)*
 > - **Prioritas Eksekusi**: `P0` — Prioritas berikutnya setelah [Fase 005](../phase-005/README.md)
 > - **Prasyarat**: `PLN-P005`
 > - **Dokumen Induk**: [Roadmap Pengembangan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md)
@@ -68,22 +68,22 @@ flowchart LR
 ### Gelombang 1 (`P0` — Dampak Terbesar untuk Visum & Pencairan)
 | No. | ID Modul | Berkas Spesifikasi | Ringkasan Deliverable | Prioritas | Status |
 |:---:|:---|:---|:---|:---:|:---:|
-| 001 | `PLN-P006-001` | [001_skema_target_pj_dan_toggle_pengaturan.md](001_skema_target_pj_dan_toggle_pengaturan.md) | Kolom `target_pengumpulan_at`, timestamp dedup T3/T4/T5, toggle event WA | `P0` | `PROPOSED` |
-| 002 | `PLN-P006-002` | [002_infrastruktur_scheduler_dan_deep_link.md](002_infrastruktur_scheduler_dan_deep_link.md) | Runner cron produksi Coolify, jadwal `console.php`, `TranslokDeepLinkService` | `P0` | `PROPOSED` |
-| 003 | `PLN-P006-003` | [003_pengingat_pra_berangkat_dan_visum_h1_h0.md](003_pengingat_pra_berangkat_dan_visum_h1_h0.md) | Reminder H-1 `15:30`, H-0 `07:00`, dan H-0 `14:00` (anti-lupa visum & cap) | `P0` | `PROPOSED` |
-| 004 | `PLN-P006-004` | [004_digest_pagi_pegawai_dan_akselerasi_h1_h3.md](004_digest_pagi_pegawai_dan_akselerasi_h1_h3.md) | Digest 08:00 gabungan (`T2+T5+T6+T8`), akselerasi H+3, ritme adaptif | `P0` | `PROPOSED` |
+| 001 | `PLN-P006-001` | [001_skema_target_pj_dan_toggle_pengaturan.md](001_skema_target_pj_dan_toggle_pengaturan.md) | Kolom `target_pengumpulan_at`, timestamp dedup T3/T4/T5, toggle event WA | `P0` | `COMPLETED` |
+| 002 | `PLN-P006-002` | [002_infrastruktur_scheduler_dan_deep_link.md](002_infrastruktur_scheduler_dan_deep_link.md) | Runner cron produksi Coolify, jadwal `console.php`, `TranslokDeepLinkService` | `P0` | `COMPLETED` |
+| 003 | `PLN-P006-003` | [003_pengingat_pra_berangkat_dan_visum_h1_h0.md](003_pengingat_pra_berangkat_dan_visum_h1_h0.md) | Reminder H-1 `15:30`, H-0 `07:00`, dan H-0 `14:00` (anti-lupa visum & cap) | `P0` | `COMPLETED` |
+| 004 | `PLN-P006-004` | [004_digest_pagi_pegawai_dan_akselerasi_h1_h3.md](004_digest_pagi_pegawai_dan_akselerasi_h1_h3.md) | Digest 08:00 gabungan (`T2+T5+T6+T8`), akselerasi H+3, ritme adaptif | `P0` | `COMPLETED` |
 
 ### Gelombang 2 (`P1` — Kontrol PJ & QA Anti-Spam)
 | No. | ID Modul | Berkas Spesifikasi | Ringkasan Deliverable | Prioritas | Status |
 |:---:|:---|:---|:---|:---:|:---:|
-| 005 | `PLN-P006-005` | [005_notifikasi_matriks_awal_batch_pj.md](005_notifikasi_matriks_awal_batch_pj.md) | Tombol batch "Kirim Notifikasi Matriks" (`T1`) di Filament PJ | `P1` | `PROPOSED` |
-| 006 | `PLN-P006-006` | [006_rekap_pj_dan_tombol_ingatkan_sekarang.md](006_rekap_pj_dan_tombol_ingatkan_sekarang.md) | Rekap PJ terjadwal & tombol "Ingatkan Sekarang" ber-cooldown 24 jam (`T7`) | `P1` | `PROPOSED` |
-| 008 | `PLN-P006-008` | [008_qa_matrix_anti_spam_dan_verifikasi.md](008_qa_matrix_anti_spam_dan_verifikasi.md) | Test suite lengkap lookback hari kerja, digest, status-aware, & otorisasi | `P1` | `PROPOSED` |
+| 005 | `PLN-P006-005` | [005_notifikasi_matriks_awal_batch_pj.md](005_notifikasi_matriks_awal_batch_pj.md) | Tombol batch "Kirim Notifikasi Matriks" (`T1`) di Filament PJ | `P1` | `COMPLETED` |
+| 006 | `PLN-P006-006` | [006_rekap_pj_dan_tombol_ingatkan_sekarang.md](006_rekap_pj_dan_tombol_ingatkan_sekarang.md) | Rekap PJ terjadwal & tombol "Ingatkan Sekarang" ber-cooldown 24 jam (`T7`) | `P1` | `COMPLETED` |
+| 008 | `PLN-P006-008` | [008_qa_matrix_anti_spam_dan_verifikasi.md](008_qa_matrix_anti_spam_dan_verifikasi.md) | Test suite lengkap lookback hari kerja, digest, status-aware, & otorisasi | `P1` | `COMPLETED` |
 
 ### Gelombang 3 (`P2` — Peningkatan Opsional)
 | No. | ID Modul | Berkas Spesifikasi | Ringkasan Deliverable | Prioritas | Status |
 |:---:|:---|:---|:---|:---:|:---:|
-| 007 | `PLN-P006-007` | [007_tracking_visum_dicap_dan_notif_dispensasi_ppk.md](007_tracking_visum_dicap_dan_notif_dispensasi_ppk.md) | Flag opsional `visum_dicap_at` & notifikasi event dispensasi PPK (`T9`) | `P2` | `PROPOSED` |
+| 007 | `PLN-P006-007` | [007_tracking_visum_dicap_dan_notif_dispensasi_ppk.md](007_tracking_visum_dicap_dan_notif_dispensasi_ppk.md) | Flag opsional `visum_dicap_at` & notifikasi event dispensasi PPK (`T9`) | `P2` | `COMPLETED` |
 
 ---
 

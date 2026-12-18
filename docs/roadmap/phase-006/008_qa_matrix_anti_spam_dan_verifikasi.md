@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-008`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P1`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-003`, `PLN-P006-004`, `PLN-P006-005`, `PLN-P006-006`
 
 ---
@@ -30,8 +30,8 @@ Menyediakan jaring pengaman otomatis (*heremetically isolated PHPUnit tests* den
 
 ## 3. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Seluruh skenario di atas teruji dalam test suite otomatis dan lulus 100% di SQLite `:memory:`.
-- [ ] Seluruh test suite eksisting (`Translok*`, `PwaApiTest`, `LaporanPerjadinApiTest`, `SuratTugasApprovalDelegationTest`) tetap lulus tanpa regresi.
+- [x] Seluruh skenario di atas teruji dalam test suite otomatis dan lulus 100% di SQLite `:memory:`.
+- [x] Seluruh test suite eksisting (`Translok*`, `PwaApiTest`, `LaporanPerjadinApiTest`, `SuratTugasApprovalDelegationTest`) tetap lulus tanpa regresi.
 
 ---
 

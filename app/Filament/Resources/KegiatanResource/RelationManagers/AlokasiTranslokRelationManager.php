@@ -12,6 +12,7 @@ use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Services\SuratTugas\TranslokScheduleService;
+use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -28,6 +29,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class AlokasiTranslokRelationManager extends RelationManager
@@ -386,8 +388,77 @@ class AlokasiTranslokRelationManager extends RelationManager
                                 ->send();
                         }
                     }),
+
+                Action::make('kirim_notifikasi_matriks')
+                    ->label('Kirim Notifikasi Matriks')
+                    ->icon('heroicon-o-megaphone')
+                    ->color('info')
+                    ->visible(fn (): bool => $this->canEditMatrix())
+                    ->form([
+                        Forms\Components\Radio::make('only_unnotified')
+                            ->label('Target Pengiriman WhatsApp')
+                            ->options([
+                                '1' => 'Hanya pegawai yang belum pernah dinotifikasi (Rekomendasi)',
+                                '0' => 'Semua pegawai yang masih memiliki sisa kuota',
+                            ])
+                            ->default('1')
+                            ->required(),
+                    ])
+                    ->action(function (array $data): void {
+                        $kegiatan = $this->getKegiatanOwner();
+                        $res = app(TranslokReminderService::class)->notifyMatrixAllocations(
+                            $kegiatan,
+                            (string) ($data['only_unnotified'] ?? '1') === '1'
+                        );
+
+                        $body = "Terkirim: {$res['sent']} pegawai. Dilewati: {$res['skipped']}.";
+                        if (! empty($res['errors'])) {
+                            $body .= ' Gagal: '.implode(' | ', $res['errors']);
+                        }
+
+                        Notification::make()
+                            ->title('Notifikasi Matriks Selesai')
+                            ->body($body)
+                            ->color(empty($res['errors']) ? 'success' : 'warning')
+                            ->send();
+                    }),
             ])
             ->actions([
+                Action::make('ingatkan_sekarang')
+                    ->label('Ingatkan')
+                    ->icon('heroicon-o-bell-alert')
+                    ->color('warning')
+                    ->visible(function (AlokasiTranslok $record): bool {
+                        if (! $this->canEditMatrix() || $record->jenis_petugas !== AlokasiTranslok::JENIS_PEGAWAI) {
+                            return false;
+                        }
+
+                        $terisi = (int) ($record->getAttribute('jadwal_transloks_count') ?? $record->jadwalTransloks()->count());
+
+                        return $terisi < $record->kuota_translok;
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Kirim Pengingat WhatsApp ke Pegawai Ini?')
+                    ->action(function (AlokasiTranslok $record): void {
+                        $user = auth()->user();
+                        if (! $user) {
+                            return;
+                        }
+
+                        try {
+                            $ok = app(TranslokReminderService::class)->nudgeAlokasi($record, $user);
+                            Notification::make()
+                                ->title($ok ? 'Pengingat WhatsApp Terkirim' : 'Pengingat Tidak Terkirim (Cek Pengaturan/WA)')
+                                ->color($ok ? 'success' : 'warning')
+                                ->send();
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('Pengingat Ditolak')
+                                ->body($e->getMessage())
+                                ->warning()
+                                ->send();
+                        }
+                    }),
                 EditAction::make(),
                 DeleteAction::make()
                     ->before(function (DeleteAction $action, AlokasiTranslok $record): void {

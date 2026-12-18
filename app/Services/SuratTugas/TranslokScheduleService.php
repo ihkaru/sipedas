@@ -475,6 +475,43 @@ class TranslokScheduleService
             return false;
         }
 
+        return $this->markCollectedOnSchedule($jadwal, $user, $catatan);
+    }
+
+    /**
+     * Tandai lembar visum sudah dicap di lokasi lapangan (khusus SPPD).
+     *
+     * @throws ValidationException
+     */
+    public function markVisumStamped(JadwalTranslok $jadwal, User $user): JadwalTranslok
+    {
+        $jadwal->loadMissing(['alokasiTranslok', 'kegiatan', 'penugasan']);
+
+        if (! self::canManageSchedule($user, $jadwal)) {
+            throw ValidationException::withMessages([
+                'jadwal' => ['Anda tidak memiliki izin memperbarui status visum jadwal ini.'],
+            ]);
+        }
+
+        $jenis = $jadwal->penugasan->jenis_surat_tugas
+            ?? $jadwal->kegiatan->jenis_surat_tugas_default
+            ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
+
+        if (! TranslokDeepLinkService::requiresVisum($jenis)) {
+            throw ValidationException::withMessages([
+                'visum' => ['Tugas Non-SPPD tidak menggunakan lembar visum.'],
+            ]);
+        }
+
+        if ($jadwal->visum_dicap_at === null) {
+            $jadwal->update(['visum_dicap_at' => now()]);
+        }
+
+        return $jadwal->fresh() ?? $jadwal;
+    }
+
+    private function markCollectedOnSchedule(JadwalTranslok $jadwal, User $user, ?string $catatan): bool
+    {
         return DB::transaction(function () use ($jadwal, $user, $catatan): bool {
             $collectedAt = now();
             $updated = $jadwal->update([
@@ -849,11 +886,12 @@ class TranslokScheduleService
             }
         }
 
-        $sevenDaysAgo = now()->copy()->startOfDay()->subDays(7)->toDateString();
+        $overdueDays = (int) config('dokter_v.reminders.overdue_start_days', 3);
+        $overdueCutoff = now()->copy()->startOfDay()->subDays($overdueDays)->toDateString();
         $uncollectedOverdue = JadwalTranslok::applyActiveFilter(
             JadwalTranslok::query()
                 ->where('sudah_dikumpulkan', false)
-                ->whereDate('tanggal', '<=', $sevenDaysAgo)
+                ->whereDate('tanggal', '<=', $overdueCutoff)
                 ->whereHas('alokasiTranslok', fn (Builder $q) => $q->where('nip', $nip))
         )->count();
 

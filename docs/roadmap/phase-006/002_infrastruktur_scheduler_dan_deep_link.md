@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-002`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P0`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-001`
 
 ---
@@ -44,9 +44,9 @@ Memastikan Laravel Scheduler benar-benar berjalan otomatis di produksi (Coolify/
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] `TranslokDeepLinkService` menghasilkan URL valid baik saat `PWA_URL` diset maupun kosong.
-- [ ] `previousWorkday()` mengembalikan hari Jumat (atau Kamis jika Jumat libur nasional) untuk tugas hari Senin.
-- [ ] Panduan deployment produksi memuat instruksi aktivasi `schedule:run`.
+- [x] `TranslokDeepLinkService` menghasilkan URL valid baik saat `PWA_URL` diset maupun kosong.
+- [x] `previousWorkday()` mengembalikan hari Jumat (atau Kamis jika Jumat libur nasional) untuk tugas hari Senin.
+- [x] Panduan deployment produksi memuat instruksi aktivasi `schedule:run`.
 
 ---
 

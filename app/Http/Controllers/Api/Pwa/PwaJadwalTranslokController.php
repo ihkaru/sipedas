@@ -9,6 +9,7 @@ use App\Models\JadwalTranslok;
 use App\Models\Penugasan;
 use App\Models\User;
 use App\Services\SuratTugas\TranslokScheduleService;
+use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
@@ -269,6 +270,67 @@ class PwaJadwalTranslokController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Berkas translok ditandai sudah dikumpulkan.',
+            'data' => (new PwaJadwalTranslokResource($fresh))->resolve($request),
+        ]);
+    }
+
+    public function remind(Request $request, int $id, TranslokReminderService $reminderService): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $jadwal = $this->findScheduleWithRelations($id);
+
+        if (! $jadwal) {
+            return response()->json([
+                'success' => false,
+                'message' => "Jadwal translok #{$id} tidak ditemukan.",
+            ], 404);
+        }
+
+        if (! TranslokReminderService::canNudge($user, $jadwal->kegiatan)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: Anda tidak memiliki izin mengirim pengingat untuk jadwal ini.',
+            ], 403);
+        }
+
+        $sent = $reminderService->nudgeJadwal($jadwal, $user);
+
+        return response()->json([
+            'success' => true,
+            'sent' => $sent,
+            'message' => $sent
+                ? 'Pengingat WhatsApp berhasil dikirim ke petugas.'
+                : 'Pengingat tidak terkirim karena notifikasi WA nonaktif atau nomor opt-out.',
+        ]);
+    }
+
+    public function markVisumStamped(Request $request, int $id, TranslokScheduleService $scheduleService): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $jadwal = $this->findScheduleWithRelations($id);
+
+        if (! $jadwal) {
+            return response()->json([
+                'success' => false,
+                'message' => "Jadwal translok #{$id} tidak ditemukan.",
+            ], 404);
+        }
+
+        if (! TranslokScheduleService::canManageSchedule($user, $jadwal)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: Anda tidak berhak memperbarui status visum jadwal ini.',
+            ], 403);
+        }
+
+        $updated = $scheduleService->markVisumStamped($jadwal, $user);
+        $fresh = $this->findScheduleWithRelations($updated->id) ?? $updated;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Status visum dicap berhasil disimpan.',
             'data' => (new PwaJadwalTranslokResource($fresh))->resolve($request),
         ]);
     }

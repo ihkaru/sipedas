@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-007`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P2`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-003`, `PLN-P006-004`
 
 ---
@@ -43,8 +43,8 @@ Menyempurnakan akurasi pengingat visum melalui penanda ringan **"Visum Sudah Dic
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Jadwal dengan `visum_dicap_at != null` dilewati oleh pengingat cap visum `T4b` jam 14:00.
-- [ ] Submit terlambat memicu WA ke PPK, dan keputusan PPK memicu WA ke Pegawai.
+- [x] Jadwal dengan `visum_dicap_at != null` dilewati oleh pengingat cap visum `T4b` jam 14:00.
+- [x] Submit terlambat memicu WA ke PPK, dan keputusan PPK memicu WA ke Pegawai.
 
 ---
 

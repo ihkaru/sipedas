@@ -68,7 +68,7 @@ docs/
 | **003** | `PLN-P003` | Interoperabilitas Ekosistem BPS (FASIH, SBR, Wilkerstat) | [phase-003/README.md](phase-003/README.md) | 1 Master | Jangka Menengah (`P2`) | `PROPOSED` |
 | **004** | `PLN-P004` | Enterprise Cloud Multi-Tenant & Autonomous SRE | [phase-004/README.md](phase-004/README.md) | 1 Master | Jangka Panjang (`P3`) | `PROPOSED` |
 | **005** | `PLN-P005` | Matriks Translok, SSOT Laporan Perjadin, & API PWA | [phase-005/README.md](phase-005/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
-| **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | [phase-006/README.md](phase-006/README.md) | 8 Modul | Berikutnya (`P0`) | `PROPOSED` |
+| **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | [phase-006/README.md](phase-006/README.md) | 8 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 
 ---
 

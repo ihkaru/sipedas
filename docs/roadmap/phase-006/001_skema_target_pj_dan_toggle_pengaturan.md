@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-001`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P0`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P005-001`
 
 ---
@@ -57,9 +57,9 @@ Menyiapkan kolom basis data dan pengaturan UI untuk mendukung target percepatan 
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Seluruh kolom baru tersedia dan ter-cast dengan benar di `Kegiatan`, `AlokasiTranslok`, dan `JadwalTranslok`.
-- [ ] PJ dapat mengisi `target_pengumpulan_at` di Filament dan PWA menerima nilainya di respons JSON.
-- [ ] Toggle baru tampil di halaman **Pengaturan** dan dihormati oleh `WhatsappNotifier::isEventEnabled()`.
+- [x] Seluruh kolom baru tersedia dan ter-cast dengan benar di `Kegiatan`, `AlokasiTranslok`, dan `JadwalTranslok`.
+- [x] PJ dapat mengisi `target_pengumpulan_at` di Filament dan PWA menerima nilainya di respons JSON.
+- [x] Toggle baru tampil di halaman **Pengaturan** dan dihormati oleh `WhatsappNotifier::isEventEnabled()`.
 
 ---
 

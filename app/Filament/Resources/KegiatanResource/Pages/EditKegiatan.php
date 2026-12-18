@@ -22,6 +22,7 @@ class EditKegiatan extends EditRecord
         if (($data['has_translok'] ?? null) === false) {
             $data['level_lokasi_pegawai'] = null;
             $data['enforce_kuota_translok'] = false;
+            $data['target_pengumpulan_at'] = null;
         }
 
         return $data;

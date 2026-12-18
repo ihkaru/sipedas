@@ -155,6 +155,7 @@ class PwaMasterController extends Controller
             'nama' => $k->nama,
             'tgl_awal_perjadin' => $k->tgl_awal_perjadin,
             'tgl_akhir_perjadin' => $k->tgl_akhir_perjadin,
+            'target_pengumpulan_at' => $k->target_pengumpulan_at?->toDateString(),
             'pj_kegiatan_id' => $k->pj_kegiatan_id,
             'pj_nama' => $k->pj?->nama,
             'has_translok' => (bool) $k->has_translok,

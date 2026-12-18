@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $penugasan_mitra_id
  * @property string|null $catatan
  * @property \Illuminate\Support\Carbon|null $last_incomplete_reminded_at
+ * @property \Illuminate\Support\Carbon|null $last_notified_at
+ * @property \Illuminate\Support\Carbon|null $last_nudged_at
  * @property-read \App\Models\Kegiatan|null $kegiatan
  * @property-read \App\Models\Pegawai|null $pegawai
  * @property-read \App\Models\Mitra|null $mitra
@@ -56,6 +58,8 @@ class AlokasiTranslok extends Model
         'penugasan_mitra_id',
         'catatan',
         'last_incomplete_reminded_at',
+        'last_notified_at',
+        'last_nudged_at',
     ];
 
     protected $casts = [
@@ -63,6 +67,8 @@ class AlokasiTranslok extends Model
         'lokasi_penugasan' => 'array',
         'penugasan_mitra_id' => 'integer',
         'last_incomplete_reminded_at' => 'datetime',
+        'last_notified_at' => 'datetime',
+        'last_nudged_at' => 'datetime',
     ];
 
     /**

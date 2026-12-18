@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-005`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P1`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-001`, `PLN-P006-002`
 
 ---
@@ -42,8 +42,8 @@ Saat PJ baru selesai mengimpor atau menyusun matriks puluhan pegawai, mengirim W
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Menambah/mengedit baris matriks tidak mengirim WA otomatis secara diam-diam.
-- [ ] Menekan tombol batch mengirim 1 WA per pegawai ber-kuota dan menampilkan ringkasan `Terkirim X, Dilewati Y`.
+- [x] Menambah/mengedit baris matriks tidak mengirim WA otomatis secara diam-diam.
+- [x] Menekan tombol batch mengirim 1 WA per pegawai ber-kuota dan menampilkan ringkasan `Terkirim X, Dilewati Y`.
 
 ---
 
