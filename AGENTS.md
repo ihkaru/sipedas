@@ -128,3 +128,4 @@ docker compose -f docker-compose.dev.yml up -d
 - [Aturan Bisnis & Kontrak Keuangan](docs/BUSINESS_RULES.md)
 - [Panduan Produksi & Deployment](PRODUCTION_GUIDE.md)
 - [Agent Skill REST API /api/v1/*](.agents/skills/dokter-v-contract-bast-agent/SKILL.md)
+- [Paket Handoff Frontend PWA (dokterv.dvlpid.my.id)](docs/pwa-handoff/README.md)
