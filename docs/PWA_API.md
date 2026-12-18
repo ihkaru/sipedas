@@ -2,6 +2,9 @@
 
 Dokumen ini menjelaskan fondasi REST API untuk aplikasi PWA mobile terpisah yang berinteraksi dengan backend **Dokter V**.
 
+> [!NOTE] **Paket Handoff Frontend (`dokterv.dvlpid.my.id`)**
+> Untuk kontrak mesin **OpenAPI 3.1**, `AGENTS.md` frontend, design tokens, dan spesifikasi layar UX/UI siap pakai AGY CLI, lihat [docs/pwa-handoff/README.md](pwa-handoff/README.md).
+
 ---
 
 ## 1. Arsitektur Single Source of Truth (Tanpa Redundansi)

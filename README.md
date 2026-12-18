@@ -39,6 +39,7 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 |:---|:---|
 | [Alur End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md) | Panduan operasional lengkap dari buat kegiatan, matriks kuota, laporan, SPTJM, hingga pengingat WA |
 | [Spesifikasi REST API PWA (`/api/pwa/*`)](docs/PWA_API.md) | Kontrak endpoint mobile companion berbasis Sanctum & SSO SAML *one-time code* |
+| [Paket Handoff Frontend PWA (`dokterv.dvlpid.my.id`)](docs/pwa-handoff/README.md) | Starter kit drop-in untuk AGY CLI (`AGENTS.md`, Skill, OpenAPI 3.1, design tokens, & spek UX/UI) |
 | [Agent Skill REST API (`/api/v1/*`)](.agents/skills/dokter-v-contract-bast-agent/SKILL.md) | Paket skill standar terbuka untuk integrasi AI agent ke endpoint `/api/v1/*` |
 | [Dokumentasi Arsitektur Enterprise (arc42)](docs/architecture/01_introduction_and_goals.md) | Rancangan arsitektur lengkap dalam 12 seksi modular standar arc42 |
 | [Aturan Bisnis & Kontrak (Business Rules)](docs/BUSINESS_RULES.md) | Aturan bisnis untuk SPK, BAST, PPK, dan perhitungan tanggal |

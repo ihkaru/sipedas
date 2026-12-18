@@ -1,0 +1,1442 @@
+openapi: 3.1.0
+info:
+  title: Dokter V PWA Mobile Companion API
+  version: "1.0.0"
+  description: >-
+    Kontrak resmi REST API PWA (/api/pwa/*) dan handshake SSO SAML (/pwa/sso/*)
+    untuk Dokter V Mobile Companion (dokterv.dvlpid.my.id). Token Sanctum ber-ability
+    ["pwa"] hanya berlaku pada /api/pwa/* dan ditolak 403 pada /api/v1/*.
+servers:
+  - url: https://admin-stg.dvlpid.my.id
+    description: Staging (branch feat/translok-perjadin-matrix)
+  - url: https://admin.dvlpid.my.id
+    description: Production
+  - url: http://localhost:8200
+    description: Local Docker Dev
+tags:
+  - name: Auth
+  - name: SSO Web Handshake
+  - name: Dashboard
+  - name: Alokasi Translok
+  - name: Jadwal Translok
+  - name: Penugasan & Laporan
+  - name: Dispensasi PPK
+  - name: Master Data
+
+paths:
+  /pwa/sso/start:
+    get:
+      tags: [SSO Web Handshake]
+      summary: Memulai alur login SSO SAML 2.0 rIDM (navigasi browser penuh)
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uri
+      responses:
+        "302":
+          description: Redirect ke SSO SAML atau /pwa/sso/complete bila sudah login
+        "400":
+          description: Parameter redirect_uri tidak ada dalam PWA_ALLOWED_REDIRECT_URLS
+        "503":
+          description: Layanan PWA sedang dinonaktifkan (PWA_ENABLED=false)
+
+  /pwa/sso/complete:
+    get:
+      tags: [SSO Web Handshake]
+      summary: Menerbitkan one-time code (TTL 120 detik) dan redirect ke redirect_uri?code=...
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uri
+      responses:
+        "302":
+          description: Redirect ke PWA callback URL dengan query parameter code
+        "400":
+          description: Parameter redirect_uri tidak diizinkan
+        "503":
+          description: Layanan PWA sedang dinonaktifkan
+
+  /api/pwa/auth/config:
+    get:
+      tags: [Auth]
+      summary: Cek konfigurasi autentikasi satker dan kesiapan PWA (publik)
+      responses:
+        "200":
+          description: Konfigurasi auth dan metadata satker
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    required: [pwa_enabled, auth_mode, password_login_enabled, sso_enabled, sso_label, sso_start_url, satker]
+                    properties:
+                      pwa_enabled: { type: boolean }
+                      auth_mode: { type: string, enum: [sso_saml, hybrid, email_password] }
+                      password_login_enabled: { type: boolean }
+                      sso_enabled: { type: boolean }
+                      sso_label: { type: string }
+                      sso_start_url: { type: string, format: uri }
+                      satker: { $ref: "#/components/schemas/SatkerMetadata" }
+
+  /api/pwa/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login email & password (khusus mode hybrid atau email_password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                device_name: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Token Sanctum PWA berhasil diterbitkan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+        "403":
+          description: Ditolak pada mode sso_saml
+        "422":
+          description: Email atau password tidak sesuai
+        "503":
+          description: Layanan PWA dinonaktifkan
+
+  /api/pwa/auth/exchange:
+    post:
+      tags: [Auth]
+      summary: Menukar one-time SSO code menjadi Bearer token Sanctum PWA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 128 }
+                device_name: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Token Sanctum PWA berhasil diterbitkan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+        "401":
+          description: Kode SSO tidak valid atau kedaluwarsa
+        "503":
+          description: Layanan PWA dinonaktifkan
+
+  /api/pwa/auth/me:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Profil user aktif, role, capabilities, dan data pegawai
+      responses:
+        "200":
+          description: Profil pengguna
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    required: [user, satker]
+                    properties:
+                      user: { $ref: "#/components/schemas/PwaUser" }
+                      satker: { $ref: "#/components/schemas/SatkerMetadata" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/PwaDisabled" }
+
+  /api/pwa/auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Mencabut token PWA perangkat saat ini
+      responses:
+        "200": { $ref: "#/components/responses/BasicSuccess" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/pwa/auth/logout-all:
+    post:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Mencabut seluruh token ber-ability PWA milik pengguna
+      responses:
+        "200":
+          description: Jumlah token dicabut
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  revoked_count: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/pwa/dashboard:
+    get:
+      tags: [Dashboard]
+      security: [{ bearerAuth: [] }]
+      summary: Ringkasan beranda (kuota, laporan, antrean PPK/PJ, jadwal terdekat)
+      responses:
+        "200":
+          description: Ringkasan dashboard
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    required: [translok_summary, laporan_summary, approval_summary, upcoming_jadwals]
+                    properties:
+                      translok_summary:
+                        type: object
+                        properties:
+                          incomplete_slots: { type: integer }
+                          incomplete_kegiatan: { type: integer }
+                          uncollected_overdue: { type: integer }
+                      laporan_summary:
+                        type: object
+                        properties:
+                          belum_dibuat: { type: integer }
+                          draft: { type: integer }
+                          mendekati_batas: { type: integer }
+                          terlambat: { type: integer }
+                          menunggu_dispensasi_ppk: { type: integer }
+                      approval_summary:
+                        type: object
+                        properties:
+                          pending_dispensasi_ppk: { type: integer }
+                          pending_collect_as_pj: { type: integer }
+                      upcoming_jadwals:
+                        type: array
+                        items: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/pwa/alokasi-translok:
+    get:
+      tags: [Alokasi Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar jatah kuota alokasi translok pegawai
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: active_only
+          in: query
+          schema: { type: boolean, default: true }
+        - name: only_incomplete
+          in: query
+          schema: { type: boolean, default: false }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar alokasi translok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PwaAlokasiTranslok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/alokasi-translok/{id}:
+    get:
+      tags: [Alokasi Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Detail kuota alokasi beserta daftar jadwal, tanggal nonaktif, & opsi transportasi
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: Detail alokasi translok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      alokasi: { $ref: "#/components/schemas/PwaAlokasiTranslok" }
+                      jadwals:
+                        type: array
+                        items: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+                      occupied_dates:
+                        type: array
+                        items: { type: string, format: date }
+                      libur_dates:
+                        type: array
+                        items: { type: string, format: date }
+                      disabled_dates:
+                        type: array
+                        items: { type: string, format: date }
+                      transportasi_options:
+                        type: object
+                        additionalProperties: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/pwa/alokasi-translok/{id}/jadwal:
+    post:
+      tags: [Alokasi Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Ajukan tanggal turun lapangan & bentuk Surat Tugas otomatis (berurutan gabung, jeda pecah)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [tanggal]
+                    properties:
+                      tanggal: { type: string, format: date }
+                      transportasi: { $ref: "#/components/schemas/TransportasiEnum" }
+                      lokasi_tujuan:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            desa_kel_ids: { type: array, items: { type: string } }
+                            desa_kel_id: { type: string }
+                            kecamatan_ids: { type: array, items: { type: string } }
+                            kecamatan_id: { type: string }
+                            kabkot_ids: { type: array, items: { type: string } }
+                            kabkot_id: { type: string }
+                            nama_tempat: { type: string }
+                            nama_tempat_tujuan: { type: string }
+      responses:
+        "201":
+          description: Jadwal tersimpan dan ST diajukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      jadwals_saved: { type: integer }
+                      st_created: { type: integer }
+                      penugasans:
+                        type: array
+                        items: { $ref: "#/components/schemas/PwaPenugasan" }
+                      alokasi: { $ref: "#/components/schemas/PwaAlokasiTranslok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/alokasi-translok/{id}/remind:
+    post:
+      tags: [Alokasi Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Kirim pengingat manual WhatsApp (cooldown 24 jam) untuk alokasi belum lengkap (PJ/Admin)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200": { $ref: "#/components/responses/RemindResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/pwa/jadwal-translok/disabled-dates:
+    get:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar tanggal terblokir (bentrok & libur) untuk pegawai atau alokasi tertentu
+      parameters:
+        - name: alokasi_translok_id
+          in: query
+          schema: { type: integer }
+        - name: jenis_surat_tugas
+          in: query
+          schema: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
+      responses:
+        "200":
+          description: Daftar tanggal tidak tersedia
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      nip: { type: ["string", "null"] }
+                      occupied_dates: { type: array, items: { type: string, format: date } }
+                      libur_dates: { type: array, items: { type: string, format: date } }
+                      disabled_dates: { type: array, items: { type: string, format: date } }
+
+  /api/pwa/jadwal-translok:
+    get:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar jadwal translok (paginasi)
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: kegiatan_id
+          in: query
+          schema: { type: string }
+        - name: sudah_dikumpulkan
+          in: query
+          schema: { type: boolean }
+        - name: has_laporan
+          in: query
+          schema: { type: boolean }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Daftar jadwal translok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/jadwal-translok/{id}:
+    get:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Detail satu jadwal translok beserta permissions aksi
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: Detail jadwal translok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Batalkan jadwal translok (khusus ST 1 hari status DIKIRIM/PERLU_REVISI belum dikumpulkan)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200": { $ref: "#/components/responses/BasicSuccess" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/jadwal-translok/{id}/reschedule:
+    patch:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah tanggal jadwal translok (khusus ST 1 hari status DIKIRIM/PERLU_REVISI; juga tersedia via PUT)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal]
+              properties:
+                tanggal: { type: string, format: date }
+      responses:
+        "200":
+          description: Tanggal jadwal diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    put:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah tanggal jadwal translok (alias PUT untuk PATCH)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal]
+              properties:
+                tanggal: { type: string, format: date }
+      responses:
+        "200":
+          description: Tanggal jadwal diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/jadwal-translok/{id}/collect:
+    post:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Tandai berkas translok sudah dikumpulkan (PJ Kegiatan / Bendahara / Super Admin)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                catatan_pengumpulan: { type: ["string", "null"], maxLength: 1000 }
+      responses:
+        "200":
+          description: Berkas ditandai dikumpulkan dan status ST disinkronkan jika seluruh jadwal aktif pada ST sudah kumpul
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/jadwal-translok/{id}/remind:
+    post:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Kirim pengingat manual WhatsApp (cooldown 24 jam) untuk jadwal tertentu (PJ/Admin)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200": { $ref: "#/components/responses/RemindResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/jadwal-translok/{id}/visum-stamped:
+    post:
+      tags: [Jadwal Translok]
+      security: [{ bearerAuth: [] }]
+      summary: Tandai visum sudah dicap di lapangan (otomatis melewati reminder H-0 14:00; ditolak untuk NON_SPPD)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: Status visum dicap disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/penugasan:
+    get:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar Surat Tugas / penugasan (paginasi)
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/StatusPengajuanEnum" }
+        - name: jenis_surat_tugas
+          in: query
+          schema: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
+        - name: perjadin_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: has_laporan
+          in: query
+          schema: { type: boolean }
+        - name: kegiatan_id
+          in: query
+          schema: { type: string }
+        - name: tahun
+          in: query
+          schema: { type: integer }
+        - name: bulan
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 12 }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Daftar penugasan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PwaPenugasan" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/penugasan/{id}:
+    get:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Detail penugasan beserta jadwal_transloks terkait
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      responses:
+        "200":
+          description: Detail penugasan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/PwaPenugasan" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/pwa/penugasan/{id}/laporan-perjadin:
+    get:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Detail laporan perjadin, metadata foto GPS, template discovery, & kepatuhan tenggat
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: workdays_only
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Detail laporan perjadin
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Simpan/perbarui laporan perjadin (mendukung JSON maupun multipart/form-data & Idempotency-Key; tersedia juga via PUT/PATCH)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaporanUpsertPayload" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/LaporanUpsertMultipartPayload" }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "201": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    put:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Perbarui laporan perjadin (alias PUT)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaporanUpsertPayload" }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "201": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Perbarui laporan perjadin (alias PATCH)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaporanUpsertPayload" }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "201": { $ref: "#/components/responses/LaporanUpsertResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/penugasan/{id}/laporan-perjadin/check:
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Simulasi validasi payload laporan perjadin tanpa mutasi DB
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaporanUpsertPayload" }
+      responses:
+        "200":
+          description: Payload valid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object }
+        "422":
+          description: Payload tidak valid
+
+  /api/pwa/penugasan/{id}/laporan-perjadin/photos:
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Unggah foto GPS lapangan langsung ke laporan_perjadins (otomatis membuat draf jika belum ada)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [foto]
+              properties:
+                foto: { type: string, format: binary, description: "Gambar maks 10240 KB" }
+                taken_at: { type: string, format: date-time }
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                koordinat: { type: string, maxLength: 100 }
+                lokasi_label: { type: string, maxLength: 255 }
+                tanggal: { type: string, format: date }
+                catatan: { type: string, maxLength: 2000 }
+      responses:
+        "201":
+          description: Foto berhasil diunggah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  photo: { $ref: "#/components/schemas/FotoDetailItem" }
+                  data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
+    delete:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus satu foto dokumentasi berdasarkan path
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Foto dihapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/pwa/penugasan/{id}/laporan-perjadin/sptjm:
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Simpan alasan keterlambatan & unggah scan SPTJM bertanda tangan
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                alasan_keterlambatan: { type: ["string", "null"], maxLength: 2000 }
+                sptjm_file: { type: string, format: binary, description: "PDF/JPG/JPEG/PNG maks 5120 KB" }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanDetailResponse" }
+
+  /api/pwa/penugasan/{id}/laporan-perjadin/submit:
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Ajukan pencairan (jika >1 bulan wajib alasan & menjadi MENUNGGU_PPK + kirim notif WA T9 ke PPK)
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: false
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                alasan_keterlambatan: { type: ["string", "null"], maxLength: 2000 }
+                sptjm_file: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanDetailResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/penugasan/{id}/laporan-perjadin/dispensasi:
+    post:
+      tags: [Penugasan & Laporan]
+      security: [{ bearerAuth: [] }]
+      summary: Keputusan PPK atas pengajuan terlambat (>1 bulan) dan kirim WA T9 hasil ke Pegawai
+      parameters:
+        - $ref: "#/components/parameters/PathId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [DISETUJUI, DITOLAK] }
+      responses:
+        "200": { $ref: "#/components/responses/LaporanDetailResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/pwa/dispensasi:
+    get:
+      tags: [Dispensasi PPK]
+      security: [{ bearerAuth: [] }]
+      summary: Antrean pengajuan terlambat (>1 bulan) untuk PPK / Super Admin
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [MENUNGGU_PPK, DISETUJUI, DITOLAK], default: MENUNGGU_PPK }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Daftar antrean dispensasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PwaPenugasan" }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/pwa/master/options:
+    get:
+      tags: [Master Data]
+      security: [{ bearerAuth: [] }]
+      summary: Kamus enum resmi (jenis ST, transportasi, level tujuan, status) & identitas satker
+      responses:
+        "200":
+          description: Kamus opsi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object }
+
+  /api/pwa/master/wilayah:
+    get:
+      tags: [Master Data]
+      security: [{ bearerAuth: [] }]
+      summary: Lookup wilayah (kabkot / kecamatan / desa) dari master_sls (maks 200 item)
+      parameters:
+        - name: level
+          in: query
+          required: true
+          schema: { type: string, enum: [kabkot, kecamatan, desa] }
+        - name: kec_id
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Daftar wilayah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+                        kec_id: { type: string }
+                        kecamatan: { type: string }
+                        kabkot_id: { type: string }
+                        kabkot: { type: string }
+
+  /api/pwa/master/preset-rute:
+    get:
+      tags: [Master Data]
+      security: [{ bearerAuth: [] }]
+      summary: Preset rute perjadin, saran desa, & koordinat kantor camat
+      parameters:
+        - name: kecamatan
+          in: query
+          schema: { type: string }
+        - name: include_visum_sppd
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Preset rute atau daftar opsi kecamatan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: object }
+
+  /api/pwa/master/kegiatan:
+    get:
+      tags: [Master Data]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar kegiatan (paginasi, default filter has_translok=true)
+      parameters:
+        - name: has_translok
+          in: query
+          schema: { type: boolean, default: true }
+        - name: active_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: Daftar kegiatan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { type: array, items: { type: object } }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    BasicSuccess:
+      description: Operasi berhasil
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean }
+              message: { type: string }
+    RemindResponse:
+      description: Hasil pengingat manual WhatsApp
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, sent, message]
+            properties:
+              success: { type: boolean }
+              sent: { type: boolean }
+              message: { type: string }
+    LaporanDetailResponse:
+      description: Response detail laporan perjadin
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean }
+              message: { type: string }
+              data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
+    LaporanUpsertResponse:
+      description: Laporan perjadin berhasil dibuat/diperbarui
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean }
+              message: { type: string }
+              audit_log_id: { type: integer }
+              ai_used: { type: boolean }
+              ai_error: { type: ["string", "null"] }
+              data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
+    Unauthorized:
+      description: Unauthenticated (token hilang atau kedaluwarsa)
+    Forbidden:
+      description: Forbidden (role/kepemilikan tidak memenuhi)
+    NotFound:
+      description: Resource tidak ditemukan
+    ValidationError:
+      description: Validasi bisnis atau input gagal (422)
+    PwaDisabled:
+      description: Layanan API PWA dinonaktifkan (503)
+
+  schemas:
+    JenisSuratTugasEnum:
+      type: string
+      enum:
+        - NON_SPPD
+        - PERJALAN_DINAS_DALAM_KOTA
+        - PERJALANAN_DINAS_LUAR_KOTA
+        - PERJALANAN_DINAS_PAKET_MEETING
+
+    TransportasiEnum:
+      type: string
+      enum:
+        - NON_TRANSPORTASI
+        - TRANSPORTASI_KENDARAAN_UMUM
+        - TRANSPORTASI_KENDARAAN_DINAS
+        - TRANSPORTASI_KENDARAAN_PRIBADI
+
+    LevelPenugasanEnum:
+      type: string
+      enum:
+        - LEVEL_PENUGASAN_TANPA_LOKASI
+        - LEVEL_PENUGASAN_DESA_KELURAHAN
+        - LEVEL_PENUGASAN_KECAMATAN
+        - LEVEL_PENUGASAN_KABUPATEN_KOTA
+        - LEVEL_PENUGASAN_NAMA_TEMPAT
+
+    StatusPengajuanEnum:
+      type: string
+      enum:
+        - STATUS_PENGAJUAN_DIKIRIM
+        - STATUS_PENGAJUAN_DIBATALKAN
+        - STATUS_PENGAJUAN_PERLU_REVISI
+        - STATUS_PENGAJUAN_DITOLAK
+        - STATUS_PENGAJUAN_DISETUJUI
+        - STATUS_PENGAJUAN_DICETAK
+        - STATUS_PENGAJUAN_DIKUMPULKAN
+        - STATUS_PENGAJUAN_DICAIRKAN
+
+    StatusDispensasiEnum:
+      type: string
+      enum: [NONE, MENUNGGU_PPK, DISETUJUI, DITOLAK]
+
+    StatusTenggatEnum:
+      type: string
+      enum: [AMAN, MENDEKATI_BATAS, TERLAMBAT, SELESAI_DIAJUKAN]
+
+    SatkerMetadata:
+      type: object
+      properties:
+        kode: { type: string }
+        nama: { type: string }
+        ibukota: { type: string }
+        kabkot: { type: string }
+        provinsi: { type: string }
+
+    PwaUser:
+      type: object
+      required: [id, name, email, roles, capabilities]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        roles: { type: array, items: { type: string } }
+        capabilities:
+          type: object
+          required: [is_global_monitor, can_approve_dispensasi, is_pj_kegiatan]
+          properties:
+            is_global_monitor: { type: boolean }
+            can_approve_dispensasi: { type: boolean }
+            is_pj_kegiatan: { type: boolean }
+        pegawai:
+          type: ["object", "null"]
+          properties:
+            nip: { type: string }
+            nama: { type: string }
+            panggilan: { type: ["string", "null"] }
+            jabatan: { type: ["string", "null"] }
+            pangkat: { type: ["string", "null"] }
+            golongan: { type: ["string", "null"] }
+            pangkat_golongan: { type: ["string", "null"] }
+            unit_kerja: { type: ["string", "null"] }
+            nomor_wa: { type: ["string", "null"] }
+
+    AuthTokenResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          required: [token, token_type, user, satker]
+          properties:
+            token: { type: string }
+            token_type: { type: string, enum: [Bearer] }
+            expires_at: { type: ["string", "null"], format: date-time }
+            user: { $ref: "#/components/schemas/PwaUser" }
+            satker: { $ref: "#/components/schemas/SatkerMetadata" }
+
+    PaginationMeta:
+      type: object
+      required: [current_page, last_page, per_page, total]
+      properties:
+        current_page: { type: integer }
+        last_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+
+    KepatuhanTenggat:
+      type: object
+      required: [status_tenggat, is_terlambat, wajib_sptjm, status_dispensasi]
+      properties:
+        batas_pengajuan_at: { type: ["string", "null"], format: date }
+        sisa_hari: { type: ["integer", "null"] }
+        is_terlambat: { type: boolean }
+        wajib_sptjm: { type: boolean }
+        status_tenggat: { $ref: "#/components/schemas/StatusTenggatEnum" }
+        diajukan_pencairan_at: { type: ["string", "null"], format: date-time }
+        alasan_keterlambatan: { type: ["string", "null"] }
+        sptjm_file_path: { type: ["string", "null"] }
+        sptjm_file_url: { type: ["string", "null"] }
+        status_dispensasi: { $ref: "#/components/schemas/StatusDispensasiEnum" }
+        url_cetak_sptjm: { type: string, format: uri }
+
+    PwaAlokasiTranslok:
+      type: object
+      properties:
+        id: { type: integer }
+        kegiatan_id: { type: string }
+        jenis_petugas: { type: string }
+        peran: { type: ["string", "null"] }
+        kuota_translok: { type: integer }
+        terisi: { type: integer }
+        sisa: { type: integer }
+        catatan: { type: ["string", "null"] }
+        kegiatan:
+          type: ["object", "null"]
+          properties:
+            id: { type: string }
+            nama: { type: string }
+            tgl_awal_perjadin: { type: ["string", "null"], format: date }
+            tgl_akhir_perjadin: { type: ["string", "null"], format: date }
+            target_pengumpulan_at: { type: ["string", "null"], format: date }
+            jenis_surat_tugas_default: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
+            jenis_surat_tugas_label: { type: string }
+            level_lokasi_pegawai: { $ref: "#/components/schemas/LevelPenugasanEnum" }
+            level_lokasi_pegawai_label: { type: string }
+            enforce_kuota_translok: { type: boolean }
+            pj_kegiatan_id: { type: ["string", "null"] }
+        pegawai:
+          type: object
+          properties:
+            nip: { type: ["string", "null"] }
+            nama: { type: string }
+            jabatan: { type: ["string", "null"] }
+        can_submit: { type: boolean }
+
+    PwaJadwalTranslok:
+      type: object
+      properties:
+        id: { type: integer }
+        alokasi_translok_id: { type: integer }
+        kegiatan_id: { type: string }
+        kegiatan_nama: { type: ["string", "null"] }
+        penugasan_id: { type: ["integer", "null"] }
+        tanggal: { type: string, format: date }
+        level_lokasi: { type: ["string", "null"] }
+        level_lokasi_label: { type: ["string", "null"] }
+        lokasi_tujuan: { type: array, items: { type: object } }
+        ringkasan_lokasi: { type: ["string", "null"] }
+        transportasi: { type: ["string", "null"] }
+        transportasi_label: { type: ["string", "null"] }
+        petugas:
+          type: object
+          properties:
+            nip: { type: ["string", "null"] }
+            nama: { type: string }
+        sudah_dikumpulkan: { type: boolean }
+        dikumpulkan_at: { type: ["string", "null"], format: date-time }
+        dikumpulkan_by_nip: { type: ["string", "null"] }
+        catatan_pengumpulan: { type: ["string", "null"] }
+        visum_dicap_at: { type: ["string", "null"], format: date-time }
+        lama_hari_belum_kumpul: { type: integer }
+        is_overdue_deadline: { type: boolean }
+        penugasan:
+          type: ["object", "null"]
+          properties:
+            id: { type: integer }
+            surat_tugas_id: { type: ["integer", "null"] }
+            nomor_st: { type: ["string", "null"] }
+            nomor_spd: { type: ["string", "null"] }
+            jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
+            jenis_surat_tugas_label: { type: string }
+            status: { type: ["string", "null"] }
+            status_label: { type: ["string", "null"] }
+            tgl_mulai_tugas: { type: ["string", "null"], format: date }
+            tgl_akhir_tugas: { type: ["string", "null"], format: date }
+            is_single_day: { type: boolean }
+        laporan:
+          type: object
+          properties:
+            sudah_dibuat: { type: boolean }
+            status: { type: string, enum: [belum_dibuat, draft, selesai] }
+            foto_count: { type: integer }
+            diajukan_pencairan_at: { type: ["string", "null"], format: date-time }
+            status_dispensasi: { $ref: "#/components/schemas/StatusDispensasiEnum" }
+        kepatuhan_tenggat:
+          oneOf:
+            - $ref: "#/components/schemas/KepatuhanTenggat"
+            - type: "null"
+        permissions:
+          type: object
+          properties:
+            can_reschedule: { type: boolean }
+            can_cancel: { type: boolean }
+            can_mark_collected: { type: boolean }
+            can_mark_visum_stamped: { type: boolean }
+            can_remind: { type: boolean }
+            can_open_laporan: { type: boolean }
+
+    PwaPenugasan:
+      type: object
+      properties:
+        id: { type: integer }
+        grup_id: { type: ["string", "null"] }
+        jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
+        jenis_surat_tugas_label: { type: string }
+        jenis_peserta: { type: string }
+        status: { $ref: "#/components/schemas/StatusPengajuanEnum" }
+        status_label: { type: string }
+        catatan_revisi: { type: ["string", "null"] }
+        personil:
+          type: object
+          properties:
+            jenis: { type: string, enum: [PEGAWAI, MITRA] }
+            id: { type: ["string", "null"] }
+            nama: { type: ["string", "null"] }
+            jabatan: { type: ["string", "null"] }
+            pangkat_golongan: { type: ["string", "null"] }
+        kegiatan:
+          type: object
+          properties:
+            id: { type: string }
+            nama: { type: ["string", "null"] }
+        periode:
+          type: object
+          properties:
+            tgl_mulai_tugas: { type: ["string", "null"], format: date }
+            tgl_akhir_tugas: { type: ["string", "null"], format: date }
+        lokasi:
+          type: object
+          properties:
+            level: { type: ["string", "null"] }
+            level_label: { type: ["string", "null"] }
+            deskripsi: { type: string }
+            nama_tempat_tujuan: { type: ["string", "null"] }
+        dokumen: { type: object }
+        kepatuhan_tenggat: { $ref: "#/components/schemas/KepatuhanTenggat" }
+        jadwal_translok_count: { type: ["integer", "null"] }
+        jadwal_transloks:
+          type: array
+          items: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+        permissions:
+          type: object
+          properties:
+            can_edit_laporan: { type: boolean }
+            can_approve_dispensasi: { type: boolean }
+
+    FotoDetailItem:
+      type: object
+      properties:
+        index: { type: integer }
+        path: { type: string }
+        url: { type: string, format: uri }
+        src: { type: string }
+        caption: { type: string }
+        address: { type: string }
+        coordinate: { type: ["string", "null"] }
+        date_label: { type: string }
+        taken_at: { type: ["string", "null"] }
+        latitude: { type: ["number", "null"] }
+        longitude: { type: ["number", "null"] }
+        lokasi_label: { type: ["string", "null"] }
+        catatan: { type: ["string", "null"] }
+
+    LaporanPerjadinDetail:
+      type: object
+      properties:
+        penugasan_id: { type: integer }
+        sudah_dibuat: { type: boolean }
+        status: { type: string, enum: [belum_dibuat, draft, selesai] }
+        tanggal_laporan: { type: ["string", "null"], format: date }
+        updated_at: { type: ["string", "null"], format: date-time }
+        identitas: { type: object }
+        dokumen: { type: object }
+        kepatuhan_tenggat: { $ref: "#/components/schemas/KepatuhanTenggat" }
+        isi_kegiatan: { type: object }
+        hasil_kegiatan:
+          type: object
+          properties:
+            dasar_pelaksanaan: { type: string }
+            moda_transportasi: { type: string }
+            daerah_dikunjungi: { type: string }
+            tabel_kegiatan: { type: array, items: { type: object } }
+            uraian_kegiatan_polished: { type: ["string", "null"] }
+            permasalahan_dan_solusi_polished: { type: ["string", "null"] }
+            ringkasan: { type: string }
+            kesimpulan: { type: string }
+            tindak_lanjut: { type: string }
+        foto_dokumentasi: { type: array, items: { type: string } }
+        foto_detail: { type: array, items: { $ref: "#/components/schemas/FotoDetailItem" } }
+        agent_discovery: { type: object }
+        permissions:
+          type: object
+          properties:
+            can_edit_laporan: { type: boolean }
+            can_approve_dispensasi: { type: boolean }
+
+    LaporanUpsertPayload:
+      type: object
+      properties:
+        is_draft: { type: boolean }
+        use_ai: { type: boolean }
+        mode_laporan: { type: string, enum: [harian, periodik] }
+        tanggal_laporan: { type: string, format: date }
+        uraian_kegiatan: { type: string }
+        harian: { type: array, items: { type: object } }
+        periodik: { type: object }
+        tabel_kegiatan: { type: array, items: { type: object } }
+        ringkasan: { type: string }
+        kesimpulan: { type: string }
+        tindak_lanjut: { type: string }
+        submit_pencairan: { type: boolean }
+        alasan_keterlambatan: { type: string }
+
+    LaporanUpsertMultipartPayload:
+      allOf:
+        - $ref: "#/components/schemas/LaporanUpsertPayload"
+        - type: object
+          properties:
+            sptjm_file: { type: string, format: binary }
+            foto_files:
+              type: array
+              items: { type: string, format: binary }

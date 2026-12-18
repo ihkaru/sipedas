@@ -1,0 +1,67 @@
+---
+name: dokterv-pwa-builder
+description: >-
+  Guides development of the Dokter V Mobile Companion PWA (dokterv.dvlpid.my.id)
+  against the /api/pwa/* OpenAPI 3.1 contract. Use when scaffolding the PWA repo,
+  generating TypeScript types, implementing SSO SAML one-time code auth, building
+  translok scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or
+  configuring Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
+metadata:
+  version: "1.0.0"
+  api_contract: "contracts/openapi.yaml"
+---
+
+# Dokter V PWA Builder Skill
+
+Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada repositori frontend PWA **Dokter V** agar tetap 100% sinkron dengan kontrak backend dan prinsip UX mobile-first.
+
+---
+
+## 1. Alur Kerja Wajib Sebelum Menulis Kode
+
+1. **Sinkronkan & Generate Tipe API**:
+   - Baca endpoint terkait di `contracts/openapi.yaml`.
+   - Pastikan `src/types/api.generated.ts` terbaru dengan `npm run generate:api`.
+2. **Cek Batas Fitur & Izin**:
+   - Verifikasi apakah fitur masuk lingkup PWA di `specs/00-boundaries-and-architecture.md`.
+   - Gunakan `user.capabilities` (`is_global_monitor`, `can_approve_dispensasi`, `is_pj_kegiatan`) dan `permissions.*` dari payload resource (`can_submit`, `can_reschedule`, `can_cancel`, `can_mark_collected`, `can_mark_visum_stamped`, `can_remind`, `can_edit_laporan`, `can_approve_dispensasi`) — jangan hardcode logika role di frontend.
+3. **Ikuti Alur Layar & Token Desain**:
+   - Rujuk `specs/01-ux-flows-and-screens.md` untuk wireframe dan *tap-count budget*.
+   - Gunakan token dari `contracts/design-tokens.json` dan primitif dari `specs/02-ui-design-system.md`.
+
+---
+
+## 2. Pola Implementasi Kunci
+
+### A. Auth, SSO SAML, & Deep-Link Return
+1. Panggil `GET /api/pwa/auth/config` saat boot aplikasi:
+   - Jika `data.pwa_enabled === false` atau API membalas `503`, tampilkan halaman pemeliharaan + tombol ke `VITE_ADMIN_URL`.
+   - Jika `data.sso_enabled === true`, tampilkan tombol utama SSO menuju:
+     `${API_BASE}/pwa/sso/start?redirect_uri=${encodeURIComponent(window.location.origin + '/auth/callback')}`.
+   - Jika `data.password_login_enabled === true` (`hybrid` / `email_password`), tampilkan form email/password di bawah tombol SSO (atau sebagai tab/accordion).
+2. Pada rute `/auth/callback`, ambil query `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu redirect ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/`.
+
+### B. Kalender Translok & Anti-Dobel
+- Ambil `disabled_dates`, `occupied_dates`, dan `libur_dates` dari `GET /api/pwa/alokasi-translok/{id}`.
+- Nonaktifkan tanggal di luar `[tgl_awal_perjadin, tgl_akhir_perjadin]` serta tanggal di `disabled_dates`.
+- Hitung pratinjau pengelompokan ST di sisi klien (tanggal berurutan digabung 1 ST, tanggal terpisah dipecah menjadi beberapa ST) sebelum `POST /api/pwa/alokasi-translok/{id}/jadwal`.
+
+### C. Foto GPS Lapangan & Kompresi
+- Tangkap koordinat dengan `navigator.geolocation.getCurrentPosition(..., { enableHighAccuracy: true, timeout: 10000 })` — jika izin GPS ditolak, tetap izinkan upload foto disertai peringatan halus.
+- Kompres gambar di browser (`maxSizeMB: 1.5`, `maxWidthOrHeight: 1920`) agar cepat di jaringan 3G/4G desa dan aman di bawah batas `10240 KB` backend.
+- Gunakan `multipart/form-data` ke `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos`.
+
+### D. `NON_SPPD` Guard
+- Sebelum menampilkan label atau tombol terkait visum (`Visum Dicap`, `Cetak SPD`, pengingat cap desa), cek `jenis_surat_tugas !== 'NON_SPPD'`.
+
+---
+
+## 3. Gerbang Verifikasi Sebelum Selesai
+
+Selalu jalankan dan pastikan lulus sebelum menyatakan tugas selesai:
+```bash
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+```
