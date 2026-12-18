@@ -26,7 +26,7 @@ Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
 | Tugas Lapangan | Target Tap | Alur Terpendek |
 | :--- | :---: | :--- |
 | **Login SSO BPS (rIDM)** | **1 tap** | Buka `/login` → tap **Masuk dengan SSO BPS** → callback otomatis. |
-| **Tandai Visum Dicap (H-0)** | **1 tap** | Tap link WA `/jadwal-translok/:id` → langsung tap **Tandai Visum Sudah Dicap**. |
+| **Tandai Visum Dicap (H-0)** | **1 tap** | Tap kartu hari ini di `/` atau buka `/jadwal-translok/:id` → langsung tap **Tandai Visum Sudah Dicap**. |
 | **Upload Foto GPS di Lokasi** | **2 tap** | Tap link WA `/penugasan/:id/laporan?tab=foto` → tap **Ambil / Pilih Foto** → **Kirim** *(GPS otomatis)*. |
 | **Isi Tanggal & Lokasi Translok** | **3 tap** | Tap `/alokasi-translok/:id` → pilih tanggal di kalender → pilih lokasi/transport → **Ajukan Jadwal**. |
 | **PJ Ingatkan / Tandai Kumpul** | **1 tap** | Buka tab **Jadwal → Tim PJ** → tap **Ingatkan** atau **Dikumpulkan**. |
@@ -109,13 +109,13 @@ Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
 
 ### D. `/jadwal-translok/:id` (Detail Jadwal)
 - **Progress Stepper Ringkas** di bagian atas kartu:
-  - Untuk `SPPD` (`penugasan.requires_visum === true`): `Dijadwalkan` → `Disetujui` → `Visum Dicap` → `Dikumpulkan`.
-  - Untuk `NON_SPPD` (`penugasan.requires_visum === false`): `Dijadwalkan` → `Disetujui` → `Dikumpulkan` *(tanpa langkah atau teks visum)*.
-- Header: Nama kegiatan, tanggal, badge `ST Bersama · N org` (jika `penugasan.is_surat_tugas_bersama === true`), nomor ST & SPD (`nomor_st`, `nomor_spd` — sembunyikan SPD jika `NON_SPPD`), status badge.
-- Kartu aksi cepat (kondisional sesuai `permissions.*` dan `requires_visum`):
+  - Bila `penugasan.requires_visum === true` (`SPPD` & `NON_SPPD` ber-translok): `Dijadwalkan` → `Disetujui` → `Visum Dicap` → `Dikumpulkan`.
+  - Bila `penugasan.requires_visum === false` (`NON_SPPD` tanpa translok): `Dijadwalkan` → `Disetujui` → `Dikumpulkan` *(tanpa langkah atau teks visum)*.
+- Header: Nama kegiatan, tanggal, badge `ST Bersama · N org` (jika `penugasan.is_surat_tugas_bersama === true`), nomor ST (dan `nomor_spd` hanya jika `penugasan.requires_spd === true`), status badge.
+- Kartu aksi cepat (kondisional sesuai `permissions.*`, `requires_visum`, dan `requires_spd`):
   - **Tandai Visum Sudah Dicap**: tampil hanya jika `permissions.can_mark_visum_stamped === true`.
   - **Buka Laporan & Foto GPS**: menuju `/penugasan/:id/laporan`.
-  - **Cetak ST / PDF Bersama**: buka `penugasan.url_cetak` (otomatis mengarah ke `/cetak/penugasan-bersama/{id}` jika ST Bersama) di tab baru dengan label **Cetak ST Bersama** atau **Cetak ST/SPD**.
+  - **Cetak ST / PDF Bersama**: buka `penugasan.url_cetak` (otomatis mengarah ke `/cetak/penugasan-bersama/{id}` jika ST Bersama) di tab baru dengan label **Cetak ST Bersama**, **Cetak ST/SPD** (`requires_spd === true`), atau **Cetak ST** (`requires_spd === false`).
   - **Ubah Tanggal (`Reschedule`)** & **Batalkan Jadwal**: tampil hanya jika `permissions.can_reschedule` / `can_cancel === true` *(ST 1 hari berstatus `DIKIRIM` / `PERLU_REVISI`)*.
   - **Aksi PJ/Bendahara**: **Tandai Sudah Dikumpulkan** (`permissions.can_mark_collected`) dan **Ingatkan via WA** (`permissions.can_remind`).
 
@@ -130,7 +130,7 @@ Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
 ### F. `/penugasan/:id/laporan` (Tabs: `Foto GPS` | `Isi Laporan` | `Pencairan & SPTJM`)
 - **Step Progress Bar** 3 langkah di bawah header: `1. Foto GPS` → `2. Isi Laporan` → `3. Ajukan Pencairan`.
 - Jika `is_surat_tugas_bersama === true`, tampilkan catatan info halus: *"ST Bersama (N orang) — laporan ini diisi terpisah untuk penugasan Anda pribadi."*
-- Mendukung query `?tab=foto` agar tautan `T4b` langsung membuka kamera.
+- Mendukung query `?tab=foto` agar tautan `T4a`/`T4b` langsung membuka kamera.
 - **Tab `Foto GPS`**: tombol kamera/galeri + koordinat GPS otomatis (`latitude`, `longitude`, `lokasi_label`, `tanggal`, `catatan`) + galeri foto terunggah lengkap dengan tombol hapus.
 - **Tab `Isi Laporan`**:
   - Mode `Harian` (per tanggal atau hari kerja saja via `workdays_only=true`) atau `Periodik`.

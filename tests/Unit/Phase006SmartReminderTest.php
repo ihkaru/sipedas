@@ -142,41 +142,77 @@ class Phase006SmartReminderTest extends TestCase
             'tanggal' => '2027-07-06',
         ]);
 
-        $kegNonSppd = Kegiatan::create([
-            'id' => 'keg-t3-non-sppd',
+        $kegNonSppdTanpaTranslok = Kegiatan::create([
+            'id' => 'keg-t3-non-sppd-tanpa-translok',
             'nama' => 'Rapat Non-SPPD',
-            'has_translok' => true,
+            'has_translok' => false,
             'jenis_surat_tugas_default' => Constants::NON_SPPD,
         ]);
         $alokasiNon = AlokasiTranslok::create([
-            'kegiatan_id' => $kegNonSppd->id,
+            'kegiatan_id' => $kegNonSppdTanpaTranslok->id,
             'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
             'nip' => $this->pegawai->nip,
             'kuota_translok' => 1,
         ]);
         $jNon = JadwalTranslok::create([
             'alokasi_translok_id' => $alokasiNon->id,
-            'kegiatan_id' => $kegNonSppd->id,
+            'kegiatan_id' => $kegNonSppdTanpaTranslok->id,
+            'tanggal' => '2027-07-05',
+        ]);
+
+        $kegNonSppdTranslok = Kegiatan::create([
+            'id' => 'keg-t3-non-sppd-translok',
+            'nama' => 'Lapangan Non-SPPD Translok',
+            'has_translok' => true,
+            'jenis_surat_tugas_default' => Constants::NON_SPPD,
+        ]);
+        $alokasiNonTranslok = AlokasiTranslok::create([
+            'kegiatan_id' => $kegNonSppdTranslok->id,
+            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+            'nip' => $this->pegawai->nip,
+            'kuota_translok' => 1,
+        ]);
+        $jNonTranslok = JadwalTranslok::create([
+            'alokasi_translok_id' => $alokasiNonTranslok->id,
+            'kegiatan_id' => $kegNonSppdTranslok->id,
             'tanggal' => '2027-07-05',
         ]);
 
         $this->artisan('perjadin:remind-field-check', ['--window' => 'h1'])
             ->assertExitCode(0);
 
-        Http::assertSentCount(2);
-        Http::assertSent(fn ($req): bool => str_contains((string) ($req->data()['message'] ?? ''), 'Survei SPPD')
-            && str_contains(strtolower((string) ($req->data()['message'] ?? '')), 'visum'));
-        Http::assertSent(fn ($req): bool => str_contains((string) ($req->data()['message'] ?? ''), 'Rapat Non-SPPD')
-            && ! str_contains(strtolower((string) ($req->data()['message'] ?? '')), 'visum'));
+        Http::assertSentCount(3);
+        Http::assertSent(function ($req): bool {
+            $msg = (string) ($req->data()['message'] ?? '');
+
+            return str_contains($msg, 'Survei SPPD')
+                && str_contains(strtolower($msg), 'visum')
+                && str_contains($msg, 'Surat Tugas / SPD');
+        });
+        Http::assertSent(function ($req): bool {
+            $msg = (string) ($req->data()['message'] ?? '');
+
+            return str_contains($msg, 'Rapat Non-SPPD')
+                && ! str_contains(strtolower($msg), 'visum')
+                && ! str_contains($msg, 'SPD');
+        });
+        Http::assertSent(function ($req): bool {
+            $msg = (string) ($req->data()['message'] ?? '');
+
+            return str_contains($msg, 'Lapangan Non-SPPD Translok')
+                && str_contains(strtolower($msg), 'visum')
+                && ! str_contains($msg, 'SPD');
+        });
 
         $this->assertNotNull($jMonday->fresh()->reminded_h1_at);
         $this->assertNull($jTuesday->fresh()->reminded_h1_at);
         $this->assertNotNull($jNon->fresh()->reminded_h1_at);
+        $this->assertNotNull($jNonTranslok->fresh()->reminded_h1_at);
 
         // Pemanggilan ulang di hari yang sama terdedup
         $this->artisan('perjadin:remind-field-check', ['--window' => 'h1'])
             ->assertExitCode(0);
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
     }
 
     public function test_t4a_t4b_visum_stamped_and_http_failure_guard(): void
@@ -223,11 +259,31 @@ class Phase006SmartReminderTest extends TestCase
             ->assertExitCode(0);
         Http::assertNothingSent();
 
-        // Non-SPPD menolak markVisumStamped
+        // Non-SPPD ber-translok mengizinkan markVisumStamped, sedangkan Non-SPPD tanpa translok menolak
+        $kegNonTranslok = Kegiatan::create([
+            'id' => 'keg-non-visum-translok',
+            'nama' => 'Non SPPD Ber-Translok',
+            'has_translok' => true,
+            'jenis_surat_tugas_default' => Constants::NON_SPPD,
+        ]);
+        $alokasiNonTranslok = AlokasiTranslok::create([
+            'kegiatan_id' => $kegNonTranslok->id,
+            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+            'nip' => $this->pegawai->nip,
+            'kuota_translok' => 1,
+        ]);
+        $jadwalNonTranslok = JadwalTranslok::create([
+            'alokasi_translok_id' => $alokasiNonTranslok->id,
+            'kegiatan_id' => $kegNonTranslok->id,
+            'tanggal' => '2027-07-07',
+        ]);
+        app(TranslokScheduleService::class)->markVisumStamped($jadwalNonTranslok, $this->userPegawai);
+        $this->assertNotNull($jadwalNonTranslok->fresh()->visum_dicap_at);
+
         $kegNon = Kegiatan::create([
             'id' => 'keg-non-visum',
-            'nama' => 'Non SPPD',
-            'has_translok' => true,
+            'nama' => 'Non SPPD Tanpa Translok',
+            'has_translok' => false,
             'jenis_surat_tugas_default' => Constants::NON_SPPD,
         ]);
         $alokasiNon = AlokasiTranslok::create([
@@ -468,5 +524,10 @@ class Phase006SmartReminderTest extends TestCase
 
         $this->assertTrue(TranslokDeepLinkService::requiresVisum(Constants::PERJALAN_DINAS_DALAM_KOTA));
         $this->assertFalse(TranslokDeepLinkService::requiresVisum(Constants::NON_SPPD));
+        $this->assertTrue(TranslokDeepLinkService::requiresVisum(Constants::NON_SPPD, true));
+        $this->assertFalse(TranslokDeepLinkService::requiresVisum(Constants::NON_SPPD, false));
+        $this->assertTrue(TranslokDeepLinkService::requiresVisum(Constants::PERJALAN_DINAS_DALAM_KOTA, false));
+        $this->assertTrue(TranslokDeepLinkService::requiresSpd(Constants::PERJALAN_DINAS_DALAM_KOTA));
+        $this->assertFalse(TranslokDeepLinkService::requiresSpd(Constants::NON_SPPD));
     }
 }

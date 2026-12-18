@@ -32,7 +32,8 @@ docs/
     ├── phase-007/                      # PLN-P007 (Pengaman Transisi & Default Aman)
     ├── phase-008/                      # PLN-P008 (1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama)
     ├── phase-009/                      # PLN-P009 (Akselerasi UX ST Bersama & Approval Grup)
-    └── phase-010/                      # PLN-P010 (Sinkronisasi API PWA & Handoff E2E)
+    ├── phase-010/                      # PLN-P010 (Sinkronisasi API PWA & Handoff E2E)
+    └── phase-011/                      # PLN-P011 (Visum vs SPD & Kelengkapan E2E/WA Handoff)
 ```
 
 ### Aturan Penomoran & Hierarki
@@ -77,6 +78,7 @@ docs/
 | **008** | `PLN-P008` | Invarian 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama | [phase-008/README.md](phase-008/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **009** | `PLN-P009` | Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup | [phase-009/README.md](phase-009/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | [phase-010/README.md](phase-010/README.md) | 2 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
+| **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | [phase-011/README.md](phase-011/README.md) | 2 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 
 ---
 

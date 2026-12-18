@@ -35,7 +35,9 @@
    - **Invarian `1 Kegiatan = 1 Jenis ST`**: Jenis ST sudah dikunci pada `Kegiatan` di Desktop; PWA hanya menampilkan label read-only (`jenis_surat_tugas_label`) dan tidak menampilkan dropdown pemilih jenis ST.
    - Dokumen cetak PDF resmi dibuka di tab baru dari URL backend (`dokumen.surat_tugas.url_cetak_efektif` atau `penugasan.url_cetak` agar otomatis memilih `/cetak/penugasan-bersama/{id}` saat ST Bersama).
 4. **Aturan Teks `NON_SPPD`, `TANPA_LOKASI`, & ST Bersama**:
-   - Bila `requires_visum === false` (`jenis_surat_tugas === "NON_SPPD"`), UI **dilarang** menampilkan kata `"visum"`, `"cap desa"`, `"SPD"`, atau tombol **"Visum Dicap"**.
+   - Pisahkan guard **Visum** vs **SPD**:
+     - Gate kata `"visum"`, `"cap desa"`, dan tombol **"Visum Dicap"** pada `requires_visum === true` (berlaku untuk seluruh `SPPD` **dan** `NON_SPPD` ber-translok `has_translok=true`; disembunyikan hanya bila `requires_visum === false`).
+     - Gate kata `"SPD"`, `nomor_spd`, dan label `"Cetak SPD"` pada `requires_spd === true` (hanya `SPPD`; semua `NON_SPPD` tidak memakai SPD).
    - Bila `requires_transportasi === false` (`NON_SPPD` atau `LEVEL_PENUGASAN_TANPA_LOKASI`), sembunyikan dropdown transportasi dan kirim `null` (default `level_lokasi_pegawai` adalah `LEVEL_PENUGASAN_KECAMATAN`).
    - Tab `/laporan` memanggil `GET /api/pwa/penugasan?scope=mine&perjadin_only=true` secara default (`scope=mine` strictly `nip = user`), dengan toggle opsional `perjadin_only=false`. Setiap Pegawai dalam **ST Bersama** mengisi 1 laporan per `penugasan_id` miliknya sendiri.
 5. **Perhatikan Ejaan Enum Backend (`Constants.php`)**:
@@ -61,7 +63,7 @@
 
 ## 3. Peta Rujukan Dokumentasi
 
-- [contracts/openapi.yaml](contracts/openapi.yaml) — Kontrak API OpenAPI 3.1.0 (34 endpoint `/api/pwa/*` + 2 rute SSO)
+- [contracts/openapi.yaml](contracts/openapi.yaml) — Kontrak API OpenAPI 3.1.0 (34 rute / 31 path / 37 operasi `/api/pwa/*` + 2 rute SSO = 33 path)
 - [contracts/design-tokens.json](contracts/design-tokens.json) — Palet warna BPS Teal (`#0D9488`), status semantik, tipografi, spasi
 - [specs/00-boundaries-and-architecture.md](specs/00-boundaries-and-architecture.md) — Pembagian peran sistem, arsitektur, autentikasi, & error handling
 - [specs/01-ux-flows-and-screens.md](specs/01-ux-flows-and-screens.md) — Alur pengguna, 4 tab navigasi, *tap budget*, & wireframe

@@ -596,7 +596,7 @@ paths:
     post:
       tags: [Jadwal Translok]
       security: [{ bearerAuth: [] }]
-      summary: Tandai visum sudah dicap di lapangan (otomatis melewati reminder H-0 14:00; ditolak untuk NON_SPPD)
+      summary: Tandai visum sudah dicap di lapangan (otomatis melewati reminder H-0 14:00; ditolak untuk NON_SPPD tanpa translok)
       parameters:
         - $ref: "#/components/parameters/PathId"
       responses:
@@ -1008,6 +1008,7 @@ paths:
           schema: { type: string }
         - name: include_visum_sppd
           in: query
+          description: Kontrol frasa "cap visum SPPD" pada template langkah; kirim true untuk SPPD (requires_spd=true), false untuk NON_SPPD (termasuk yang ber-translok karena tidak menggunakan SPD/SPPD).
           schema: { type: boolean, default: true }
       responses:
         "200":
@@ -1267,7 +1268,12 @@ components:
             level_lokasi_pegawai: { $ref: "#/components/schemas/LevelPenugasanEnum" }
             level_lokasi_pegawai_label: { type: string }
             enforce_kuota_translok: { type: boolean }
-            requires_visum: { type: boolean }
+            requires_visum:
+              type: boolean
+              description: true untuk semua SPPD dan NON_SPPD ber-translok (has_translok=true); false hanya untuk NON_SPPD tanpa translok.
+            requires_spd:
+              type: boolean
+              description: true hanya untuk SPPD (false untuk semua NON_SPPD, termasuk yang ber-translok).
             requires_transportasi: { type: boolean }
             default_transportasi: { type: ["string", "null"] }
             pj_kegiatan_id: { type: ["string", "null"] }
@@ -1318,7 +1324,12 @@ components:
             nomor_spd: { type: ["string", "null"] }
             jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
             jenis_surat_tugas_label: { type: string }
-            requires_visum: { type: boolean }
+            requires_visum:
+              type: boolean
+              description: true untuk semua SPPD dan NON_SPPD ber-translok (has_translok=true); false hanya untuk NON_SPPD tanpa translok.
+            requires_spd:
+              type: boolean
+              description: true hanya untuk SPPD (false untuk semua NON_SPPD, termasuk yang ber-translok).
             status: { type: ["string", "null"] }
             status_label: { type: ["string", "null"] }
             tgl_mulai_tugas: { type: ["string", "null"], format: date }
@@ -1358,7 +1369,12 @@ components:
         jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
         jenis_surat_tugas_label: { type: string }
         is_non_sppd: { type: boolean }
-        requires_visum: { type: boolean }
+        requires_visum:
+              type: boolean
+              description: true untuk semua SPPD dan NON_SPPD ber-translok (has_translok=true); false hanya untuk NON_SPPD tanpa translok.
+            requires_spd:
+              type: boolean
+              description: true hanya untuk SPPD (false untuk semua NON_SPPD, termasuk yang ber-translok).
         jenis_peserta: { type: string }
         status: { $ref: "#/components/schemas/StatusPengajuanEnum" }
         status_label: { type: string }

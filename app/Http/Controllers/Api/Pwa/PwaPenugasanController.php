@@ -159,9 +159,11 @@ class PwaPenugasanController extends Controller
         }
 
         $penugasan->load([
-            'jadwalTransloks' => fn ($q) => JadwalTranslok::applyActiveFilter($q)
-                ->with(['kegiatan', 'alokasiTranslok.pegawai', 'penugasan.suratTugas', 'penugasan.suratPerjadin', 'penugasan.riwayatPengajuan', 'penugasan.laporanPerjadin'])
-                ->orderBy('tanggal', 'asc'),
+            'jadwalTransloks' => function ($q): void {
+                JadwalTranslok::applyActiveFilter($q->getQuery());
+                $q->with(['kegiatan', 'alokasiTranslok.pegawai', 'penugasan.suratTugas', 'penugasan.suratPerjadin', 'penugasan.riwayatPengajuan', 'penugasan.laporanPerjadin'])
+                    ->orderBy('tanggal', 'asc');
+            },
         ]);
 
         $data = (new PwaPenugasanResource($penugasan))->resolve($request);

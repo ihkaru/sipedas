@@ -91,7 +91,8 @@ class PwaJadwalTranslokResource extends JsonResource
                 'nomor_spd' => $penugasan->suratPerjadin?->nomor_surat_perjadin,
                 'jenis_surat_tugas' => $penugasan->jenis_surat_tugas,
                 'jenis_surat_tugas_label' => Constants::JENIS_SURAT_TUGAS_OPTIONS[$penugasan->jenis_surat_tugas] ?? $penugasan->jenis_surat_tugas,
-                'requires_visum' => TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas),
+                'requires_visum' => TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas, $kegiatan?->has_translok),
+                'requires_spd' => TranslokDeepLinkService::requiresSpd((string) $penugasan->jenis_surat_tugas),
                 'status' => $penugasanStatus,
                 'status_label' => $penugasanStatus ? (Constants::STATUS_PENGAJUAN_OPTIONS[$penugasanStatus] ?? $penugasanStatus) : null,
                 'tgl_mulai_tugas' => $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null,
@@ -117,7 +118,10 @@ class PwaJadwalTranslokResource extends JsonResource
                 'can_mark_visum_stamped' => ! $this->sudah_dikumpulkan
                     && $this->visum_dicap_at === null
                     && $canManage
-                    && TranslokDeepLinkService::requiresVisum($penugasan->jenis_surat_tugas ?? $kegiatan->jenis_surat_tugas_default ?? Constants::PERJALAN_DINAS_DALAM_KOTA),
+                    && TranslokDeepLinkService::requiresVisum(
+                        $penugasan->jenis_surat_tugas ?? $kegiatan->jenis_surat_tugas_default ?? Constants::PERJALAN_DINAS_DALAM_KOTA,
+                        $kegiatan?->has_translok
+                    ),
                 'can_remind' => ! $this->sudah_dikumpulkan && TranslokReminderService::canNudge($user, $kegiatan),
                 'can_open_laporan' => $penugasan?->surat_tugas_id !== null,
             ],

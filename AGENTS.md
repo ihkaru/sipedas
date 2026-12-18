@@ -27,7 +27,7 @@ Aplikasi Dokter-V dirancang agar dapat diadopsi oleh seluruh Satuan Kerja BPS di
    - **Invarian `1 Kegiatan = 1 Jenis ST` & ST Bersama (`grup_id`)**: setiap `Kegiatan` baru memiliki tepat 1 `jenis_surat_tugas_default` yang diwarisi otomatis saat pengajuan & dikunci setelah ada ST aktif (kegiatan legacy `jenis_surat_tugas_default = null` tetap didukung); pengelompokan lintas kegiatan memakai `kegiatan_manmits` (`Rangkaian`), penerbitan ST Bersama Mitra per lokasi menggunakan `grup_id` yang sama, dan ST Mitra/campuran manual otomatis tersinkron ke `alokasi_transloks.penugasan_mitra_id`.
 3. **API Isolation & Notifikasi**:
    - `/api/pwa/*` memakai Sanctum ber-ability `['pwa']` dengan otorisasi kepemilikan NIP/peran ketat dan **ditolak (`403`)** pada `/api/v1/*` (yang khusus integrasi/agent).
-   - Gateway `WhatsappNotifier` (teks + *deep link*, normalisasi `628...`, preferensi opt-out, *toggle* per event, serta pemisahan teks SPPD vs `NON_SPPD` agar `NON_SPPD` tidak menyinggung visum).
+   - Gateway `WhatsappNotifier` (teks + *deep link*, normalisasi `628...`, preferensi opt-out, *toggle* per event, serta pemisahan `requires_visum` (`SPPD` + `NON_SPPD` ber-translok) vs `requires_spd` (hanya `SPPD`) agar `NON_SPPD` ber-translok tetap diingatkan lembar visum tanpa menyinggung SPD, dan `NON_SPPD` tanpa translok tidak menyinggung visum maupun SPD).
    - Defensive bootstrapping (`class_exists()` untuk library opsional) dan rotasi log `daily` dengan pemangkasan otomatis file >50MB.
 
 ### 1.2 Komponen Varian (*Konfigurasi Satker via `config/satker.php` & DB*)
