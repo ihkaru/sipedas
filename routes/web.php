@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Pwa\PwaAuthController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
@@ -18,6 +19,10 @@ Route::match(['get', 'post'], '/saml/acs', [SamlController::class, 'acs'])->name
 Route::get('/saml/metadata', [SamlController::class, 'metadata'])->name('saml.metadata');
 Route::match(['get', 'post'], '/saml/logout', [SamlController::class, 'logout'])->name('saml.logout');
 Route::match(['get', 'post'], '/saml/sls', [SamlController::class, 'sls'])->name('saml.sls');
+
+// PWA SSO One-Time Code Handshake
+Route::get('/pwa/sso/start', [PwaAuthController::class, 'startSso'])->name('pwa.sso.start');
+Route::get('/pwa/sso/complete', [PwaAuthController::class, 'completeSso'])->middleware('auth')->name('pwa.sso.complete');
 
 Route::get('/run', [ArtisanController::class, 'run']);
 Route::get('/clear-all-cache', [ArtisanController::class, 'clearAllCache']);

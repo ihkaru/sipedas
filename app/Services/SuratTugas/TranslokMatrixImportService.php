@@ -3,6 +3,7 @@
 namespace App\Services\SuratTugas;
 
 use App\Models\AlokasiTranslok;
+use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
 use App\Models\Mitra;
 use App\Models\Pegawai;
@@ -26,7 +27,7 @@ class TranslokMatrixImportService
         $existing = AlokasiTranslok::query()
             ->where('kegiatan_id', $kegiatan->id)
             ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
-            ->withCount('jadwalTransloks')
+            ->withCount(['jadwalTransloks' => fn ($q) => JadwalTranslok::applyActiveFilter($q)])
             ->get()
             ->keyBy('nip');
 
@@ -67,7 +68,7 @@ class TranslokMatrixImportService
             $existingMap = AlokasiTranslok::query()
                 ->where('kegiatan_id', $kegiatan->id)
                 ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
-                ->withCount('jadwalTransloks')
+                ->withCount(['jadwalTransloks' => fn ($q) => JadwalTranslok::applyActiveFilter($q)])
                 ->get()
                 ->keyBy('nip');
 
@@ -151,7 +152,7 @@ class TranslokMatrixImportService
                 ->where('kegiatan_id', $kegiatan->id)
                 ->where('jenis_petugas', $jenisPetugas)
                 ->whereNotNull($codeColumn)
-                ->withCount('jadwalTransloks')
+                ->withCount(['jadwalTransloks' => fn ($q) => JadwalTranslok::applyActiveFilter($q)])
                 ->get()
                 ->keyBy($codeColumn);
 
@@ -180,6 +181,10 @@ class TranslokMatrixImportService
                 }
 
                 $resolvedKey = $this->resolvePetugasIdentifier($identifier, $lookup);
+                if ($resolvedKey === '__AMBIGUOUS__') {
+                    $result['invalid_rows'][] = "{$identifier} (nama ganda — gunakan NIP/ID Sobat)";
+                    continue;
+                }
                 if ($resolvedKey === null) {
                     $result['not_found'][] = $identifier;
                     continue;
@@ -318,13 +323,14 @@ class TranslokMatrixImportService
     }
 
     /**
-     * @return array{by_code: array<string, string>, by_code_compact: array<string, string>, by_name: array<string, string>}
+     * @return array{by_code: array<string, string>, by_code_compact: array<string, string>, by_name: array<string, string>, ambiguous_names: array<string, bool>}
      */
     private function buildPetugasLookupMaps(string $jenisPetugas): array
     {
         $byCode = [];
         $byCodeCompact = [];
         $byName = [];
+        $ambiguousNames = [];
 
         if ($jenisPetugas === AlokasiTranslok::JENIS_PEGAWAI) {
             foreach (Pegawai::query()->get(['nip', 'nama']) as $pegawai) {
@@ -336,7 +342,11 @@ class TranslokMatrixImportService
                 $byCodeCompact[$this->compactCode($code)] = $code;
                 $nameKey = $this->normalizeName((string) ($pegawai->nama ?? ''));
                 if ($nameKey !== '') {
-                    $byName[$nameKey] = $code;
+                    if (isset($byName[$nameKey]) && $byName[$nameKey] !== $code) {
+                        $ambiguousNames[$nameKey] = true;
+                    } else {
+                        $byName[$nameKey] = $code;
+                    }
                 }
             }
 
@@ -344,6 +354,7 @@ class TranslokMatrixImportService
                 'by_code' => $byCode,
                 'by_code_compact' => $byCodeCompact,
                 'by_name' => $byName,
+                'ambiguous_names' => $ambiguousNames,
             ];
         }
 
@@ -356,7 +367,11 @@ class TranslokMatrixImportService
             $byCodeCompact[$this->compactCode($code)] = $code;
             $nameKey = $this->normalizeName((string) ($mitra->nama_1 ?? ''));
             if ($nameKey !== '') {
-                $byName[$nameKey] = $code;
+                if (isset($byName[$nameKey]) && $byName[$nameKey] !== $code) {
+                    $ambiguousNames[$nameKey] = true;
+                } else {
+                    $byName[$nameKey] = $code;
+                }
             }
         }
 
@@ -364,11 +379,12 @@ class TranslokMatrixImportService
             'by_code' => $byCode,
             'by_code_compact' => $byCodeCompact,
             'by_name' => $byName,
+            'ambiguous_names' => $ambiguousNames,
         ];
     }
 
     /**
-     * @param  array{by_code: array<string, string>, by_code_compact: array<string, string>, by_name: array<string, string>}  $lookup
+     * @param  array{by_code: array<string, string>, by_code_compact: array<string, string>, by_name: array<string, string>, ambiguous_names: array<string, bool>}  $lookup
      */
     private function resolvePetugasIdentifier(string $identifier, array $lookup): ?string
     {
@@ -382,8 +398,15 @@ class TranslokMatrixImportService
         }
 
         $nameKey = $this->normalizeName($identifier);
+        if ($nameKey === '') {
+            return null;
+        }
 
-        return $nameKey !== '' ? ($lookup['by_name'][$nameKey] ?? null) : null;
+        if (isset($lookup['ambiguous_names'][$nameKey])) {
+            return '__AMBIGUOUS__';
+        }
+
+        return $lookup['by_name'][$nameKey] ?? null;
     }
 
     /**

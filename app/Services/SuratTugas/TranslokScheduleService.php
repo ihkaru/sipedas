@@ -5,9 +5,12 @@ namespace App\Services\SuratTugas;
 use App\Models\AlokasiTranslok;
 use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
+use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Models\User;
 use App\Supports\Constants;
+use App\Supports\TanggalMerah;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -193,7 +196,8 @@ class TranslokScheduleService
             ]);
         }
 
-        $existingDates = $alokasi->jadwalTransloks()->pluck('tanggal')
+        $existingActiveQuery = JadwalTranslok::applyActiveFilter($alokasi->jadwalTransloks()->getQuery());
+        $existingDates = $existingActiveQuery->pluck('tanggal')
             ->map(fn ($d) => Carbon::parse($d)->toDateString())
             ->flip();
 
@@ -230,12 +234,6 @@ class TranslokScheduleService
                 'tanggal' => $tglStr,
                 'lokasi_tujuan' => (array) ($item['lokasi_tujuan'] ?? []),
                 'transportasi' => (string) ($item['transportasi'] ?? Constants::TRANSPORTASI_KENDARAAN_PRIBADI),
-                'foto_path' => $item['foto_path'] ?? null,
-                'foto_taken_at' => $item['foto_taken_at'] ?? null,
-                'foto_latitude' => $item['foto_latitude'] ?? null,
-                'foto_longitude' => $item['foto_longitude'] ?? null,
-                'foto_lokasi_label' => $item['foto_lokasi_label'] ?? null,
-                'catatan_lapangan' => $item['catatan_lapangan'] ?? null,
             ];
         }
 
@@ -251,28 +249,67 @@ class TranslokScheduleService
         $jenisSurat = $kegiatan->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
 
         return DB::transaction(function () use ($alokasi, $kegiatan, $normalizedItems, $levelLokasi, $jenisSurat, $pengajuNip): array {
-            $createdJadwals = collect();
+            Pegawai::where('nip', $alokasi->nip)->lockForUpdate()->first(['nip']);
 
+            $requestedDates = array_column($normalizedItems, 'tanggal');
+            $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+                [(string) $alokasi->nip],
+                $requestedDates
+            );
+
+            if (! empty($conflict['overlapping_dates'])) {
+                $detailsByDate = [];
+                foreach ($conflict['pegawai'][0]['details'] ?? [] as $detail) {
+                    $detailsByDate[$detail['tanggal']][] = $detail;
+                }
+
+                $messages = [];
+                foreach ($normalizedItems as $idx => $item) {
+                    $tgl = $item['tanggal'];
+                    if (empty($detailsByDate[$tgl])) {
+                        continue;
+                    }
+                    $desc = array_map(static function (array $d): string {
+                        $jenisLabel = Constants::JENIS_SURAT_TUGAS_OPTIONS[$d['jenis_surat_tugas']] ?? $d['jenis_surat_tugas'];
+                        $statusLabel = $d['status'] === 'TERJADWAL_BELUM_ST'
+                            ? 'Terjadwal (Belum ada ST)'
+                            : (Constants::STATUS_PENGAJUAN_OPTIONS[$d['status']] ?? $d['status']);
+
+                        return "{$d['kegiatan']} — {$jenisLabel} ({$statusLabel})";
+                    }, $detailsByDate[$tgl]);
+
+                    $messages["items.{$idx}.tanggal"] = ["Tanggal {$tgl} bentrok dengan agenda perjadin/translok lain: " . implode('; ', $desc) . ' (tidak boleh dobel translok di tanggal yang sama).'];
+                }
+
+                if (empty($messages)) {
+                    $messages['items'] = $conflict['messages'];
+                }
+
+                throw ValidationException::withMessages($messages);
+            }
+
+            // Bersihkan sisa baris jadwal non-aktif (misal data lama dari ST yang dibatalkan/ditolak) bila tanggalnya dipilih ulang
+            $alokasi->jadwalTransloks()
+                ->whereIn('tanggal', $requestedDates)
+                ->whereNotNull('penugasan_id')
+                ->whereHas('penugasan.riwayatPengajuan', fn (Builder $q) => $q->whereNotIn('status', TranslokQuotaService::ACTIVE_STATUSES))
+                ->delete();
+
+            $pendingJadwals = collect();
             foreach ($normalizedItems as $row) {
-                $jadwal = JadwalTranslok::create([
+                $pendingJadwals->push(new JadwalTranslok([
                     'alokasi_translok_id' => $alokasi->id,
                     'kegiatan_id' => $kegiatan->id,
                     'tanggal' => $row['tanggal'],
                     'level_lokasi' => $levelLokasi,
                     'lokasi_tujuan' => $row['lokasi_tujuan'],
                     'transportasi' => $row['transportasi'],
-                    'foto_path' => $row['foto_path'],
-                    'foto_taken_at' => $row['foto_taken_at'],
-                    'foto_latitude' => $row['foto_latitude'],
-                    'foto_longitude' => $row['foto_longitude'],
-                    'foto_lokasi_label' => $row['foto_lokasi_label'],
-                    'catatan_lapangan' => $row['catatan_lapangan'],
-                ]);
-                $createdJadwals->push($jadwal);
+                ]));
             }
 
-            $groups = $this->groupConsecutiveDates($createdJadwals);
+            $groups = $this->groupConsecutiveDates($pendingJadwals);
             $penugasans = [];
+            $savedCount = 0;
 
             foreach ($groups as $group) {
                 /** @var JadwalTranslok $first */
@@ -309,12 +346,29 @@ class TranslokScheduleService
                 $penugasan = $createdList[0];
                 $penugasans[] = $penugasan;
 
-                JadwalTranslok::whereIn('id', $group->pluck('id')->all())
-                    ->update(['penugasan_id' => $penugasan->id]);
+                foreach ($group as $itemJadwal) {
+                    $existingRow = JadwalTranslok::query()
+                        ->where('alokasi_translok_id', $alokasi->id)
+                        ->whereDate('tanggal', $itemJadwal->tanggal->toDateString())
+                        ->first();
+
+                    if ($existingRow) {
+                        $existingRow->update([
+                            'penugasan_id' => $penugasan->id,
+                            'level_lokasi' => $itemJadwal->level_lokasi,
+                            'lokasi_tujuan' => $itemJadwal->lokasi_tujuan,
+                            'transportasi' => $itemJadwal->transportasi,
+                        ]);
+                    } else {
+                        $itemJadwal->penugasan_id = $penugasan->id;
+                        $itemJadwal->save();
+                    }
+                    $savedCount++;
+                }
             }
 
             return [
-                'jadwals_saved' => $createdJadwals->count(),
+                'jadwals_saved' => $savedCount,
                 'st_created' => count($penugasans),
                 'penugasans' => $penugasans,
             ];
@@ -421,11 +475,392 @@ class TranslokScheduleService
             return false;
         }
 
-        return $jadwal->update([
-            'sudah_dikumpulkan' => true,
-            'dikumpulkan_at' => now(),
-            'dikumpulkan_by_nip' => $user->pegawai->nip ?? $user->email,
-            'catatan_pengumpulan' => $catatan !== null && trim($catatan) !== '' ? trim($catatan) : null,
+        return DB::transaction(function () use ($jadwal, $user, $catatan): bool {
+            $collectedAt = now();
+            $updated = $jadwal->update([
+                'sudah_dikumpulkan' => true,
+                'dikumpulkan_at' => $collectedAt,
+                'dikumpulkan_by_nip' => $user->pegawai->nip ?? $user->email,
+                'catatan_pengumpulan' => $catatan !== null && trim($catatan) !== '' ? trim($catatan) : null,
+            ]);
+
+            if (! $updated || $jadwal->penugasan_id === null) {
+                return (bool) $updated;
+            }
+
+            $penugasan = $jadwal->penugasan()->with(['riwayatPengajuan', 'laporanPerjadin'])->first();
+            if (! $penugasan) {
+                return true;
+            }
+
+            $hasRemainingUncollected = JadwalTranslok::applyActiveFilter($penugasan->jadwalTransloks()->getQuery())
+                ->where('sudah_dikumpulkan', false)
+                ->exists();
+
+            if (! $hasRemainingUncollected) {
+                app(\App\Services\LaporanPerjadinService::class)->markSubmittedByCollection($penugasan, $collectedAt);
+
+                if ($penugasan->riwayatPengajuan !== null && in_array($penugasan->riwayatPengajuan->status, [
+                    Constants::STATUS_PENGAJUAN_DISETUJUI,
+                    Constants::STATUS_PENGAJUAN_DICETAK,
+                ], true)) {
+                    $penugasan->kumpulkan(checkRole: false);
+                }
+            }
+
+            return true;
+        });
+    }
+
+    public static function isGlobalMonitor(?User $user): bool
+    {
+        return $user !== null && $user->hasAnyRole([
+            'super_admin',
+            'operator_umum',
+            'bendahara',
+            'kepala_satker',
+            'ppspm',
+            'ppk',
         ]);
+    }
+
+    /**
+     * Batasi daftar Monitoring Translok sesuai peran user (Pegawai hanya lihat miliknya & kegiatan yang ia PJ-i).
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    public static function scopeVisibleForUser(Builder $query, ?User $user): Builder
+    {
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if (self::isGlobalMonitor($user)) {
+            return $query;
+        }
+
+        $nip = $user->pegawai?->nip;
+        if (empty($nip)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $q) use ($nip): void {
+            $q->whereHas('alokasiTranslok', fn (Builder $aq) => $aq->where('nip', $nip))
+                ->orWhereHas('kegiatan', fn (Builder $kq) => $kq->where('pj_kegiatan_id', $nip));
+        });
+    }
+
+    public static function canManageSchedule(?User $user, JadwalTranslok $jadwal): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if (self::isGlobalMonitor($user)) {
+            return true;
+        }
+
+        $userNip = $user->pegawai?->nip;
+        if (empty($userNip)) {
+            return false;
+        }
+
+        $ownerNip = $jadwal->alokasiTranslok?->nip;
+        $pjNip = $jadwal->kegiatan?->pj_kegiatan_id;
+
+        return $userNip === $ownerNip || $userNip === $pjNip;
+    }
+
+    public static function canSubmitForAlokasi(?User $user, AlokasiTranslok $alokasi): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['super_admin', 'operator_umum'])) {
+            return true;
+        }
+
+        $userNip = $user->pegawai?->nip;
+
+        return ! empty($userNip) && $userNip === $alokasi->nip;
+    }
+
+    public static function canRescheduleOrCancel(JadwalTranslok $jadwal): bool
+    {
+        if ($jadwal->sudah_dikumpulkan) {
+            return false;
+        }
+
+        if ($jadwal->penugasan_id === null || ! $jadwal->penugasan) {
+            return true;
+        }
+
+        $penugasan = $jadwal->penugasan;
+        if (! $penugasan->tgl_mulai_tugas || ! $penugasan->tgl_akhir_tugas) {
+            return false;
+        }
+
+        $isSingleDay = Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString()
+            === Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString();
+        $status = $penugasan->riwayatPengajuan?->status;
+
+        return $isSingleDay && in_array($status, [
+            Constants::STATUS_PENGAJUAN_DIKIRIM,
+            Constants::STATUS_PENGAJUAN_PERLU_REVISI,
+        ], true);
+    }
+
+    /**
+     * Sinkronkan penugasan Pegawai (dari form Penugasan/API) ke JadwalTranslok agar kuota & pengingat konsisten.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function syncFromPenugasan(AlokasiTranslok $alokasi, Penugasan $penugasan, array $data): void
+    {
+        if (! $penugasan->tgl_mulai_tugas || ! $penugasan->tgl_akhir_tugas) {
+            return;
+        }
+
+        $levelLokasi = (string) ($data['level_tujuan_penugasan'] ?? Constants::LEVEL_PENUGASAN_TANPA_LOKASI);
+        $lokasiRows = self::convertPayloadToLocationRows($levelLokasi, $data);
+        $transportasi = (string) ($data['transportasi'] ?? $penugasan->transportasi ?? Constants::TRANSPORTASI_KENDARAAN_PRIBADI);
+
+        $dates = Penugasan::generateDateRange(
+            Carbon::parse($penugasan->tgl_mulai_tugas)->startOfDay(),
+            Carbon::parse($penugasan->tgl_akhir_tugas)->startOfDay()
+        );
+
+        foreach ($dates as $tgl) {
+            $existing = JadwalTranslok::query()
+                ->where('alokasi_translok_id', $alokasi->id)
+                ->whereDate('tanggal', $tgl)
+                ->first();
+
+            if (! $existing) {
+                JadwalTranslok::create([
+                    'alokasi_translok_id' => $alokasi->id,
+                    'kegiatan_id' => $alokasi->kegiatan_id,
+                    'penugasan_id' => $penugasan->id,
+                    'tanggal' => $tgl,
+                    'level_lokasi' => $levelLokasi,
+                    'lokasi_tujuan' => $lokasiRows,
+                    'transportasi' => $transportasi,
+                ]);
+                continue;
+            }
+
+            if ($existing->penugasan_id === null) {
+                $existing->update([
+                    'penugasan_id' => $penugasan->id,
+                    'level_lokasi' => $existing->level_lokasi ?: $levelLokasi,
+                    'lokasi_tujuan' => ! empty($existing->lokasi_tujuan) ? $existing->lokasi_tujuan : $lokasiRows,
+                    'transportasi' => $existing->transportasi ?: $transportasi,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<array<string, mixed>>
+     */
+    private static function convertPayloadToLocationRows(string $levelLokasi, array $data): array
+    {
+        if ($levelLokasi === Constants::LEVEL_PENUGASAN_NAMA_TEMPAT) {
+            $tempat = trim((string) ($data['nama_tempat_tujuan'] ?? ''));
+
+            return $tempat !== '' ? [['nama_tempat' => $tempat]] : [];
+        }
+
+        if ($levelLokasi === Constants::LEVEL_PENUGASAN_DESA_KELURAHAN && ! empty($data['desa_kel_ids'])) {
+            return [['desa_kel_ids' => array_values(array_map('strval', (array) $data['desa_kel_ids']))]];
+        }
+
+        if ($levelLokasi === Constants::LEVEL_PENUGASAN_KECAMATAN && ! empty($data['kecamatan_ids'])) {
+            return [['kecamatan_ids' => array_values(array_map('strval', (array) $data['kecamatan_ids']))]];
+        }
+
+        if ($levelLokasi === Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA && ! empty($data['kabkot_ids'])) {
+            return [['kabkot_ids' => array_values(array_map('strval', (array) $data['kabkot_ids']))]];
+        }
+
+        return [];
+    }
+
+    /**
+     * Ubah tanggal 1 jadwal translok (hanya untuk jadwal tanpa ST atau ST 1 hari berstatus DIKIRIM/PERLU_REVISI).
+     *
+     * @throws ValidationException
+     */
+    public function rescheduleSchedule(JadwalTranslok $jadwal, string $newDate, User $user): JadwalTranslok
+    {
+        $jadwal->loadMissing(['alokasiTranslok', 'kegiatan', 'penugasan.riwayatPengajuan']);
+
+        if (! self::canManageSchedule($user, $jadwal)) {
+            throw ValidationException::withMessages([
+                'tanggal' => ['Anda tidak memiliki izin mengubah jadwal translok ini.'],
+            ]);
+        }
+
+        if (! self::canRescheduleOrCancel($jadwal)) {
+            throw ValidationException::withMessages([
+                'tanggal' => ['Jadwal ini tidak dapat diubah tanggalnya karena sudah dikumpulkan, disetujui, atau tergabung dalam ST multi-hari.'],
+            ]);
+        }
+
+        $tglStr = Carbon::parse($newDate)->toDateString();
+        $oldTglStr = $jadwal->tanggal ? $jadwal->tanggal->toDateString() : null;
+        if ($oldTglStr === $tglStr) {
+            return $jadwal;
+        }
+
+        $kegiatan = $jadwal->kegiatan;
+        if ($kegiatan?->tgl_awal_perjadin && $tglStr < Carbon::parse($kegiatan->tgl_awal_perjadin)->toDateString()) {
+            throw ValidationException::withMessages([
+                'tanggal' => ["Tanggal {$tglStr} mendahului batas awal kegiatan."],
+            ]);
+        }
+        if ($kegiatan?->tgl_akhir_perjadin && $tglStr > Carbon::parse($kegiatan->tgl_akhir_perjadin)->toDateString()) {
+            throw ValidationException::withMessages([
+                'tanggal' => ["Tanggal {$tglStr} melampaui batas akhir kegiatan."],
+            ]);
+        }
+
+        $duplicate = JadwalTranslok::applyActiveFilter(
+            JadwalTranslok::query()
+                ->where('alokasi_translok_id', $jadwal->alokasi_translok_id)
+                ->where('id', '!=', $jadwal->id)
+                ->whereDate('tanggal', $tglStr)
+        )->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'tanggal' => ["Tanggal {$tglStr} sudah terjadwal pada alokasi kegiatan ini."],
+            ]);
+        }
+
+        $jenisSurat = $jadwal->penugasan->jenis_surat_tugas
+            ?? $kegiatan->jenis_surat_tugas_default
+            ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
+        if ($jenisSurat !== Constants::NON_SPPD && TanggalMerah::isLibur(Carbon::parse($tglStr))) {
+            throw ValidationException::withMessages([
+                'tanggal' => ["Tanggal {$tglStr} jatuh pada hari libur atau akhir pekan."],
+            ]);
+        }
+
+        if ($jadwal->penugasan_id !== null && $jadwal->penugasan) {
+            $this->suratTugasService->update($jadwal->penugasan, [
+                'tgl_mulai_tugas' => $tglStr,
+                'tgl_akhir_tugas' => $tglStr,
+            ]);
+
+            return $jadwal->fresh() ?? $jadwal;
+        }
+
+        $nip = (string) ($jadwal->alokasiTranslok->nip ?? '');
+        DB::transaction(function () use ($jadwal, $nip, $tglStr): void {
+            if ($nip !== '') {
+                Pegawai::where('nip', $nip)->lockForUpdate()->first(['nip']);
+                $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts([$nip], [$tglStr]);
+                if (! empty($conflict['overlapping_dates'])) {
+                    throw ValidationException::withMessages([
+                        'tanggal' => $conflict['messages'],
+                    ]);
+                }
+            }
+
+            $jadwal->update(['tanggal' => $tglStr]);
+        });
+
+        return $jadwal->fresh() ?? $jadwal;
+    }
+
+    /**
+     * Batalkan 1 jadwal translok (menghapus baris jadwal dan membatalkan ST 1 hari terkait bila ada).
+     *
+     * @throws ValidationException
+     */
+    public function cancelSchedule(JadwalTranslok $jadwal, User $user): bool
+    {
+        $jadwal->loadMissing(['alokasiTranslok', 'kegiatan', 'penugasan.riwayatPengajuan']);
+
+        if (! self::canManageSchedule($user, $jadwal)) {
+            throw ValidationException::withMessages([
+                'jadwal' => ['Anda tidak memiliki izin membatalkan jadwal translok ini.'],
+            ]);
+        }
+
+        if (! self::canRescheduleOrCancel($jadwal)) {
+            throw ValidationException::withMessages([
+                'jadwal' => ['Jadwal ini tidak dapat dibatalkan di sini karena sudah dikumpulkan, disetujui, atau tergabung dalam ST multi-hari.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($jadwal): bool {
+            if ($jadwal->penugasan) {
+                return (bool) $jadwal->penugasan->batalkan(checkRole: false);
+            }
+
+            return (bool) $jadwal->delete();
+        });
+    }
+
+    /**
+     * Ringkasan kewajiban translok pribadi pegawai (untuk banner/badge Monitoring Translok).
+     *
+     * @return array{incomplete_slots: int, incomplete_kegiatan: int, uncollected_overdue: int}
+     */
+    public function getPersonalSummary(?string $nip): array
+    {
+        if (empty($nip)) {
+            return [
+                'incomplete_slots' => 0,
+                'incomplete_kegiatan' => 0,
+                'uncollected_overdue' => 0,
+            ];
+        }
+
+        $today = now()->toDateString();
+
+        $alokasis = AlokasiTranslok::query()
+            ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+            ->where('nip', $nip)
+            ->whereHas('kegiatan', function (Builder $q) use ($today): void {
+                $q->where('has_translok', true)
+                    ->where(function (Builder $dq) use ($today): void {
+                        $dq->whereNull('tgl_akhir_perjadin')
+                            ->orWhereDate('tgl_akhir_perjadin', '>=', $today);
+                    });
+            })
+            ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
+            ->get();
+
+        $incompleteSlots = 0;
+        $incompleteKegiatan = 0;
+        foreach ($alokasis as $alokasi) {
+            $terisi = (int) ($alokasi->getAttribute('jadwal_transloks_count') ?? 0);
+            if ($terisi < $alokasi->kuota_translok) {
+                $incompleteSlots += ($alokasi->kuota_translok - $terisi);
+                $incompleteKegiatan++;
+            }
+        }
+
+        $sevenDaysAgo = now()->copy()->startOfDay()->subDays(7)->toDateString();
+        $uncollectedOverdue = JadwalTranslok::applyActiveFilter(
+            JadwalTranslok::query()
+                ->where('sudah_dikumpulkan', false)
+                ->whereDate('tanggal', '<=', $sevenDaysAgo)
+                ->whereHas('alokasiTranslok', fn (Builder $q) => $q->where('nip', $nip))
+        )->count();
+
+        return [
+            'incomplete_slots' => $incompleteSlots,
+            'incomplete_kegiatan' => $incompleteKegiatan,
+            'uncollected_overdue' => $uncollectedOverdue,
+        ];
     }
 }

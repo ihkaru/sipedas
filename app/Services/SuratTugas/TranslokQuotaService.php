@@ -4,12 +4,14 @@ namespace App\Services\SuratTugas;
 
 use App\Models\AlokasiHonor;
 use App\Models\AlokasiTranslok;
+use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Supports\Constants;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +30,247 @@ class TranslokQuotaService
         Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
         Constants::STATUS_PENGAJUAN_DICAIRKAN,
     ];
+
+    /**
+     * Tentukan apakah kegiatan menggunakan Non-SPPD dengan alokasi uang translok.
+     */
+    public static function isNonSppdTranslok(?Kegiatan $kegiatan): bool
+    {
+        return $kegiatan !== null
+            && $kegiatan->has_translok === true
+            && $kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD;
+    }
+
+    /**
+     * Tentukan apakah jenis surat tugas & kegiatan termasuk perjadin/translok yang tidak boleh dobel per tanggal.
+     */
+    public static function isPerjadinOrTranslok(string $jenisSuratTugas, ?Kegiatan $kegiatan): bool
+    {
+        return $jenisSuratTugas !== Constants::NON_SPPD || self::isNonSppdTranslok($kegiatan);
+    }
+
+    /**
+     * Filter query Penugasan yang mengonsumsi hak perjadin/translok harian.
+     *
+     * @param  Builder<Penugasan>  $query
+     * @return Builder<Penugasan>
+     */
+    public static function applyPerjadinOrTranslokFilter(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->where('jenis_surat_tugas', '!=', Constants::NON_SPPD)
+                ->orWhereHas('kegiatan', function (Builder $kq): void {
+                    $kq->where('has_translok', true)
+                        ->where('jenis_surat_tugas_default', Constants::NON_SPPD);
+                });
+        });
+    }
+
+    /**
+     * Deteksi bentrok tanggal perjadin/translok untuk daftar NIP pegawai dari Penugasan aktif & JadwalTranslok.
+     *
+     * @param  array<int, string>  $nips
+     * @param  array<int, string>  $requestedDates
+     * @return array{
+     *     overlapping_dates: list<string>,
+     *     pegawai: list<array{
+     *         nip: string,
+     *         nama: string,
+     *         bentrok_dates: list<string>,
+     *         details: list<array{tanggal: string, kegiatan: string, jenis_surat_tugas: string, status: string, penugasan_id: int|null}>
+     *     }>,
+     *     messages: list<string>
+     * }
+     */
+    public function findPegawaiDateConflicts(
+        array $nips,
+        array $requestedDates,
+        ?int $excludePenugasanId = null,
+        ?int $excludeAlokasiId = null
+    ): array {
+        $normalizedNips = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $nip): string => trim((string) $nip),
+            $nips
+        ))));
+
+        $normalizedDates = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $d): string => trim((string) $d) !== '' ? Carbon::parse((string) $d)->toDateString() : '',
+            $requestedDates
+        ))));
+        sort($normalizedDates);
+
+        if (empty($normalizedNips) || empty($normalizedDates)) {
+            return [
+                'overlapping_dates' => [],
+                'pegawai' => [],
+                'messages' => [],
+            ];
+        }
+
+        $dateSet = array_flip($normalizedDates);
+        $minDate = $normalizedDates[0];
+        $maxDate = $normalizedDates[count($normalizedDates) - 1];
+
+        /** @var array<string, array<string, array{tanggal: string, kegiatan: string, jenis_surat_tugas: string, status: string, penugasan_id: int|null}>> $conflictsByNip */
+        $conflictsByNip = [];
+
+        // Sumber 1: Penugasan aktif (SPPD apapun atau Non-SPPD ber-translok), termasuk yang masih DIKIRIM
+        $penugasanQuery = Penugasan::query()
+            ->with(['kegiatan', 'riwayatPengajuan'])
+            ->whereIn('nip', $normalizedNips)
+            ->when($excludePenugasanId !== null, fn (Builder $q) => $q->where('id', '!=', $excludePenugasanId));
+
+        self::applyPerjadinOrTranslokFilter($penugasanQuery)
+            ->whereDate('tgl_mulai_tugas', '<=', $maxDate)
+            ->whereDate('tgl_akhir_tugas', '>=', $minDate)
+            ->whereHas('riwayatPengajuan', fn (Builder $q) => $q->whereIn('status', self::ACTIVE_STATUSES));
+
+        foreach ($penugasanQuery->get() as $op) {
+            if (empty($op->nip) || ! $op->tgl_mulai_tugas || ! $op->tgl_akhir_tugas) {
+                continue;
+            }
+
+            $nip = (string) $op->nip;
+            $opDates = Penugasan::generateDateRange(
+                Carbon::parse($op->tgl_mulai_tugas)->startOfDay(),
+                Carbon::parse($op->tgl_akhir_tugas)->startOfDay()
+            );
+
+            $kegiatanNama = (string) ($op->kegiatan->nama ?? $op->kegiatan_id ?? '-');
+            $jenis = (string) ($op->jenis_surat_tugas ?? Constants::PERJALAN_DINAS_DALAM_KOTA);
+            $status = (string) ($op->riwayatPengajuan->status ?? Constants::STATUS_PENGAJUAN_DIKIRIM);
+
+            foreach ($opDates as $tgl) {
+                if (! isset($dateSet[$tgl])) {
+                    continue;
+                }
+
+                $dedupKey = "{$nip}|{$tgl}|p:{$op->id}";
+                $conflictsByNip[$nip][$dedupKey] = [
+                    'tanggal' => $tgl,
+                    'kegiatan' => $kegiatanNama,
+                    'jenis_surat_tugas' => $jenis,
+                    'status' => $status,
+                    'penugasan_id' => (int) $op->id,
+                ];
+            }
+        }
+
+        // Sumber 2: JadwalTranslok lintas kegiatan (baik yang sudah ada penugasan aktif maupun penugasan_id = null)
+        $jadwalQuery = JadwalTranslok::query()
+            ->with(['alokasiTranslok', 'kegiatan', 'penugasan.riwayatPengajuan'])
+            ->whereDate('tanggal', '>=', $minDate)
+            ->whereDate('tanggal', '<=', $maxDate)
+            ->whereHas('alokasiTranslok', function (Builder $q) use ($normalizedNips, $excludeAlokasiId): void {
+                $q->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+                    ->whereIn('nip', $normalizedNips)
+                    ->when($excludeAlokasiId !== null, fn (Builder $aq) => $aq->where('id', '!=', $excludeAlokasiId));
+            });
+
+        foreach ($jadwalQuery->get() as $jadwal) {
+            if (! $jadwal->tanggal) {
+                continue;
+            }
+
+            $tgl = $jadwal->tanggal->toDateString();
+            if (! isset($dateSet[$tgl])) {
+                continue;
+            }
+
+            $nip = (string) ($jadwal->alokasiTranslok->nip ?? '');
+            if ($nip === '') {
+                continue;
+            }
+
+            if ($jadwal->penugasan_id !== null) {
+                if ($excludePenugasanId !== null && (int) $jadwal->penugasan_id === $excludePenugasanId) {
+                    continue;
+                }
+
+                $penStatus = $jadwal->penugasan?->riwayatPengajuan?->status;
+                if ($jadwal->penugasan !== null && ! in_array($penStatus, self::ACTIVE_STATUSES, true)) {
+                    continue;
+                }
+
+                $dedupKey = "{$nip}|{$tgl}|p:{$jadwal->penugasan_id}";
+                if (isset($conflictsByNip[$nip][$dedupKey])) {
+                    continue;
+                }
+
+                $conflictsByNip[$nip][$dedupKey] = [
+                    'tanggal' => $tgl,
+                    'kegiatan' => (string) ($jadwal->kegiatan->nama ?? $jadwal->kegiatan_id ?? '-'),
+                    'jenis_surat_tugas' => (string) ($jadwal->penugasan->jenis_surat_tugas ?? $jadwal->kegiatan->jenis_surat_tugas_default ?? Constants::PERJALAN_DINAS_DALAM_KOTA),
+                    'status' => (string) ($penStatus ?? Constants::STATUS_PENGAJUAN_DIKIRIM),
+                    'penugasan_id' => (int) $jadwal->penugasan_id,
+                ];
+
+                continue;
+            }
+
+            $dedupKey = "{$nip}|{$tgl}|j:{$jadwal->id}";
+            $conflictsByNip[$nip][$dedupKey] = [
+                'tanggal' => $tgl,
+                'kegiatan' => (string) ($jadwal->kegiatan->nama ?? $jadwal->kegiatan_id ?? '-'),
+                'jenis_surat_tugas' => (string) ($jadwal->kegiatan?->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA),
+                'status' => 'TERJADWAL_BELUM_ST',
+                'penugasan_id' => null,
+            ];
+        }
+
+        if (empty($conflictsByNip)) {
+            return [
+                'overlapping_dates' => [],
+                'pegawai' => [],
+                'messages' => [],
+            ];
+        }
+
+        $pegawaiNames = Pegawai::query()
+            ->whereIn('nip', array_keys($conflictsByNip))
+            ->pluck('nama', 'nip');
+
+        $allOverlapDates = [];
+        $pegawaiList = [];
+        $messages = [];
+
+        foreach ($conflictsByNip as $nip => $itemsMap) {
+            $details = array_values($itemsMap);
+            usort($details, static fn (array $a, array $b): int => strcmp($a['tanggal'], $b['tanggal']));
+
+            $pegDates = array_values(array_unique(array_column($details, 'tanggal')));
+            sort($pegDates);
+            $allOverlapDates = array_merge($allOverlapDates, $pegDates);
+
+            $nama = (string) ($pegawaiNames[$nip] ?? $nip);
+            $pegawaiList[] = [
+                'nip' => $nip,
+                'nama' => $nama,
+                'bentrok_dates' => $pegDates,
+                'details' => $details,
+            ];
+
+            $summaryParts = array_map(static function (array $d): string {
+                $jenisLabel = Constants::JENIS_SURAT_TUGAS_OPTIONS[$d['jenis_surat_tugas']] ?? $d['jenis_surat_tugas'];
+                $statusLabel = $d['status'] === 'TERJADWAL_BELUM_ST'
+                    ? 'Terjadwal (Belum ada ST)'
+                    : (Constants::STATUS_PENGAJUAN_OPTIONS[$d['status']] ?? $d['status']);
+
+                return "{$d['tanggal']} ({$d['kegiatan']} — {$jenisLabel}, status: {$statusLabel})";
+            }, $details);
+
+            $messages[] = "{$nama} ({$nip}) sudah memiliki agenda perjadin/translok pada " . implode('; ', $summaryParts) . ' (tidak boleh dobel translok/perjadin di tanggal yang sama).';
+        }
+
+        $allOverlapDates = array_values(array_unique($allOverlapDates));
+        sort($allOverlapDates);
+
+        return [
+            'overlapping_dates' => $allOverlapDates,
+            'pegawai' => $pegawaiList,
+            'messages' => $messages,
+        ];
+    }
 
     /**
      * Hitung jumlah hari inklusif antara tanggal mulai dan selesai.
@@ -114,7 +357,7 @@ class TranslokQuotaService
             ];
         }
 
-        $isNonSppdTranslok = ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD);
+        $isNonSppdTranslok = self::isNonSppdTranslok($kegiatan);
         $skipQuota = $kegiatan->has_translok !== true
             || ! $kegiatan->enforce_kuota_translok
             || ($jenisSuratTugas === Constants::NON_SPPD && ! $isNonSppdTranslok);

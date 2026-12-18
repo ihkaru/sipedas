@@ -2,6 +2,9 @@
 
 namespace App\Services\SuratTugas;
 
+use App\Models\AlokasiTranslok;
+use App\Models\JadwalTranslok;
+use App\Models\Kegiatan;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
 use App\Models\Penugasan;
@@ -66,6 +69,25 @@ class SuratTugasService
             || ($isNonSppd && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent']));
 
         $createdPenugasans = DB::transaction(function () use ($data, $pengajuNip, $isAutoApprove) {
+            // Kunci baris pegawai dan validasi ulang anti dobel perjadin/translok secara atomik
+            if (! empty($data['nips'])) {
+                $sortedNips = array_values(array_unique(array_map('strval', $data['nips'])));
+                sort($sortedNips);
+                Pegawai::whereIn('nip', $sortedNips)->lockForUpdate()->get(['nip']);
+
+                $kegiatan = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
+                if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatan)) {
+                    $requestedDates = Penugasan::generateDateRange(
+                        Carbon::parse($data['tgl_mulai_tugas'])->startOfDay(),
+                        Carbon::parse($data['tgl_akhir_tugas'])->startOfDay()
+                    );
+                    $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts($sortedNips, $requestedDates);
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw ValidationException::withMessages(['jadwal_bentrok' => $conflict['messages']]);
+                    }
+                }
+            }
+
             // Tentukan NIP Pengaju
             $user = auth()->user();
             $effectivePengajuNip = $pengajuNip
@@ -113,6 +135,19 @@ class SuratTugasService
 
                 RiwayatPengajuan::kirim([$pengajuan->id]);
                 TujuanSuratTugas::ajukan($data, $pengajuan->id);
+
+                // Sinkronkan ke JadwalTranslok jika kegiatan ber-translok dan pegawai ada di Matriks
+                $kegiatanObj = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
+                if ($kegiatanObj && $kegiatanObj->has_translok === true && TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatanObj)) {
+                    $alokasi = AlokasiTranslok::query()
+                        ->where('kegiatan_id', $kegiatanObj->id)
+                        ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+                        ->where('nip', $nip)
+                        ->first();
+                    if ($alokasi) {
+                        TranslokScheduleService::syncFromPenugasan($alokasi, $pengajuan, $data);
+                    }
+                }
 
                 // Jika mode auto-approve aktif, langsung otomatis disetujui (auto-approved)
                 if ($isAutoApprove) {
@@ -218,7 +253,53 @@ class SuratTugasService
                 $updates['tgl_pengajuan_tugas'] = Carbon::parse($updates['tgl_pengajuan_tugas'])->toDateTimeString();
             }
 
+            $touchesScheduleOrType = isset($updates['kegiatan_id'])
+                || isset($updates['jenis_surat_tugas'])
+                || isset($updates['tgl_mulai_tugas'])
+                || isset($updates['tgl_akhir_tugas']);
+
+            if ($touchesScheduleOrType && ! empty($penugasan->nip)) {
+                $effectiveKegiatanId = $updates['kegiatan_id'] ?? $penugasan->kegiatan_id;
+                $effectiveJenis = (string) ($updates['jenis_surat_tugas'] ?? $penugasan->jenis_surat_tugas);
+                $effectiveMulai = $updates['tgl_mulai_tugas'] ?? $penugasan->tgl_mulai_tugas;
+                $effectiveAkhir = $updates['tgl_akhir_tugas'] ?? $penugasan->tgl_akhir_tugas;
+                $effectiveKegiatan = $effectiveKegiatanId ? Kegiatan::find($effectiveKegiatanId) : null;
+
+                if ($effectiveMulai && $effectiveAkhir && TranslokQuotaService::isPerjadinOrTranslok($effectiveJenis, $effectiveKegiatan)) {
+                    Pegawai::where('nip', $penugasan->nip)->lockForUpdate()->first(['nip']);
+                    $requestedDates = Penugasan::generateDateRange(
+                        Carbon::parse($effectiveMulai)->startOfDay(),
+                        Carbon::parse($effectiveAkhir)->startOfDay()
+                    );
+                    $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+                        [(string) $penugasan->nip],
+                        $requestedDates,
+                        (int) $penugasan->id
+                    );
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw ValidationException::withMessages(['jadwal_bentrok' => $conflict['messages']]);
+                    }
+                }
+            }
+
+            $oldStart = $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null;
+            $oldEnd = $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString() : null;
+
             $penugasan->update($updates);
+
+            $newStart = $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null;
+            $newEnd = $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString() : null;
+
+            if (! empty($penugasan->nip) && $oldStart !== null && $oldStart === $oldEnd && $newStart !== null && $newStart === $newEnd) {
+                $linkedJadwals = JadwalTranslok::where('penugasan_id', $penugasan->id)->get();
+                if ($linkedJadwals->count() === 1) {
+                    $jadwalPayload = ['tanggal' => $newStart];
+                    if (isset($updates['transportasi'])) {
+                        $jadwalPayload['transportasi'] = $updates['transportasi'];
+                    }
+                    $linkedJadwals->first()?->update($jadwalPayload);
+                }
+            }
 
             // Perbarui tujuan jika ada field lokasi yang diubah
             if (isset($updateData['level_tujuan_penugasan']) || isset($updateData['nama_tempat_tujuan']) || isset($updateData['kabkot_ids']) || isset($updateData['kecamatan_ids']) || isset($updateData['desa_kel_ids'])) {

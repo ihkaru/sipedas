@@ -159,8 +159,6 @@ class TranslokScheduleAndReminderTest extends TestCase
                 'tanggal' => '2026-12-10',
                 'lokasi_tujuan' => [['nama_tempat' => 'Kantor Desa Wajok']],
                 'transportasi' => Constants::TRANSPORTASI_KENDARAAN_PRIBADI,
-                'foto_path' => 'translok-foto/bukti.jpg',
-                'foto_taken_at' => '2026-12-10 10:15:00',
             ],
         ], $pegawai->nip);
 

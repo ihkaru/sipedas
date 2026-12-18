@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -33,7 +34,11 @@ class Kegiatan extends Model
         'enforce_kuota_translok' => 'boolean',
     ];
 
-    public function pj(){
+    /**
+     * @return BelongsTo<Pegawai, $this>
+     */
+    public function pj(): BelongsTo
+    {
         return $this->belongsTo(Pegawai::class,"pj_kegiatan_id","nip");
     }
     public function penugasans(){

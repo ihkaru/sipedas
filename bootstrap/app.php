@@ -19,9 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->alias([
             'api.key' => \App\Http\Middleware\ApiKeyMiddleware::class,
+            'pwa.token' => \App\Http\Middleware\EnsurePwaToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->shouldRenderJsonWhen(
+            fn (\Illuminate\Http\Request $request, \Throwable $e): bool => $request->is('api/*') || $request->expectsJson()
+        );
         if (class_exists(Integration::class)) {
             Integration::handles($exceptions);
         }

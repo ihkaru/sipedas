@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class PerjadinDeadlineService
 {
@@ -64,24 +66,24 @@ class PerjadinDeadlineService
             'diajukan_pencairan_at' => $laporan?->diajukan_pencairan_at?->toIso8601String(),
             'alasan_keterlambatan' => $laporan?->alasan_keterlambatan,
             'sptjm_file_path' => $laporan?->sptjm_file_path,
+            'sptjm_file_url' => $laporan?->sptjm_file_path ? asset('storage/'.ltrim($laporan->sptjm_file_path, '/')) : null,
             'status_dispensasi' => $laporan->status_dispensasi ?? LaporanPerjadin::DISPENSASI_NONE,
             'url_cetak_sptjm' => url("/cetak/laporan-perjadin/{$penugasan->id}/sptjm"),
         ];
     }
 
     /**
-     * Temukan penugasan SPPD aktif yang belum diajukan pencairannya dan jatuh pada H-7 / H-3 / H-1.
+     * Temukan penugasan perjadin/translok aktif yang belum diajukan pencairannya dan jatuh pada H-7 / H-3 / H-1.
      *
      * @param  list<int>  $daysBefore
      * @return Collection<int, array{penugasan: Penugasan, evaluation: array<string, mixed>}>
      */
-    public function findDueForReminder(?Carbon $asOf = null, array $daysBefore = [7, 3, 1]): Collection
+    public function findDueForReminder(?Carbon $asOf = null, array $daysBefore = [7, 3, 1], bool $skipAlreadyRemindedStage = true): Collection
     {
         $now = $asOf ?? now();
 
-        $penugasans = Penugasan::query()
+        $query = Penugasan::query()
             ->with(['pegawai', 'mitra', 'kegiatan', 'suratTugas', 'riwayatPengajuan', 'laporanPerjadin'])
-            ->where('jenis_surat_tugas', '!=', Constants::NON_SPPD)
             ->whereNotNull('tgl_akhir_tugas')
             ->whereHas('riwayatPengajuan', function ($q) {
                 $q->whereIn('status', [
@@ -89,8 +91,10 @@ class PerjadinDeadlineService
                     Constants::STATUS_PENGAJUAN_DICETAK,
                     Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
                 ]);
-            })
-            ->get();
+            });
+
+        TranslokQuotaService::applyPerjadinOrTranslokFilter($query);
+        $penugasans = $query->get();
 
         $results = collect();
 
@@ -101,6 +105,14 @@ class PerjadinDeadlineService
 
             $eval = $this->evaluate($penugasan, $penugasan->laporanPerjadin, $now);
             if ($eval['sisa_hari'] !== null && in_array($eval['sisa_hari'], $daysBefore, true)) {
+                $stage = "H-{$eval['sisa_hari']}";
+                if ($skipAlreadyRemindedStage && (
+                    $penugasan->laporanPerjadin?->last_deadline_reminded_stage === $stage
+                    || Cache::has("perjadin_deadline_reminded:{$penugasan->id}:{$stage}")
+                )) {
+                    continue;
+                }
+
                 $results->push([
                     'penugasan' => $penugasan,
                     'evaluation' => $eval,

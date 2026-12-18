@@ -216,7 +216,7 @@ class SuratTugasValidationService
      * Pemeriksaan kelayakan pre-flight dry-run (Agent-Native).
      * Tidak memutasi database, mengembalikan status kelayakan, error rincian, dan remediasi aksi.
      */
-    public function checkEligibility(array $raw): array
+    public function checkEligibility(array $raw, ?int $excludePenugasanId = null): array
     {
         $data = $this->normalize($raw);
         $errors = [];
@@ -334,57 +334,26 @@ class SuratTugasValidationService
                     $errors['tgl_mulai_tugas'] = ["Tanggal mulai penugasan ({$tglMulai->toDateString()}) jatuh pada hari libur atau akhir pekan."];
                     $remediations['tgl_mulai_tugas'] = "Untuk perjalanan dinas (SPPD), tanggal mulai penugasan harus jatuh pada hari kerja, atau aktifkan setting 'allow_weekend_travel'.";
                 }
+            }
 
-                // b. Cek Bentrok Jadwal Perjadin untuk Pegawai yang ditugaskan
-                if (! empty($nips)) {
-                    $requestedDates = Penugasan::generateDateRange($tglMulai, $tglAkhir);
+            // b. Cek Bentrok Jadwal Perjadin / Translok untuk Pegawai (SPPD apapun atau Non-SPPD ber-translok; tidak boleh dobel di tanggal sama)
+            if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatan) && ! empty($nips)) {
+                $requestedDates = Penugasan::generateDateRange(
+                    $tglMulai->copy()->startOfDay(),
+                    $tglAkhir->copy()->startOfDay()
+                );
 
-                    // Ambil seluruh penugasan SPPD aktif yang bersinggungan langsung dengan rentang tanggal yang diminta
-                    $overlappingPenugasans = Penugasan::whereIn('nip', $nips)
-                        ->whereNotNull('surat_perjadin_id')
-                        ->whereDate('tgl_mulai_tugas', '<=', $tglAkhir->toDateString())
-                        ->whereDate('tgl_akhir_tugas', '>=', $tglMulai->toDateString())
-                        ->whereHas('riwayatPengajuan', function ($q) {
-                            $q->whereIn('status', [
-                                Constants::STATUS_PENGAJUAN_DIKIRIM,
-                                Constants::STATUS_PENGAJUAN_DISETUJUI,
-                                Constants::STATUS_PENGAJUAN_DICETAK,
-                                Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
-                                Constants::STATUS_PENGAJUAN_DICAIRKAN,
-                                Constants::STATUS_PENGAJUAN_PERLU_REVISI,
-                            ]);
-                        })->get();
+                $conflictResult = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+                    $nips,
+                    $requestedDates,
+                    $excludePenugasanId
+                );
 
-                    $overlapDates = [];
-                    foreach ($overlappingPenugasans as $op) {
-                        $opDates = Penugasan::generateDateRange(Carbon::parse($op->tgl_mulai_tugas), Carbon::parse($op->tgl_akhir_tugas));
-                        $overlapDates = array_merge($overlapDates, array_intersect($requestedDates, $opDates));
-                    }
-                    $overlapDates = array_values(array_unique($overlapDates));
-
-                    if (! empty($overlapDates)) {
-                        $errors['jadwal_bentrok'] = ['Terdapat personil yang sudah memiliki agenda Perjalanan Dinas (SPPD) lain pada tanggal: '.implode(', ', $overlapDates)];
-                        $remediations['jadwal_bentrok'] = 'Pilih rentang tanggal lain yang tidak tumpang-tindih atau gunakan jenis penugasan Non-SPPD.';
-                        $conflicts['overlapping_dates'] = $overlapDates;
-
-                        // Rinci pegawai mana yang bentrok
-                        foreach ($nips as $nipCheck) {
-                            $pegawaiOverlap = $overlappingPenugasans->where('nip', $nipCheck);
-                            if ($pegawaiOverlap->isNotEmpty()) {
-                                $pegDates = [];
-                                foreach ($pegawaiOverlap as $pop) {
-                                    $popDates = Penugasan::generateDateRange(Carbon::parse($pop->tgl_mulai_tugas), Carbon::parse($pop->tgl_akhir_tugas));
-                                    $pegDates = array_merge($pegDates, array_intersect($requestedDates, $popDates));
-                                }
-                                $peg = Pegawai::where('nip', $nipCheck)->first();
-                                $conflicts['pegawai'][] = [
-                                    'nip' => $nipCheck,
-                                    'nama' => $peg ? $peg->nama : $nipCheck,
-                                    'bentrok_dates' => array_values(array_unique($pegDates)),
-                                ];
-                            }
-                        }
-                    }
+                if (! empty($conflictResult['overlapping_dates'])) {
+                    $errors['jadwal_bentrok'] = $conflictResult['messages'];
+                    $remediations['jadwal_bentrok'] = 'Pilih tanggal lain yang tidak tumpang-tindih untuk pegawai terkait. Tidak diperbolehkan dobel perjadin/translok di tanggal yang sama (kecuali penugasan Non-SPPD tanpa translok).';
+                    $conflicts['overlapping_dates'] = $conflictResult['overlapping_dates'];
+                    $conflicts['pegawai'] = $conflictResult['pegawai'];
                 }
             }
 
