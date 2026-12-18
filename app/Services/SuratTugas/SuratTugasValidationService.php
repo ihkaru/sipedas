@@ -15,6 +15,48 @@ use Illuminate\Validation\ValidationException;
 class SuratTugasValidationService
 {
     /**
+     * Normalisasi string/alias jenis surat tugas menjadi konstanta kanonik.
+     */
+    public static function normalizeJenisSuratTugas(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $jenisSuratMap = [
+            'NON_SPPD' => Constants::NON_SPPD,
+            'PERJALAN_DINAS_DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'PDK' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'PERJALANAN_DINAS_LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'PDLK' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'PERJALANAN_DINAS_PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+            'PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+            'MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+        ];
+
+        return $jenisSuratMap[strtoupper($trimmed)] ?? $trimmed;
+    }
+
+    /**
+     * Format label jenis surat tugas untuk pesan validasi & UI.
+     */
+    public static function formatJenisSuratLabel(string $jenis): string
+    {
+        if ($jenis === Constants::NON_SPPD) {
+            return 'Non-SPPD';
+        }
+
+        return Constants::JENIS_SURAT_TUGAS_OPTIONS[$jenis] ?? $jenis;
+    }
+
+    /**
      * Normalisasi payload mentah menjadi format seragam standar penugasan.
      */
     public function normalize(array $data): array
@@ -32,28 +74,26 @@ class SuratTugasValidationService
         if (empty($data['nama_tempat_tujuan']) && ! empty($data['lokasi'])) {
             $data['nama_tempat_tujuan'] = $data['lokasi'];
         }
-        if (! isset($data['jenis_surat_tugas']) && isset($data['apakah_sppd'])) {
+        if ((! isset($data['jenis_surat_tugas']) || trim((string) $data['jenis_surat_tugas']) === '') && isset($data['apakah_sppd'])) {
             $data['jenis_surat_tugas'] = ((int) $data['apakah_sppd'] === 1)
                 ? Constants::PERJALAN_DINAS_DALAM_KOTA
                 : Constants::NON_SPPD;
         }
 
-        // 1. Jenis Surat Tugas
-        $jenisSurat = $data['jenis_surat_tugas'] ?? Constants::NON_SPPD;
-        $jenisSuratUpper = strtoupper(trim((string) $jenisSurat));
-        $jenisSuratMap = [
-            'NON_SPPD' => Constants::NON_SPPD,
-            'PERJALAN_DINAS_DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'PDK' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'PERJALANAN_DINAS_LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'PDLK' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'PERJALANAN_DINAS_PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-            'PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-            'MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-        ];
-        $data['jenis_surat_tugas'] = $jenisSuratMap[$jenisSuratUpper] ?? $jenisSurat;
+        // 1. Jenis Surat Tugas (warisi default kegiatan bila tidak dikirim)
+        $explicitJenis = self::normalizeJenisSuratTugas(
+            isset($data['jenis_surat_tugas']) ? (string) $data['jenis_surat_tugas'] : null
+        );
+        if ($explicitJenis === null) {
+            $defaultJenis = ! empty($data['kegiatan_id'])
+                ? Kegiatan::whereKey($data['kegiatan_id'])->value('jenis_surat_tugas_default')
+                : null;
+            $data['jenis_surat_tugas'] = is_string($defaultJenis) && trim($defaultJenis) !== ''
+                ? (self::normalizeJenisSuratTugas($defaultJenis) ?? Constants::NON_SPPD)
+                : Constants::NON_SPPD;
+        } else {
+            $data['jenis_surat_tugas'] = $explicitJenis;
+        }
 
         // 2. Normalisasi Personil (Pegawai & Mitra)
         $nips = [];
@@ -149,7 +189,9 @@ class SuratTugasValidationService
         $data['tbh_hari_jalan_akhir'] = isset($data['tbh_hari_jalan_akhir']) ? (int) $data['tbh_hari_jalan_akhir'] : 0;
 
         // 8. Normalisasi Transportasi
-        if (! empty($data['transportasi'])) {
+        if (array_key_exists('transportasi', $data) && $data['transportasi'] === '') {
+            $data['transportasi'] = null;
+        } elseif (! empty($data['transportasi'])) {
             $tr = strtoupper(trim((string) $data['transportasi']));
             $trMap = [
                 '-' => Constants::NON_TRANSPORTASI,
@@ -239,6 +281,15 @@ class SuratTugasValidationService
             if (! $kegiatan) {
                 $errors['kegiatan_id'] = ["Kegiatan dengan ID '{$data['kegiatan_id']}' tidak ditemukan."];
                 $remediations['kegiatan_id'] = 'Periksa kembali ID kegiatan melalui endpoint GET /api/v1/kegiatan-manmit.';
+            } elseif (! isset($errors['jenis_surat_tugas'])
+                && ! empty($kegiatan->jenis_surat_tugas_default)
+                && $data['jenis_surat_tugas'] !== $kegiatan->jenis_surat_tugas_default) {
+                $expectedLabel = self::formatJenisSuratLabel((string) $kegiatan->jenis_surat_tugas_default);
+                $actualLabel = self::formatJenisSuratLabel((string) $data['jenis_surat_tugas']);
+                $errors['jenis_surat_tugas'] = [
+                    "Kegiatan '{$kegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel} (tidak boleh diajukan sebagai {$actualLabel}).",
+                ];
+                $remediations['jenis_surat_tugas'] = "Gunakan jenis surat tugas {$kegiatan->jenis_surat_tugas_default} (atau kosongkan agar otomatis mengikuti kegiatan), atau buat/duplikat kegiatan terpisah dalam Rangkaian yang sama untuk jenis {$data['jenis_surat_tugas']}.";
             }
         }
 
@@ -358,7 +409,7 @@ class SuratTugasValidationService
             }
 
             // c. Cek Jenis Surat & Kuota Matriks Alokasi Translok pada Kegiatan (berlaku untuk SPPD maupun Non-SPPD ber-translok)
-            if ($kegiatan) {
+            if ($kegiatan && ! isset($errors['jenis_surat_tugas'])) {
                 $translokService = app(TranslokQuotaService::class);
                 $requestedDays = $translokService->calculateDays($tglMulai, $tglAkhir);
                 $translokCheck = $translokService->validateAllocation(

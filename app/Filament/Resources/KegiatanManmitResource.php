@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\KegiatanManmitResource\Pages;
 use App\Filament\Resources\KegiatanManmitResource\RelationManagers\AlokasiHonorRelationManager;
+use App\Filament\Resources\KegiatanManmitResource\RelationManagers\KegiatansRelationManager;
 use App\Models\KegiatanManmit;
 use App\Supports\Constants;
 use Filament\Forms;
@@ -271,12 +272,19 @@ class KegiatanManmitResource extends Resource
 
                 Tables\Columns\TextColumn::make('jenis_kegiatan')
                     ->badge()
-                    ->color(fn(string $state): string => match ($state) {
+                    ->color(fn(?string $state): string => match ($state) {
                         Constants::SENSUS => 'danger',
                         Constants::SURVEI => 'success',
                         default => 'gray',
                     })
+                    ->placeholder('-')
                     ->searchable(),
+
+                Tables\Columns\TextColumn::make('kegiatans_count')
+                    ->counts('kegiatans')
+                    ->label('Kegiatan')
+                    ->badge()
+                    ->color('info'),
 
                 Tables\Columns\TextColumn::make('frekuensi_kegiatan')
                     ->badge()
@@ -314,7 +322,8 @@ class KegiatanManmitResource extends Resource
     public static function getRelations(): array
     {
         return [
-            AlokasiHonorRelationManager::class
+            KegiatansRelationManager::class,
+            AlokasiHonorRelationManager::class,
         ];
     }
 

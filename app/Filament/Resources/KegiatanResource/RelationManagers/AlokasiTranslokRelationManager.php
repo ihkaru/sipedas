@@ -358,7 +358,9 @@ class AlokasiTranslokRelationManager extends RelationManager
                     ->label('Tarik Petugas dari Manmit')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('success')
-                    ->visible(fn (): bool => $this->canEditMatrix() && ! empty($this->getKegiatanOwner()->kegiatan_manmit_id))
+                    ->visible(fn (): bool => $this->canEditMatrix()
+                        && ! empty($this->getKegiatanOwner()->kegiatan_manmit_id)
+                        && $this->getKegiatanOwner()->kegiatanManmit()->whereHas('honors')->exists())
                     ->form([
                         Forms\Components\TextInput::make('kuota_default')
                             ->label('Jumlah Kali Translok Default per Petugas')
@@ -386,13 +388,11 @@ class AlokasiTranslokRelationManager extends RelationManager
                     ->icon('heroicon-o-paper-airplane')
                     ->color('warning')
                     ->visible(fn (): bool => $this->canEditMatrix() && $this->pendingMitraQuery()->exists())
-                    ->requiresConfirmation()
+                    ->modalWidth('lg')
                     ->modalHeading(fn (): string => "Ajukan Surat Tugas untuk {$this->pendingMitraQuery()->count()} Mitra?")
                     ->modalDescription(function (): string {
                         $kegiatan = $this->getKegiatanOwner();
-                        $pending = $this->pendingMitraQuery()->get(['id', 'lokasi_penugasan']);
-                        $count = $pending->count();
-                        $withoutLocation = $pending->filter(fn (AlokasiTranslok $row): bool => empty($row->lokasi_penugasan))->count();
+                        $summary = $this->summarizePendingMitras();
 
                         $tglMulai = $kegiatan->tgl_awal_perjadin ? Carbon::parse($kegiatan->tgl_awal_perjadin)->translatedFormat('d M Y') : '-';
                         $tglAkhir = $kegiatan->tgl_akhir_perjadin ? Carbon::parse($kegiatan->tgl_akhir_perjadin)->translatedFormat('d M Y') : '-';
@@ -403,21 +403,68 @@ class AlokasiTranslokRelationManager extends RelationManager
                             || ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent'], true));
 
                         $lines = [
-                            "Sistem akan membuat {$count} pengajuan Surat Tugas Mitra pada kegiatan \"{$kegiatan->nama}\" untuk periode {$tglMulai} s.d. {$tglAkhir}.",
+                            "Sistem akan mengajukan Surat Tugas bagi {$summary['count']} Mitra pada kegiatan \"{$kegiatan->nama}\" untuk periode {$tglMulai} s.d. {$tglAkhir}.",
                             $isAutoApprove
                                 ? 'Status awal: Disetujui otomatis.'
                                 : 'Status awal: Dikirim (menunggu persetujuan di Pengajuan Surat Tugas).',
                         ];
 
-                        if ($withoutLocation > 0) {
-                            $lines[] = "Catatan: {$withoutLocation} Mitra belum memiliki lokasi (akan diisi Tanpa Lokasi).";
+                        if ($summary['without_location'] > 0) {
+                            $lines[] = "Catatan: {$summary['without_location']} Mitra belum memiliki lokasi (akan diisi Tanpa Lokasi).";
                         }
 
                         return implode(' ', $lines);
                     })
-                    ->action(function (): void {
+                    ->modalSubmitActionLabel('Konfirmasi & Ajukan')
+                    ->form([
+                        Forms\Components\Radio::make('mode')
+                            ->label('Mode Penerbitan Surat Tugas')
+                            ->options([
+                                TranslokScheduleService::MITRA_SUBMIT_PER_MITRA => 'Terpisah per Mitra (1 ST per Mitra)',
+                                TranslokScheduleService::MITRA_SUBMIT_BERSAMA_PER_LOKASI => 'Gabung ST Bersama per Lokasi (1 ST untuk lokasi sama)',
+                            ])
+                            ->descriptions(function (): array {
+                                $s = $this->summarizePendingMitras();
+
+                                return [
+                                    TranslokScheduleService::MITRA_SUBMIT_PER_MITRA => "Membuat {$s['count']} nomor ST terpisah (cocok untuk pendataan lapangan di lokasi berbeda).",
+                                    TranslokScheduleService::MITRA_SUBMIT_BERSAMA_PER_LOKASI => "Membuat {$s['group_count']} nomor ST Bersama (cocok untuk pelatihan/briefing di lokasi yang sama).",
+                                ];
+                            })
+                            ->default(function (): string {
+                                $s = $this->summarizePendingMitras();
+
+                                return ($s['count'] > 1 && $s['group_count'] === 1)
+                                    ? TranslokScheduleService::MITRA_SUBMIT_BERSAMA_PER_LOKASI
+                                    : TranslokScheduleService::MITRA_SUBMIT_PER_MITRA;
+                            })
+                            ->required(),
+                        Forms\Components\Select::make('transportasi')
+                            ->label('Moda Transportasi')
+                            ->options(collect(Constants::JENIS_TRANSPORTASI_OPTIONS)->except(Constants::NON_TRANSPORTASI)->all())
+                            ->default(fn (): ?string => TranslokScheduleService::defaultTransportasiForJenis(
+                                $this->getKegiatanOwner()->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA
+                            ))
+                            ->visible(function (): bool {
+                                $s = $this->summarizePendingMitras();
+                                $jenis = $this->getKegiatanOwner()->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
+
+                                return $jenis !== Constants::NON_SPPD && $s['count'] > $s['without_location'];
+                            })
+                            ->required(function (): bool {
+                                $s = $this->summarizePendingMitras();
+                                $jenis = $this->getKegiatanOwner()->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
+
+                                return $jenis !== Constants::NON_SPPD && $s['count'] > $s['without_location'];
+                            }),
+                    ])
+                    ->action(function (array $data): void {
                         $kegiatan = $this->getKegiatanOwner();
                         $pengajuNip = auth()->user()?->pegawai?->nip;
+                        $mode = (string) ($data['mode'] ?? TranslokScheduleService::MITRA_SUBMIT_PER_MITRA);
+                        $transportasi = isset($data['transportasi']) && $data['transportasi'] !== ''
+                            ? (string) $data['transportasi']
+                            : null;
 
                         $globalMode = Setting::get('st_approval_mode', 'delegasi_ppspm');
                         $nonSppdMode = Setting::get('st_non_sppd_mode', 'auto_approve_notify');
@@ -425,8 +472,15 @@ class AlokasiTranslokRelationManager extends RelationManager
                             || ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent'], true));
 
                         try {
-                            $res = app(TranslokScheduleService::class)->submitMitraSuratTugas($kegiatan, $pengajuNip);
-                            $body = "Berhasil diajukan: {$res['created']} ST Mitra.";
+                            $res = app(TranslokScheduleService::class)->submitMitraSuratTugas(
+                                $kegiatan,
+                                $pengajuNip,
+                                $mode,
+                                $transportasi
+                            );
+                            $body = $mode === TranslokScheduleService::MITRA_SUBMIT_BERSAMA_PER_LOKASI
+                                ? "Berhasil diajukan: {$res['created']} Mitra dalam {$res['groups_created']} ST Bersama."
+                                : "Berhasil diajukan: {$res['created']} ST Mitra.";
                             if (($res['skipped'] ?? 0) > 0) {
                                 $body .= " Dilewati: {$res['skipped']}.";
                             }
@@ -579,5 +633,30 @@ class AlokasiTranslokRelationManager extends RelationManager
             ->where('kegiatan_id', $this->getKegiatanOwner()->id)
             ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
             ->whereNull('penugasan_mitra_id');
+    }
+
+    /**
+     * @return array{count: int, group_count: int, without_location: int}
+     */
+    private function summarizePendingMitras(): array
+    {
+        $scheduleService = app(TranslokScheduleService::class);
+        $rows = $this->pendingMitraQuery()->get(['id', 'level_lokasi_mitra', 'lokasi_penugasan']);
+        $groups = [];
+        $withoutLocation = 0;
+
+        foreach ($rows as $row) {
+            $loc = $scheduleService->resolveMitraLocationForAlokasi($row);
+            $groups[$loc['group_key']] = true;
+            if ($loc['level'] === Constants::LEVEL_PENUGASAN_TANPA_LOKASI) {
+                $withoutLocation++;
+            }
+        }
+
+        return [
+            'count' => $rows->count(),
+            'group_count' => count($groups),
+            'without_location' => $withoutLocation,
+        ];
     }
 }

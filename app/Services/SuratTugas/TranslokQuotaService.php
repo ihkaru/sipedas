@@ -343,16 +343,19 @@ class TranslokQuotaService
         int $requestedDays,
         ?int $excludePenugasanId = null
     ): array {
-        if ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && $jenisSuratTugas !== Constants::NON_SPPD) {
+        if (! empty($kegiatan->jenis_surat_tugas_default) && $jenisSuratTugas !== $kegiatan->jenis_surat_tugas_default) {
+            $expected = (string) $kegiatan->jenis_surat_tugas_default;
+            $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel($expected);
+
             return [
                 'eligible' => false,
                 'errors' => [
                     'translok_quota' => [
-                        "Kegiatan '{$kegiatan->nama}' ditetapkan menggunakan jenis surat tugas Non-SPPD. Gunakan jenis surat tugas Non-SPPD.",
+                        "Kegiatan '{$kegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel}. Gunakan jenis surat tugas {$expectedLabel}.",
                     ],
                 ],
                 'remediations' => [
-                    'translok_quota' => 'Pilih jenis surat tugas NON_SPPD, atau ubah jenis surat tugas kegiatan menjadi SPPD.',
+                    'translok_quota' => "Pilih jenis surat tugas {$expected}, atau buat/duplikat kegiatan terpisah pada Rangkaian yang sama untuk jenis surat tugas lain.",
                 ],
             ];
         }

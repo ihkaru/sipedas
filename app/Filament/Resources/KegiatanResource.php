@@ -7,17 +7,21 @@ use App\Filament\Resources\KegiatanResource\RelationManagers;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Services\SuratTugas\SuratTugasValidationService;
 use App\Supports\Constants;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
@@ -61,6 +65,103 @@ class KegiatanResource extends Resource
             auth()->user()->hasRole('pegawai');
     }
 
+    /**
+     * Pilihan level lokasi penugasan pegawai untuk form Kegiatan.
+     *
+     * @return array<string, string>
+     */
+    public static function levelLokasiPegawaiOptions(): array
+    {
+        return [
+            Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
+            Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat / Instansi',
+            Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => 'Level Desa / Kelurahan',
+            Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota (Luar Kota)',
+            Constants::LEVEL_PENUGASAN_TANPA_LOKASI => 'Tanpa Lokasi Tujuan',
+        ];
+    }
+
+    /**
+     * Aksi duplikat kegiatan untuk membuat kegiatan baru dalam Rangkaian yang sama.
+     */
+    public static function makeDuplicateAction(): Action
+    {
+        return Action::make('duplikat')
+            ->label('Duplikat')
+            ->icon('heroicon-o-document-duplicate')
+            ->color('gray')
+            ->modalHeading(fn (Kegiatan $record): string => "Duplikat Kegiatan: {$record->nama}")
+            ->modalDescription('Buat kegiatan baru dalam Rangkaian yang sama (tanpa menyalin Surat Tugas atau Matriks Translok). Cocok untuk memisahkan jenis ST, mis. Pelatihan Zoom (Non-SPPD) dan Pelatihan Hotel (Paket Meeting).')
+            ->fillForm(fn (Kegiatan $record): array => [
+                'nama' => "{$record->nama} (Salinan)",
+                'jenis_surat_tugas_default' => $record->jenis_surat_tugas_default,
+                'has_translok' => $record->has_translok === null ? '0' : ((bool) $record->has_translok ? '1' : '0'),
+                'kegiatan_manmit_id' => $record->kegiatan_manmit_id,
+                'tgl_awal_perjadin' => $record->tgl_awal_perjadin,
+                'tgl_akhir_perjadin' => $record->tgl_akhir_perjadin,
+            ])
+            ->form([
+                TextInput::make('nama')
+                    ->label('Nama Kegiatan Baru')
+                    ->required()
+                    ->maxLength(255),
+                Select::make('jenis_surat_tugas_default')
+                    ->label('Jenis Surat Tugas Kegiatan')
+                    ->options(Constants::JENIS_SURAT_TUGAS_OPTIONS)
+                    ->required(),
+                ToggleButtons::make('has_translok')
+                    ->label('Apakah kegiatan ini memiliki alokasi uang translok?')
+                    ->options([
+                        '1' => 'Ya — Ada Translok',
+                        '0' => 'Tidak — Tanpa Translok',
+                    ])
+                    ->colors([
+                        '1' => 'success',
+                        '0' => 'gray',
+                    ])
+                    ->inline()
+                    ->required(),
+                Select::make('kegiatan_manmit_id')
+                    ->label('Rangkaian')
+                    ->options(fn () => KegiatanManmit::orderByDesc('updated_at')->pluck('nama', 'id')->map(fn ($v, $k) => "({$k}) {$v}"))
+                    ->searchable()
+                    ->nullable(),
+                DatePicker::make('tgl_awal_perjadin')
+                    ->label('Awal Kegiatan'),
+                DatePicker::make('tgl_akhir_perjadin')
+                    ->label('Akhir Kegiatan'),
+            ])
+            ->action(function (Kegiatan $record, array $data): mixed {
+                $hasTranslok = (string) ($data['has_translok'] ?? '0') === '1';
+
+                $copy = Kegiatan::create([
+                    'id' => Kegiatan::generateUniqueSlug((string) $data['nama']),
+                    'nama' => trim((string) $data['nama']),
+                    'pj_kegiatan_id' => $record->pj_kegiatan_id,
+                    'kegiatan_manmit_id' => ! empty($data['kegiatan_manmit_id']) ? $data['kegiatan_manmit_id'] : null,
+                    'jenis_surat_tugas_default' => $data['jenis_surat_tugas_default'],
+                    'has_translok' => $hasTranslok,
+                    'level_lokasi_pegawai' => $hasTranslok
+                        ? ($record->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_KECAMATAN)
+                        : null,
+                    'enforce_kuota_translok' => $hasTranslok
+                        ? (bool) ($record->enforce_kuota_translok ?? true)
+                        : false,
+                    'target_pengumpulan_at' => $hasTranslok ? $record->target_pengumpulan_at : null,
+                    'tgl_awal_perjadin' => $data['tgl_awal_perjadin'] ?? null,
+                    'tgl_akhir_perjadin' => $data['tgl_akhir_perjadin'] ?? null,
+                ]);
+
+                Notification::make()
+                    ->title('Kegiatan Berhasil Diduplikasi')
+                    ->body("Kegiatan baru '{$copy->nama}' siap digunakan.")
+                    ->success()
+                    ->send();
+
+                return redirect()->to(self::getUrl('edit', ['record' => $copy]));
+            });
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->schema([
@@ -82,9 +183,13 @@ class KegiatanResource extends Resource
                         Select::make('jenis_surat_tugas_default')
                             ->label('Jenis Surat Tugas Kegiatan')
                             ->options(Constants::JENIS_SURAT_TUGAS_OPTIONS)
-                            ->required()
+                            ->required(fn (?Kegiatan $record): bool => $record === null || $record->jenis_surat_tugas_default !== null)
+                            ->disabled(fn (?Kegiatan $record): bool => $record !== null && $record->jenis_surat_tugas_default !== null && $record->hasActivePenugasans())
+                            ->dehydrated(true)
                             ->live()
-                            ->helperText('Tentukan apakah kegiatan ini menggunakan Surat Tugas Non-SPPD atau SPPD (Dalam Kota / Luar Kota / Paket Meeting).')
+                            ->helperText(fn (?Kegiatan $record): string => ($record !== null && $record->jenis_surat_tugas_default !== null && $record->hasActivePenugasans())
+                                ? 'Dikunci karena kegiatan sudah memiliki Surat Tugas aktif. Gunakan tombol Duplikat untuk membuat kegiatan baru dengan jenis ST berbeda dalam Rangkaian yang sama.'
+                                : 'Setiap kegiatan memiliki tepat 1 jenis Surat Tugas (Non-SPPD atau SPPD).')
                             ->columnSpanFull(),
 
                         ToggleButtons::make('has_translok')
@@ -103,21 +208,20 @@ class KegiatanResource extends Resource
                             ])
                             ->inline()
                             ->live()
-                            ->required()
+                            ->required(fn (?Kegiatan $record): bool => $record === null || $record->has_translok !== null)
+                            ->disabled(fn (?Kegiatan $record): bool => $record !== null && $record->has_translok !== null && $record->hasActivePenugasans())
+                            ->dehydrated(true)
                             ->formatStateUsing(fn ($state): ?string => $state === null ? null : ((bool) $state ? '1' : '0'))
                             ->dehydrateStateUsing(fn ($state): ?bool => $state === null || $state === '' ? null : ((string) $state === '1'))
-                            ->helperText('Berlaku untuk SPPD maupun Non-SPPD yang mencairkan uang translok. Jika Ya, tab Matriks Alokasi Translok akan tersedia di halaman Edit Kegiatan.')
+                            ->helperText(fn (?Kegiatan $record): string => ($record !== null && $record->has_translok !== null && $record->hasActivePenugasans())
+                                ? 'Dikunci karena kegiatan sudah memiliki Surat Tugas aktif. Gunakan tombol Duplikat untuk memisahkan kegiatan.'
+                                : 'Berlaku untuk SPPD maupun Non-SPPD yang mencairkan uang translok. Jika Ya, tab Matriks Alokasi Translok akan tersedia di halaman Edit Kegiatan.')
                             ->columnSpanFull(),
 
                         Select::make('level_lokasi_pegawai')
                             ->label('Level Lokasi Penugasan Pegawai')
-                            ->options([
-                                Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => 'Level Desa / Kelurahan',
-                                Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
-                                Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota (Luar Kota)',
-                                Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat / Instansi',
-                            ])
-                            ->default(Constants::LEVEL_PENUGASAN_DESA_KELURAHAN)
+                            ->options(self::levelLokasiPegawaiOptions())
+                            ->default(Constants::LEVEL_PENUGASAN_KECAMATAN)
                             ->required(fn (Get $get): bool => (string) $get('has_translok') === '1')
                             ->visible(fn (Get $get): bool => (string) $get('has_translok') === '1')
                             ->helperText('Menentukan kedalaman pilihan lokasi ketika Pegawai mengisi tanggal ke lapangan.'),
@@ -136,11 +240,40 @@ class KegiatanResource extends Resource
                     ])
                     ->columns(2)
                     ->columnSpanFull(),
-                Select::make("kegiatan_manmit_id")
-                    ->label("Rangkaian")
-                    ->options(KegiatanManmit::getSelectOptions())
+                Select::make('kegiatan_manmit_id')
+                    ->label('Rangkaian')
+                    ->options(fn () => KegiatanManmit::orderByDesc('updated_at')->pluck('nama', 'id')->map(fn ($v, $k) => "({$k}) {$v}"))
                     ->searchable()
-                    ->preload(),
+                    ->preload()
+                    ->helperText('Opsional. Kelompokkan beberapa Kegiatan (mis. Pelatihan, Pendataan, Pengawasan) ke dalam 1 Rangkaian yang sama.')
+                    ->createOptionForm([
+                        TextInput::make('nama')
+                            ->label('Nama Rangkaian')
+                            ->required()
+                            ->maxLength(255)
+                            ->helperText('Contoh: Pembinaan Desa Cantik 2026 atau (DESCAN26) Desa Cantik 2026'),
+                        DatePicker::make('tgl_mulai_pelaksanaan')
+                            ->label('Mulai Pelaksanaan (Opsional)')
+                            ->native(false),
+                        DatePicker::make('tgl_akhir_pelaksanaan')
+                            ->label('Akhir Pelaksanaan (Opsional)')
+                            ->native(false)
+                            ->afterOrEqual('tgl_mulai_pelaksanaan'),
+                    ])
+                    ->createOptionUsing(function (array $data): string {
+                        $nama = trim((string) $data['nama']);
+                        $id = KegiatanManmit::generateUniqueId($nama);
+                        KegiatanManmit::create([
+                            'id' => $id,
+                            'nama' => $nama,
+                            'tgl_mulai_pelaksanaan' => $data['tgl_mulai_pelaksanaan'] ?? null,
+                            'tgl_akhir_pelaksanaan' => $data['tgl_akhir_pelaksanaan'] ?? null,
+                            'jenis_kegiatan' => null,
+                            'frekuensi_kegiatan' => null,
+                        ]);
+
+                        return $id;
+                    }),
                 DatePicker::make('tgl_awal_perjadin')
                     ->helperText('Tanggal ini digunakan sebagai batas awal tanggal mulai surat tugas'),
                 DatePicker::make('tgl_akhir_perjadin')
@@ -164,6 +297,12 @@ class KegiatanResource extends Resource
                 Tables\Columns\TextColumn::make('nama')
                     ->sortable()
                     ->searchable(),
+                Tables\Columns\TextColumn::make('kegiatanManmit.nama')
+                    ->label('Rangkaian')
+                    ->searchable()
+                    ->placeholder('-')
+                    ->limit(40)
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('pj.nama')
                     ->sortable()
                     ->label("PJ Kegiatan")
@@ -171,7 +310,7 @@ class KegiatanResource extends Resource
                 Tables\Columns\TextColumn::make('jenis_surat_tugas_default')
                     ->label('Jenis ST')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): string => $state ? (Constants::JENIS_SURAT_TUGAS_OPTIONS[$state] ?? $state) : '-')
+                    ->formatStateUsing(fn (?string $state): string => $state ? SuratTugasValidationService::formatJenisSuratLabel($state) : '-')
                     ->color(fn (?string $state): string => $state === Constants::NON_SPPD ? 'gray' : ($state ? 'primary' : 'gray'))
                     ->placeholder('-'),
                 Tables\Columns\IconColumn::make('has_translok')
@@ -207,9 +346,13 @@ class KegiatanResource extends Resource
             ->filters([
                 TernaryFilter::make('has_translok')
                     ->label('Ada Translok POK'),
+                SelectFilter::make('jenis_surat_tugas_default')
+                    ->label('Jenis ST')
+                    ->options(Constants::JENIS_SURAT_TUGAS_OPTIONS),
             ])
             ->actions([
                 \Filament\Actions\EditAction::make(),
+                self::makeDuplicateAction(),
             ])
             ->bulkActions([
                 \Filament\Actions\BulkActionGroup::make([

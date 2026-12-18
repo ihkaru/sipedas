@@ -230,13 +230,24 @@ class TranslokNoDoubleDateTest extends TestCase
 
         $kegNonSppdFalse = $this->makeKegiatan('keg-ns-false', 'Rapat Tanpa Translok', Constants::NON_SPPD, false);
         $kegLegacyNull = $this->makeKegiatan('keg-ns-null', 'Rapat Legacy', null, null);
+        $kegLegacyTranslok = $this->makeKegiatan('keg-sppd-legacy', 'Lapangan Legacy Fleksibel', null, true);
+        AlokasiTranslok::create([
+            'kegiatan_id' => $kegLegacyTranslok->id,
+            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+            'nip' => $this->pegawai->nip,
+            'kuota_translok' => 3,
+        ]);
 
         $stService = app(SuratTugasService::class);
         $stService->create($this->makePayload($kegSppd->id, Constants::PERJALAN_DINAS_DALAM_KOTA, '2027-04-13', '2027-04-13'), $this->pegawai->nip);
 
         $this->assertTrue($stService->check($this->makePayload($kegNonSppdFalse->id, Constants::NON_SPPD, '2027-04-13', '2027-04-13'))['eligible']);
         $this->assertTrue($stService->check($this->makePayload($kegLegacyNull->id, Constants::NON_SPPD, '2027-04-13', '2027-04-13'))['eligible']);
-        $this->assertTrue($stService->check($this->makePayload($kegSppd->id, Constants::NON_SPPD, '2027-04-13', '2027-04-13'))['eligible']);
+        $this->assertTrue($stService->check($this->makePayload($kegLegacyTranslok->id, Constants::NON_SPPD, '2027-04-13', '2027-04-13'))['eligible']);
+
+        $mismatchCheck = $stService->check($this->makePayload($kegSppd->id, Constants::NON_SPPD, '2027-04-13', '2027-04-13'));
+        $this->assertFalse($mismatchCheck['eligible']);
+        $this->assertArrayHasKey('jenis_surat_tugas', $mismatchCheck['errors']);
     }
 
     public function test_cancelled_and_rejected_penugasans_do_not_block_same_date(): void

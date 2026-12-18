@@ -18,6 +18,10 @@ use Illuminate\Validation\ValidationException;
 
 class TranslokScheduleService
 {
+    public const MITRA_SUBMIT_PER_MITRA = 'per_mitra';
+
+    public const MITRA_SUBMIT_BERSAMA_PER_LOKASI = 'bersama_per_lokasi';
+
     public function __construct(
         protected SuratTugasService $suratTugasService
     ) {}
@@ -376,15 +380,104 @@ class TranslokScheduleService
     }
 
     /**
+     * Moda transportasi default yang sesuai dengan jenis surat tugas.
+     */
+    public static function defaultTransportasiForJenis(string $jenisSurat): ?string
+    {
+        if ($jenisSurat === Constants::NON_SPPD) {
+            return null;
+        }
+
+        if ($jenisSurat === Constants::PERJALANAN_DINAS_PAKET_MEETING) {
+            return Constants::TRANSPORTASI_KENDARAAN_UMUM;
+        }
+
+        return Constants::TRANSPORTASI_KENDARAAN_PRIBADI;
+    }
+
+    /**
+     * Kunci pengelompokan lokasi kanonik untuk ST Bersama Mitra per lokasi.
+     *
+     * @param  array<string, mixed>  $locPayload
+     */
+    public static function buildMitraLocationGroupKey(string $levelLokasi, array $locPayload): string
+    {
+        $nama = mb_strtolower(preg_replace('/\s+/', ' ', trim((string) ($locPayload['nama_tempat_tujuan'] ?? ''))) ?? '');
+
+        $normalizeIds = static function (mixed $raw): array {
+            $items = array_values(array_unique(array_filter(array_map(
+                static fn ($v): string => trim((string) $v),
+                is_array($raw) ? $raw : []
+            ), static fn (string $v): bool => $v !== '')));
+            sort($items);
+
+            return $items;
+        };
+
+        return sha1((string) json_encode([
+            'level' => $levelLokasi,
+            'nama' => $nama,
+            'prov' => $normalizeIds($locPayload['prov_ids'] ?? []),
+            'kabkot' => $normalizeIds($locPayload['kabkot_ids'] ?? []),
+            'kec' => $normalizeIds($locPayload['kecamatan_ids'] ?? []),
+            'desa' => $normalizeIds($locPayload['desa_kel_ids'] ?? []),
+        ]));
+    }
+
+    /**
+     * Resolusi level lokasi, payload tujuan, dan kunci pengelompokan untuk 1 alokasi Mitra.
+     *
+     * @return array{level: string, payload: array<string, mixed>, group_key: string}
+     */
+    public function resolveMitraLocationForAlokasi(AlokasiTranslok $alokasi): array
+    {
+        $rows = is_array($alokasi->lokasi_penugasan) ? $alokasi->lokasi_penugasan : [];
+        $level = empty($rows)
+            ? Constants::LEVEL_PENUGASAN_TANPA_LOKASI
+            : ($alokasi->level_lokasi_mitra ?: Constants::LEVEL_PENUGASAN_TANPA_LOKASI);
+
+        $payload = $this->buildLocationPayload($level, $rows);
+
+        $isEmptyForLevel = match ($level) {
+            Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => empty($payload['nama_tempat_tujuan']),
+            Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => empty($payload['desa_kel_ids']),
+            Constants::LEVEL_PENUGASAN_KECAMATAN => empty($payload['kecamatan_ids']),
+            Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => empty($payload['kabkot_ids']),
+            default => false,
+        };
+
+        if ($isEmptyForLevel) {
+            $level = Constants::LEVEL_PENUGASAN_TANPA_LOKASI;
+            $payload = ['level_tujuan_penugasan' => $level];
+        }
+
+        return [
+            'level' => $level,
+            'payload' => $payload,
+            'group_key' => self::buildMitraLocationGroupKey($level, $payload),
+        ];
+    }
+
+    /**
      * Ajukan ST untuk seluruh Mitra di matriks translok kegiatan yang belum memiliki ST (Opsi A).
      * Tanggal ST otomatis mengikuti tgl_awal_perjadin s.d. tgl_akhir_perjadin kegiatan.
      *
-     * @return array{created: int, skipped: int, errors: list<string>}
+     * @return array{created: int, groups_created: int, skipped: int, errors: list<string>}
      *
      * @throws ValidationException
      */
-    public function submitMitraSuratTugas(Kegiatan $kegiatan, ?string $pengajuNip = null): array
-    {
+    public function submitMitraSuratTugas(
+        Kegiatan $kegiatan,
+        ?string $pengajuNip = null,
+        string $mode = self::MITRA_SUBMIT_PER_MITRA,
+        ?string $transportasi = null
+    ): array {
+        if (! in_array($mode, [self::MITRA_SUBMIT_PER_MITRA, self::MITRA_SUBMIT_BERSAMA_PER_LOKASI], true)) {
+            throw ValidationException::withMessages([
+                'mode' => ['Mode penerbitan ST Mitra tidak valid.'],
+            ]);
+        }
+
         if (! $kegiatan->tgl_awal_perjadin || ! $kegiatan->tgl_akhir_perjadin) {
             throw ValidationException::withMessages([
                 'tgl_awal_perjadin' => ['Tanggal awal dan tanggal akhir kegiatan wajib diisi terlebih dahulu sebelum mengajukan ST Mitra.'],
@@ -396,6 +489,16 @@ class TranslokScheduleService
         $tglPengajuan = now()->toDateString() > $tglMulai ? $tglMulai : now()->toDateString();
         $jenisSurat = $kegiatan->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
 
+        $resolvedTransportasi = static function (string $level) use ($jenisSurat, $transportasi): ?string {
+            if ($jenisSurat === Constants::NON_SPPD || $level === Constants::LEVEL_PENUGASAN_TANPA_LOKASI) {
+                return null;
+            }
+
+            return ($transportasi !== null && trim($transportasi) !== '')
+                ? $transportasi
+                : self::defaultTransportasiForJenis($jenisSurat);
+        };
+
         $mitraAlokasis = AlokasiTranslok::query()
             ->where('kegiatan_id', $kegiatan->id)
             ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
@@ -404,50 +507,78 @@ class TranslokScheduleService
             ->get();
 
         $created = 0;
+        $groupsCreated = 0;
         $skipped = 0;
         $errors = [];
 
-        foreach ($mitraAlokasis as $alokasi) {
+        /** @var array<string, array{alokasis: list<AlokasiTranslok>, loc: array{level: string, payload: array<string, mixed>, group_key: string}}> $batches */
+        $batches = [];
+        foreach ($mitraAlokasis as $idx => $alokasi) {
             if (empty($alokasi->id_sobat)) {
                 $skipped++;
                 continue;
             }
 
-            $levelLokasi = $alokasi->level_lokasi_mitra ?: Constants::LEVEL_PENUGASAN_TANPA_LOKASI;
-            $locPayload = $this->buildLocationPayload(
-                $levelLokasi,
-                is_array($alokasi->lokasi_penugasan) ? $alokasi->lokasi_penugasan : []
-            );
+            $loc = $this->resolveMitraLocationForAlokasi($alokasi);
+            $batchKey = $mode === self::MITRA_SUBMIT_BERSAMA_PER_LOKASI
+                ? $loc['group_key']
+                : "single_{$idx}_{$alokasi->id}";
+
+            if (! isset($batches[$batchKey])) {
+                $batches[$batchKey] = [
+                    'alokasis' => [],
+                    'loc' => $loc,
+                ];
+            }
+            $batches[$batchKey]['alokasis'][] = $alokasi;
+        }
+
+        foreach ($batches as $batch) {
+            $batchAlokasis = $batch['alokasis'];
+            $loc = $batch['loc'];
+            $mitras = array_values(array_unique(array_map(
+                static fn (AlokasiTranslok $a): string => (string) $a->id_sobat,
+                $batchAlokasis
+            )));
 
             try {
-                DB::transaction(function () use ($alokasi, $kegiatan, $jenisSurat, $tglMulai, $tglAkhir, $tglPengajuan, $locPayload, $pengajuNip): void {
-                    $payload = array_merge($locPayload, [
-                        'kegiatan_id' => $kegiatan->id,
-                        'jenis_surat_tugas' => $jenisSurat,
-                        'jenis_peserta' => Constants::JENIS_PESERTA_SURAT_TUGAS_MITRA,
-                        'mitras' => [$alokasi->id_sobat],
-                        'tgl_mulai_tugas' => $tglMulai,
-                        'tgl_akhir_tugas' => $tglAkhir,
-                        'tgl_pengajuan_tugas' => $tglPengajuan,
-                        'transportasi' => Constants::TRANSPORTASI_KENDARAAN_PRIBADI,
-                    ]);
+                $payload = array_merge($loc['payload'], [
+                    'kegiatan_id' => $kegiatan->id,
+                    'jenis_surat_tugas' => $jenisSurat,
+                    'jenis_peserta' => Constants::JENIS_PESERTA_SURAT_TUGAS_MITRA,
+                    'mitras' => $mitras,
+                    'tgl_mulai_tugas' => $tglMulai,
+                    'tgl_akhir_tugas' => $tglAkhir,
+                    'tgl_pengajuan_tugas' => $tglPengajuan,
+                    'transportasi' => $resolvedTransportasi($loc['level']),
+                ]);
 
-                    $createdList = $this->suratTugasService->create($payload, $pengajuNip ?? $kegiatan->pj_kegiatan_id);
-                    /** @var Penugasan $penugasan */
-                    $penugasan = $createdList[0];
+                $createdList = $this->suratTugasService->create($payload, $pengajuNip ?? $kegiatan->pj_kegiatan_id);
+                $bySobat = collect($createdList)->keyBy('id_sobat');
 
-                    $alokasi->update(['penugasan_mitra_id' => $penugasan->id]);
-                });
+                foreach ($batchAlokasis as $alokasi) {
+                    /** @var Penugasan|null $penugasan */
+                    $penugasan = $bySobat->get($alokasi->id_sobat);
+                    if ($penugasan && $alokasi->fresh()?->penugasan_mitra_id !== $penugasan->id) {
+                        $alokasi->update(['penugasan_mitra_id' => $penugasan->id]);
+                    }
+                }
 
-                $created++;
+                $created += count($createdList);
+                $groupsCreated++;
             } catch (\Throwable $e) {
-                $nama = $alokasi->mitra->nama_1 ?? $alokasi->id_sobat;
-                $errors[] = "{$nama}: {$e->getMessage()}";
+                $names = array_map(
+                    static fn (AlokasiTranslok $a): string => (string) ($a->mitra->nama_1 ?? $a->id_sobat),
+                    array_slice($batchAlokasis, 0, 3)
+                );
+                $label = implode(', ', $names).(count($batchAlokasis) > 3 ? ', dst.' : '');
+                $errors[] = "{$label}: {$e->getMessage()}";
             }
         }
 
         return [
             'created' => $created,
+            'groups_created' => $groupsCreated,
             'skipped' => $skipped,
             'errors' => $errors,
         ];

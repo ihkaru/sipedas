@@ -41,11 +41,11 @@ flowchart TD
 - **Aktor**: PJ Kegiatan / Operator Umum / Super Admin.
 - **Lokasi**: **Surat Tugas → Kegiatan → Create** ([KegiatanResource.php](../app/Filament/Resources/KegiatanResource.php)).
 - **Langkah**:
-  1. Isi nama kegiatan, tanggal awal & akhir perjadin, PJ Kegiatan, dan tautan Manmit bila ada.
-  2. Pilih **Jenis Surat Tugas Kegiatan** (SPPD Dalam/Luar Kota/Paket Meeting, atau `NON_SPPD`).
+  1. Isi nama kegiatan, tanggal awal & akhir perjadin, PJ Kegiatan, dan pilih/buat **Rangkaian** (`kegiatan_manmits`) secara opsional agar sub-kegiatan terkait (mis. Pelatihan Zoom `NON_SPPD` dan Pelatihan Hotel `PAKET_MEETING`) terkelompok rapi.
+  2. Pilih **Jenis Surat Tugas Kegiatan** (SPPD Dalam/Luar Kota/Paket Meeting, atau `NON_SPPD`). Setiap `Kegiatan` memiliki tepat 1 jenis ST (*invarian 1 Kegiatan = 1 Jenis ST*; gunakan aksi **Duplikat** bila butuh jenis ST berbeda dalam Rangkaian yang sama).
   3. Set **Apakah kegiatan ini memiliki alokasi uang translok?** ke **Ya** *(tetap berlaku meski jenis ST-nya `NON_SPPD` jika kegiatan memiliki anggaran translok)*.
-  4. Pilih **Level Lokasi Penugasan Pegawai** dan aktifkan **Enforce Kuota Matriks Translok**.
-  5. *Guardrail*: jika saat edit `has_translok` diubah ke **Tidak**, seluruh field konfigurasi translok otomatis di-reset.
+  4. Pilih **Level Lokasi Penugasan Pegawai** (default `Level Kecamatan`; tersedia pula `Tanpa Lokasi Tujuan`) dan aktifkan **Enforce Kuota Matriks Translok**.
+  5. *Guardrail*: `jenis_surat_tugas_default` dan `has_translok` otomatis dikunci bila `Kegiatan` sudah memiliki `Penugasan` aktif. Jika saat edit `has_translok` diubah ke **Tidak** (sebelum ada ST aktif), seluruh field konfigurasi translok otomatis di-reset.
 
 ### Tahap 2 — PJ Menyusun Matriks Alokasi *(Desktop Filament)*
 - **Lokasi**: Tab **Matriks Alokasi Translok** pada detail kegiatan ([AlokasiTranslokRelationManager.php](../app/Filament/Resources/KegiatanResource/RelationManagers/AlokasiTranslokRelationManager.php)).
@@ -57,7 +57,8 @@ flowchart TD
 - **Proteksi**: kuota tidak dapat diturunkan di bawah jumlah jadwal aktif yang sudah terisi, dan baris dengan jadwal aktif atau ST Mitra tidak dapat dihapus.
 
 ### Tahap 3 — Penjadwalan & Penerbitan ST
-- **Jalur Mitra *(Desktop — PJ)***: klik **Ajukan ST Mitra** untuk menerbitkan ST sepanjang periode kegiatan sesuai lokasi mitra. *(Bentrok antar-kegiatan Mitra sengaja belum diblokir.)*
+- **Jalur Mitra *(Desktop — PJ)***: klik **Ajukan ST Mitra** dengan pilihan mode **Terpisah per Mitra** (`per_mitra`, 1 ST per Mitra) atau **Gabung ST Bersama per Lokasi** (`bersama_per_lokasi`, 1 `grup_id` & 1 nomor ST per lokasi yang sama) serta moda transportasi (otomatis `null` untuk `NON_SPPD`). ST Mitra maupun ST Bersama campuran (`PEGAWAI_MITRA`) yang dibuat manual melalui menu **Penugasan** juga otomatis ditautkan ke `alokasi_transloks.penugasan_mitra_id`. *(Bentrok antar-kegiatan Mitra sengaja belum diblokir.)*
+- **Pengajuan Manual (`PenugasanResource`)**: pilih **Kegiatan** terlebih dahulu; field **Jenis Surat Tugas** otomatis terisi dan terkunci mengikuti pengaturan kegiatan (kecuali kegiatan legacy dengan `jenis_surat_tugas_default = null`).
 - **Jalur Pegawai *(PWA Mobile atau Desktop)***:
   - **PWA**: `GET /api/pwa/alokasi-translok`, `GET /api/pwa/alokasi-translok/{id}` (memuat `disabled_dates`), dan `POST /api/pwa/alokasi-translok/{id}/jadwal`.
   - **Desktop**: **Surat Tugas → Monitoring Translok → Isi Jadwal & Ajukan Translok**.
