@@ -6,17 +6,31 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 
 ## 1. Cara Memakai Paket Ini di Repositori Frontend Baru
 
-1. **Salin seluruh isi folder ini ke root repositori frontend baru** (termasuk folder tersembunyi `.agents/`):
+1. **Ambil isi paket ini (tanpa perlu clone seluruh repo backend) ke root repositori frontend baru**:
    ```bash
-   mkdir dokterv-pwa && cd dokterv-pwa
+   # Opsi A: Sparse-checkout langsung dari GitHub (direkomendasikan)
+   git clone --filter=blob:none --no-checkout --depth 1 --branch feat/translok-perjadin-matrix \
+     https://github.com/ihkaru/sipedas.git /tmp/sipedas-handoff
+   git -C /tmp/sipedas-handoff sparse-checkout set --no-cone \
+     docs/pwa-handoff public/logo.svg public/android-chrome-192x192.png public/android-chrome-512x512.png public/apple-touch-icon.png
+   git -C /tmp/sipedas-handoff checkout
+
+   mkdir -p dokterv-pwa/public && cd dokterv-pwa
    git init
-   cp -r /path/ke/sipedas/docs/pwa-handoff/. .
-   # Salin juga aset ikon resmi dari repositori backend:
-   cp /path/ke/sipedas/public/logo.svg public/logo.svg
-   cp /path/ke/sipedas/public/android-chrome-192x192.png public/android-chrome-192x192.png
-   cp /path/ke/sipedas/public/android-chrome-512x512.png public/android-chrome-512x512.png
-   cp /path/ke/sipedas/public/apple-touch-icon.png public/apple-touch-icon.png
+   cp -r /tmp/sipedas-handoff/docs/pwa-handoff/. .
+   cp /tmp/sipedas-handoff/public/logo.svg \
+      /tmp/sipedas-handoff/public/android-chrome-192x192.png \
+      /tmp/sipedas-handoff/public/android-chrome-512x512.png \
+      /tmp/sipedas-handoff/public/apple-touch-icon.png public/
+   rm -rf /tmp/sipedas-handoff
+
+   # Opsi B: Jika sudah memiliki clone lokal repositori sipedas
+   # mkdir -p dokterv-pwa/public && cd dokterv-pwa && git init
+   # cp -r /path/ke/sipedas/docs/pwa-handoff/. .
+   # cp /path/ke/sipedas/public/{logo.svg,android-chrome-192x192.png,android-chrome-512x512.png,apple-touch-icon.png} public/
    ```
+   > [!IMPORTANT] **Tidak Perlu API Key / Secret Backend**
+   > PWA adalah *public client* (semua `VITE_*` terbaca di bundle browser), sehingga frontend **tidak pernah membutuhkan `DOKTER_V_API_KEY`** maupun secret backend lainnya. Autentikasi `/api/pwa/*` memakai token Sanctum Bearer per-pengguna (`["pwa"]`). Untuk login di staging, gunakan akun SSO BPS (rIDM) atau akun QA staging yang dibagikan secara terpisah.
 2. **Siapkan environment lokal**:
    - Staging Backend (branch `feat/translok-perjadin-matrix`): `https://admin-stg.dvlpid.my.id`
    - Production Backend (nanti setelah rilis): `https://admin.dvlpid.my.id`
@@ -44,6 +58,7 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 | [specs/02-ui-design-system.md](specs/02-ui-design-system.md) | Pedoman visual *outdoor-friendly*, komponen primitif, aksesibilitas, kompresi foto, dan microcopy Indonesia. |
 | [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) | Konfigurasi `.env`, `vite-plugin-pwa`, `Dockerfile` + `nginx.conf`, dan deploy `dokterv.dvlpid.my.id` di Coolify. |
 | [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) | Rencana milestone `M0`–`M5` lengkap dengan prompt siap-tempel untuk AGY CLI dan kriteria uji. |
+| [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 7 tahap Matriks Translok, peta reminder WA `T1`–`T9`, edge cases, & skenario uji `QA-01`–`QA-10`. |
 
 ---
 

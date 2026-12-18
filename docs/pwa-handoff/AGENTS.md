@@ -28,6 +28,7 @@
 2. **Hanya Panggil `/api/pwa/*` & `/pwa/sso/*`**:
    - Dilarang keras memanggil `/api/v1/*` — token Sanctum ber-ability `["pwa"]` **selalu ditolak `403`** di `/api/v1/*`.
    - Autentikasi memakai `Authorization: Bearer <token>` (bukan session cookie Laravel), kecuali redirect browser ke `GET /pwa/sso/start?redirect_uri=...`.
+   - Jangan meminta atau menyimpan `DOKTER_V_API_KEY` atau secret backend pada variabel `VITE_*` — PWA adalah *public client* di browser.
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
    - **Jangan bangun di PWA**: CRUD Kegiatan, Matriks Excel Paste/Impor Manmit, Pengajuan ST Mitra, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
    - Dokumen cetak PDF resmi (Surat Tugas/SPPD, Laporan Perjadin PDF, SPTJM PDF) dibuka di tab baru dari URL backend (`/cetak/...`).
@@ -63,3 +64,4 @@
 - [specs/02-ui-design-system.md](specs/02-ui-design-system.md) — Komponen UI, aksesibilitas lapangan, kompresi foto, & microcopy
 - [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) — Konfigurasi `.env`, PWA manifest/SW, Dockerfile, Nginx, & deploy Coolify
 - [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) — Milestone `M0`–`M5` & prompt eksekusi AGY CLI
+- [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) — Alur end-to-end Matriks Translok, peta reminder `T1`–`T9`, & skenario QA staging
