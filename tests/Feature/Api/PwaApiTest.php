@@ -249,25 +249,6 @@ class PwaApiTest extends TestCase
             'kuota_translok' => 2,
         ]);
 
-        $kegNonTanpaTranslok = Kegiatan::create([
-            'id' => 'KEG-PWA-P06-NON-NO-TL',
-            'nama' => 'Kegiatan P06 Non SPPD Tanpa Translok',
-            'pj_kegiatan_id' => $this->pjPegawai->nip,
-            'has_translok' => false,
-            'jenis_surat_tugas_default' => Constants::NON_SPPD,
-        ]);
-        $alokasiNonTanpaTranslok = AlokasiTranslok::create([
-            'kegiatan_id' => $kegNonTanpaTranslok->id,
-            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
-            'nip' => $this->pegawaiA->nip,
-            'kuota_translok' => 1,
-        ]);
-        $jadwalNonTanpaTranslok = JadwalTranslok::create([
-            'alokasi_translok_id' => $alokasiNonTanpaTranslok->id,
-            'kegiatan_id' => $kegNonTanpaTranslok->id,
-            'tanggal' => '2027-07-14',
-        ]);
-
         $tokenA = $this->userA->createToken('pwa-a', ['pwa'])->plainTextToken;
         $tokenB = $this->userB->createToken('pwa-b', ['pwa'])->plainTextToken;
         $tokenPj = $this->userPj->createToken('pwa-pj', ['pwa'])->plainTextToken;

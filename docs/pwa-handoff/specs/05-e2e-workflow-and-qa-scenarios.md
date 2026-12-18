@@ -109,7 +109,7 @@ flowchart TD
 | `T9` | Event pengajuan terlambat (`MENUNGGU_PPK`) & keputusan PPK (`LaporanPerjadinService`) | **Seluruh `Penugasan`** | `whatsapp_notify_perjadin_deadline` | PPK / Pegawai | `/dispensasi` (ke PPK) / `/penugasan/:id/laporan` (ke Pegawai) | `/a/laporan-perjadin` / `/a/laporan-perjadin/{id}` |
 
 ### C. Pengaman Transisi, Rollout, & Batasan Cakupan
-- **Toggle `PWA_ENABLED=false`**: Saat PWA belum diaktifkan, seluruh rute `/api/pwa/*` mengembalikan `503` dan seluruh deep-link WhatsApp otomatis fallback ke rute Desktop `/a/...`.
+- **Toggle `PWA_ENABLED=false`**: Saat PWA belum diaktifkan, endpoint login/exchange/SSO dan seluruh endpoint terproteksi `/api/pwa/*` mengembalikan `503` (sementara `GET /api/pwa/auth/config` tetap `200` dengan `pwa_enabled: false`) dan seluruh deep-link WhatsApp otomatis fallback ke rute Desktop `/a/...`.
 - **Cutoff Pengingat (`REMINDER_DEADLINE_CUTOFF_DATE`)**: Penugasan berstatus `DICAIRKAN` atau sebelum tanggal cutoff dievaluasi sebagai `SELESAI_DIAJUKAN` sehingga data historis tidak memicu spam pengingat.
 - **Batasan Cakupan Saat Ini**: Reminder lapangan `T3`/`T4a`/`T4b` (H-1 & H-0) saat ini hanya memindai `JadwalTranslok` (Matriks Translok, termasuk ST Bersama pada kegiatan `has_translok=true`), sedangkan `T8`, `T9`, dan Event ST real-time mencakup **seluruh `Penugasan`** (termasuk `Paket Meeting` dan `Luar Kota` non-Matriks).
 
