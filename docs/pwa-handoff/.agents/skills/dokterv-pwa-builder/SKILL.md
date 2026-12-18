@@ -36,10 +36,10 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
 ### A. Auth, SSO SAML, & Deep-Link Return
 1. Panggil `GET /api/pwa/auth/config` saat boot aplikasi:
    - Jika `data.pwa_enabled === false` atau API membalas `503`, tampilkan halaman pemeliharaan + tombol ke `VITE_ADMIN_URL`.
-   - Jika `data.sso_enabled === true`, tampilkan tombol utama SSO menuju:
-     `${API_BASE}/pwa/sso/start?redirect_uri=${encodeURIComponent(window.location.origin + '/auth/callback')}`.
+   - Jika `data.sso_enabled === true`, tampilkan tombol utama SSO yang memicu navigasi browser penuh (`window.location.assign(...)`, jangan `fetch` atau popup) menuju:
+     `${data.sso_start_url || API_BASE + '/pwa/sso/start'}?redirect_uri=${encodeURIComponent(window.location.origin + '/auth/callback')}`.
    - Jika `data.password_login_enabled === true` (`hybrid` / `email_password`), tampilkan form email/password di bawah tombol SSO (atau sebagai tab/accordion).
-2. Pada rute `/auth/callback`, ambil query `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu redirect ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/`.
+2. Pada rute `/auth/callback`, periksa query `error` / `error_description` terlebih dahulu (jika ada, arahkan ke `/login` dan tampilkan pesan error). Jika ada `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu `navigate(target, { replace: true })` ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/` agar `?code=` hilang dari riwayat browser.
 
 ### B. Kalender Translok & Anti-Dobel
 - Ambil `disabled_dates`, `occupied_dates`, dan `libur_dates` dari `GET /api/pwa/alokasi-translok/{id}`.

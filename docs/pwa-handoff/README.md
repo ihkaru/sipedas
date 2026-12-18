@@ -30,7 +30,8 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
    # cp /path/ke/sipedas/public/{logo.svg,android-chrome-192x192.png,android-chrome-512x512.png,apple-touch-icon.png} public/
    ```
    > [!IMPORTANT] **Tidak Perlu API Key / Secret Backend**
-   > PWA adalah *public client* (semua `VITE_*` terbaca di bundle browser), sehingga frontend **tidak pernah membutuhkan `DOKTER_V_API_KEY`** maupun secret backend lainnya. Autentikasi `/api/pwa/*` memakai token Sanctum Bearer per-pengguna (`["pwa"]`). Untuk login di staging, gunakan akun SSO BPS (rIDM) atau akun QA staging yang dibagikan secara terpisah.
+   > - PWA adalah *public client* (semua `VITE_*` terbaca di bundle browser), sehingga frontend **tidak pernah membutuhkan `DOKTER_V_API_KEY`** maupun secret backend lainnya. Autentikasi `/api/pwa/*` memakai token Sanctum Bearer per-pengguna (`["pwa"]`). Untuk login di staging, gunakan akun SSO BPS (rIDM) atau akun QA staging yang dibagikan secara terpisah.
+   > - SSO BPS (rIDM) sudah aktif untuk `dokterv.dvlpid.my.id`, `dokterv-stg.dvlpid.my.id`, dan `http://localhost:5173` melalui relay backend (`GET /pwa/sso/start` → `/auth/callback?code=...`) tanpa `client_id`, `client_secret`, ataupun registrasi klien terpisah di PWA — aman untuk repositori publik.
 2. **Siapkan environment lokal**:
    - Staging Backend (branch `feat/translok-perjadin-matrix`): `https://admin-stg.dvlpid.my.id`
    - Production Backend (nanti setelah rilis): `https://admin.dvlpid.my.id`
