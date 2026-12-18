@@ -12,7 +12,7 @@ Prinsip utama: **sesingkat mungkin di lapangan, sejelas mungkin pasca lapangan**
 | **Pasca Lapangan** | Menyusun laporan resmi & mengejar batas pencairan 1 bulan. | Tab **Laporan (`/laporan`)** (`perjadin_only=true`), **Form Laporan** (harian/periodik + AI *polish* + PDF F4), unggah **SPTJM**, **PJ Collect**, dan **PPK Dispensasi**. |
 
 ```text
-Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
+Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen, Selalu Terjangkau Ibu Jari)
 ├── [Beranda]   (/)          -> Kartu aksi mendesak + Tugas Hari Ini & Mendatang (Matriks & ST Bersama)
 ├── [Jadwal]    (/jadwal)    -> Filter: "Saya" | "Tim PJ" (is_pj_kegiatan) | "Semua" (is_global_monitor)
 ├── [Laporan]   (/laporan)   -> Daftar perjadin (default scope=mine&perjadin_only=true) + akses Dispensasi PPK
@@ -125,7 +125,7 @@ Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
   - `Perlu Dikerjakan` *(status laporan `belum_dibuat` / `draft` atau tenggat aktif)*
   - `Semua Perjadin` *(termasuk yang sudah selesai/kumpul)*
   - `Tampilkan Non-SPPD` *(toggle `perjadin_only=false` bila ingin melihat/cetak ST rapat/Zoom)*
-- Tiap kartu menampilkan nama kegiatan, rentang tanggal, `GroupBadge` (`ST Bersama · N org` bila `is_surat_tugas_bersama`), `StatusBadge` tenggat & status laporan, serta max 2 CTA (**Foto GPS** / **Isi Laporan**).
+- Tiap kartu menampilkan nama kegiatan, rentang tanggal, `GroupBadge` (`ST Bersama · N org` bila `is_surat_tugas_bersama`), `StatusBadge` tenggat & status laporan, serta max 2 CTA (**Foto GPS** / **Isi Laporan**). Daftar memakai `<Page ptr onPtrRefresh={...}>` (*pull-to-refresh*).
 
 ### F. `/penugasan/:id/laporan` (Tabs: `Foto GPS` | `Isi Laporan` | `Pencairan & SPTJM`)
 - **Step Progress Bar** 3 langkah di bawah header: `1. Foto GPS` → `2. Isi Laporan` → `3. Ajukan Pencairan`.
@@ -148,7 +148,7 @@ Bottom Navigation (4 Tab Permanen — Selalu Terjangkau Ibu Jari)
 ## 4. State Machine UI Wajib per Layar
 
 Setiap layar data wajib menangani 6 kondisi secara eksplisit:
-1. `loading`: tampilkan `SkeletonCard` (hindari spinner penuh yang menggeser layout).
+1. `loading`: tampilkan `SkeletonList` / `<SkeletonBlock>` Framework7 (`skeleton-text skeleton-effect-wave`) — hindari spinner penuh yang menggeser layout.
 2. `empty`: tampilkan `EmptyState` dengan ikon tenang + CTA yang relevan (mis. *"Belum ada jadwal translok aktif"*).
 3. `success`: render konten + badge status.
 4. `error-422`: highlight field invalid dan tampilkan pesan validasi persis dari `errors`.

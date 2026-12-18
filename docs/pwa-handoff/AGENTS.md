@@ -9,15 +9,16 @@
 
 ## 1. Tech Stack & Perintah Standar
 
-- **Stack Rekomendasi**: Vite + React 19 + TypeScript (`strict: true`, tanpa `any`) + Tailwind CSS + TanStack Query v5 + React Router v7 + `vite-plugin-pwa` + `lucide-react` + `browser-image-compression`.
+- **Stack Wajib**: **Framework7 v9** (`framework7/lite-bundle` + `framework7/css/bundle`) + **`framework7-svelte` v9** + **Svelte 5** (*runes & snippets only*) + Vite + TypeScript (`strict: true`, tanpa `any`) + `framework7-icons` + `vite-plugin-pwa` + `browser-image-compression` (state via Svelte 5 runes store `.svelte.ts`; tanpa React maupun Tailwind CSS).
 - **Kontrak API**: `contracts/openapi.yaml` (OpenAPI 3.1.0) → hasilkan tipe lewat `openapi-typescript` ke `src/types/api.generated.ts`.
 - **Perintah Wajib**:
   ```bash
   npm run generate:api   # openapi-typescript ./contracts/openapi.yaml -o ./src/types/api.generated.ts
-  npm run typecheck      # tsc --noEmit
+  npm run typecheck      # svelte-check --tsconfig ./tsconfig.json
   npm run lint           # eslint .
   npm run test           # vitest run
   npm run build          # vite build
+  # f7kit audit --staged --json  (opsional jika f7kit terpasang)
   ```
 
 ---
@@ -33,7 +34,7 @@
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
    - **Jangan bangun di PWA**: CRUD Kegiatan, `Rangkaian` (`kegiatan_manmits`), Matriks Excel Paste/Impor Manmit, Pengajuan ST Bersama/Mitra, Approval ST Grup, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
    - **Invarian `1 Kegiatan = 1 Jenis ST`**: Jenis ST sudah dikunci pada `Kegiatan` di Desktop; PWA hanya menampilkan label read-only (`jenis_surat_tugas_label`) dan tidak menampilkan dropdown pemilih jenis ST.
-   - Dokumen cetak PDF resmi dibuka di tab baru dari URL backend (`dokumen.surat_tugas.url_cetak_efektif` atau `penugasan.url_cetak` agar otomatis memilih `/cetak/penugasan-bersama/{id}` saat ST Bersama).
+   - Dokumen cetak PDF resmi dibuka di tab baru dari URL backend (`dokumen.surat_tugas.url_cetak_efektif` atau `penugasan.url_cetak` agar otomatis memilih `/cetak/penugasan-bersama/{id}` saat ST Bersama) memakai `<Link external target="_blank" rel="noopener">` agar tidak dicegat Framework7 Router.
 4. **Aturan Teks `NON_SPPD`, `TANPA_LOKASI`, & ST Bersama**:
    - Pisahkan guard **Visum** vs **SPD**:
      - Gate kata `"visum"`, `"cap desa"`, dan tombol **"Visum Dicap"** pada `requires_visum === true` (berlaku untuk seluruh `SPPD` **dan** `NON_SPPD` ber-translok `has_translok=true`; disembunyikan hanya bila `requires_visum === false`).
@@ -45,7 +46,7 @@
    - `PERJALANAN_DINAS_LUAR_KOTA` dan `PERJALANAN_DINAS_PAKET_MEETING` *(memakai `PERJALANAN`)*.
    - Selalu ambil label tampilan dari backend (`*_label` atau `GET /api/pwa/master/options`).
 6. **Deep-Link WhatsApp Wajib Cocok Persis**:
-   Router PWA **wajib** mendukung 6 route berikut karena dikirim otomatis oleh notifikasi WhatsApp Dokter V:
+   Framework7 Router (`<View main url="/">` dengan `browserHistory: true`, `browserHistorySeparator: ''`, `browserHistoryInitialMatch: true`) **wajib** mendukung 6 route berikut karena dikirim otomatis oleh notifikasi WhatsApp Dokter V:
    - `/auth/callback` *(menerima `?code=...` dari SSO SAML)*
    - `/alokasi-translok/:id` *(langsung ke form pilih tanggal & lokasi untuk alokasi `#id`)*
    - `/jadwal-translok/:id` *(detail jadwal `#id`: Visum Dicap, Reschedule/Batal, Collect, Ingatkan)*
@@ -58,6 +59,11 @@
    - `401`: Token kedaluwarsa/dicabut → hapus token lokal, simpan path saat ini, arahkan ke `/login`.
    - `403`: Hak akses tidak mencukupi (cek `user.capabilities` & `permissions.*` sebelum merender tombol aksi).
    - `422`: Tampilkan `errors` per field (mis. kuota habis, tanggal bentrok/libur, atau wajib isi `alasan_keterlambatan`).
+8. **Aturan Framework7-First & Svelte 5 Runes**:
+   - Gunakan komponen bawaan `framework7-svelte` (`App`, `View`, `Page`, `Navbar`, `Toolbar`, `List`, `ListItem`, `ListInput`, `Card`, `Badge`, `Chip`, `Button`, `Sheet`, `Actions`, `SkeletonBlock`, `f7.dialog`, `f7.toast`, `f7.calendar`) serta CSS variables Framework7 dari `contracts/design-tokens.json`. Dilarang *hand-roll* `<dialog>`, `<button>` polos, `<table>` polos, `<input>` polos, modal, atau tab bar kustom.
+   - Wajib sintaks **Svelte 5 only** (`$state`, `$derived`, `$effect`, `$props()`, `$bindable()`, `{#snippet name()}...{/snippet}`, dan event props camelCase `onClick`, `onChange`, `onSubmit`); dilarang sintaks Svelte 4 (`export let`, `slot="..."`, `on:click`).
+   - Wajib tambahkan `external` (`<Link external target="_blank" rel="noopener">`) untuk semua tautan cetak PDF `/cetak/...`, `VITE_ADMIN_URL`, dan `/saml/logout`.
+   - *(Opsional)* Jika skill `framework7` / `framework7-svelte` dan CLI `f7kit` terpasang di mesin AGY CLI, gunakan untuk inspeksi demo/wrapper/CSS vars dan jalankan `f7kit audit --staged --json` sebelum commit.
 
 ---
 

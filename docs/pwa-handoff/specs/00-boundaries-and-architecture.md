@@ -41,29 +41,39 @@ Jangan menebak hak akses hanya dari nama role; gunakan `user.capabilities` dari 
 
 ```text
 src/
+├── main.ts               # Framework7.use(Framework7Svelte), import CSS bundle, mount(App)
+├── App.svelte            # <App theme="auto" {routes}> + <View main browserHistory ...> + <Toolbar tabbar>
+├── routes.ts             # Definisi rute Framework7 (/, /jadwal, /laporan, /profil, /alokasi-translok/:id, dll.)
+├── styles/
+│   └── app.css           # Override CSS vars Framework7 (--f7-theme-color: #0D9488, dll.) dari design-tokens.json
 ├── api/
-│   ├── client.ts             # Fetch wrapper + Bearer token + handler 401/403/422/503
-│   ├── auth.ts               # /api/pwa/auth/* & SSO redirect helper
-│   └── queries.ts            # TanStack Query hooks (dashboard, alokasi, jadwal, penugasan, dispensasi, master)
+│   ├── client.ts         # Fetch wrapper + Bearer token + handler 401/403/422/503
+│   └── auth.ts           # /api/pwa/auth/* & SSO redirect helper
+├── stores/               # Svelte 5 runes stores (.svelte.ts): auth, dashboard, alokasi, jadwal, penugasan, dispensasi, master
 ├── types/
-│   └── api.generated.ts      # Dihasilkan oleh openapi-typescript dari contracts/openapi.yaml
+│   └── api.generated.ts  # Dihasilkan oleh openapi-typescript dari contracts/openapi.yaml
 ├── components/
-│   ├── layout/               # AppShell, BottomNav, TopHeader, MaintenanceBanner
-│   ├── ui/                   # StatusBadge, DeadlineBanner, ActionCard, BottomSheet, EmptyState, SkeletonCard
-│   └── translok/             # CalendarDatePicker, CameraGpsCapture, LocationSelector, GroupPreviewBadge
-├── features/
-│   ├── auth/                 # LoginPage, SsoCallbackPage
-│   ├── dashboard/            # HomePage (ringkasan tugas & jadwal terdekat)
-│   ├── alokasi/              # AlokasiDetailPage (kalender pilih tanggal + lokasi)
-│   ├── jadwal/               # JadwalListPage, JadwalDetailPage (visum, reschedule, collect, nudge)
-│   ├── laporan/              # LaporanListPage, LaporanFormPage (foto GPS, AI polish, SPTJM, submit)
-│   ├── dispensasi/           # DispensasiQueuePage (khusus PPK)
-│   └── profil/               # ProfilPage, logout & logoutAll
+│   ├── layout/           # AppTabbar.svelte (<Toolbar tabbar icons bottom>), MaintenanceView.svelte
+│   ├── ui/               # StatusBadge.svelte, GroupBadge.svelte, DeadlineBanner.svelte, StepProgressBar.svelte, FilterChipRow.svelte, EmptyState.svelte, SkeletonList.svelte
+│   └── translok/         # CalendarDatePicker.svelte, CameraGpsCapture.svelte, LocationSelector.svelte
+├── pages/
+│   ├── LoginPage.svelte
+│   ├── SsoCallbackPage.svelte
+│   ├── HomePage.svelte
+│   ├── AlokasiDetailPage.svelte
+│   ├── JadwalListPage.svelte
+│   ├── JadwalDetailPage.svelte
+│   ├── LaporanListPage.svelte
+│   ├── LaporanFormPage.svelte
+│   ├── DispensasiQueuePage.svelte
+│   └── ProfilPage.svelte
 └── utils/
     ├── imageCompression.ts   # Kompresi foto < 1.5 MB sebelum upload
     ├── scheduleGrouping.ts   # Pratinjau pengelompokan tanggal berurutan vs terpisah
     └── deepLink.ts           # Simpan/pulihkan target URL saat belum login
 ```
+
+*Catatan Routing*: Gunakan **1 `<View main url="/">`** dengan `browserHistory: true`, `browserHistorySeparator: ''`, `browserHistoryRoot: ''`, dan `browserHistoryInitialMatch: true` agar 6 deep-link WA dan `/auth/callback` bekerja langsung tanpa hash `#!`.
 
 ---
 
@@ -80,7 +90,7 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
 | `/penugasan/:id/laporan?tab=foto` | `T4a`, `T4b` *(saat sudah terhubung ST)* | Langsung buka panel unggah/kamera **Foto GPS**. |
 | `/dispensasi` | `T9` *(PPK saat ada pengajuan telat)* | Daftar antrean `MENUNGGU_PPK` + tombol `Setujui` / `Tolak`. |
 
-**URL Cetak Resmi Backend** *(buka dengan `<a target="_blank" rel="noopener">` ke domain backend, jangan fetch lewat JSON)*:
+**URL Cetak Resmi Backend** *(buka dengan `<Link external target="_blank" rel="noopener" href={...}>` ke domain backend agar tidak dicegat Framework7 Router, jangan fetch lewat JSON)*:
 - Surat Tugas / SPD: gunakan `dokumen.surat_tugas.url_cetak_efektif` (pada `PwaPenugasan`) atau `penugasan.url_cetak` (pada `PwaJadwalTranslok`) — backend otomatis memilih `${API_BASE}/cetak/penugasan-bersama/{penugasan_id}` bila anggota grup > 1, atau `${API_BASE}/cetak/penugasan/{penugasan_id}` bila tunggal.
 - Laporan Perjadin PDF F4: `${API_BASE}/cetak/laporan-perjadin/{penugasan_id}?format=pdf`
 - SPTJM Keterlambatan PDF F4: `${API_BASE}/cetak/laporan-perjadin/{penugasan_id}/sptjm?format=pdf`
@@ -114,7 +124,7 @@ PWA `dokterv.dvlpid.my.id` memakai pola **BFF SAML Relay + One-Time Code (120 de
    window.location.assign(`${ssoStartUrl}?redirect_uri=${encodeURIComponent(callbackUrl)}`);
    ```
 3. Backend mengarahkan browser ke IdP rIDM, memverifikasi SAML assertion di `/saml/acs`, lalu mengarahkan kembali ke `/auth/callback`:
-   - **Berhasil**: `?code=<one_time_code>` → tukar dalam `<= 120` detik via `POST /api/pwa/auth/exchange` (`{ code, device_name }`), simpan Bearer token, lalu bersihkan query parameter dengan `navigate(target, { replace: true })`.
+   - **Berhasil**: `?code=<one_time_code>` → tukar dalam `<= 120` detik via `POST /api/pwa/auth/exchange` (`{ code, device_name }`), simpan Bearer token, lalu bersihkan query parameter dengan `f7router.navigate(target, { reloadAll: true, clearPreviousHistory: true })`.
    - **Gagal pada SAML**: `?error=...&error_description=...` (kode: `user_not_found`, `saml_verification_failed`, `saml_unauthenticated`, `saml_error`) atau `401` saat `exchange` kedaluwarsa → tampilkan pesan error di `/login`.
 4. **Origin Callback Terdaftar di Staging**: `https://dokterv.dvlpid.my.id`, `https://dokterv-stg.dvlpid.my.id`, `http://localhost:5173`, dan `http://127.0.0.1:5173` (origin lain ditolak `400`).
 5. **Logout**: `POST /api/pwa/auth/logout` mencabut token Sanctum perangkat ini (sesi SSO browser tetap aktif); `POST /api/pwa/auth/logout-all` mencabut seluruh token PWA; untuk keluar penuh dari sesi SSO (atau ganti akun rIDM), arahkan browser ke `${API_BASE}/saml/logout`.
