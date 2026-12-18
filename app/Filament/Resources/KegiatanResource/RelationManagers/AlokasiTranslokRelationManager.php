@@ -6,6 +6,7 @@ use App\Filament\Resources\KegiatanResource;
 use App\Filament\Support\TranslokLocationForm;
 use App\Filament\Support\TranslokMatrixActions;
 use App\Models\AlokasiTranslok;
+use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
 use App\Models\Mitra;
 use App\Models\Pegawai;
@@ -87,7 +88,9 @@ class AlokasiTranslokRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('id')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['pegawai', 'mitra', 'kegiatan', 'penugasanMitra.riwayatPengajuan'])->withCount('jadwalTransloks'))
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->with(['pegawai', 'mitra', 'kegiatan', 'penugasanMitra.riwayatPengajuan'])
+                ->withCount(['jadwalTransloks' => fn (Builder $jq) => JadwalTranslok::applyActiveFilter($jq)]))
             ->columns([
                 Tables\Columns\TextColumn::make('nama_petugas')
                     ->label('Nama Petugas')
@@ -121,7 +124,8 @@ class AlokasiTranslokRelationManager extends RelationManager
                     ->sortable()
                     ->disabled(fn (): bool => ! $this->canEditMatrix())
                     ->rules(function (AlokasiTranslok $record): array {
-                        $filledCount = (int) ($record->getAttribute('jadwal_transloks_count') ?? $record->jadwalTransloks()->count());
+                        $filledCount = (int) ($record->getAttribute('jadwal_transloks_count')
+                            ?? JadwalTranslok::applyActiveFilter($record->jadwalTransloks()->getQuery())->count());
 
                         return ['required', 'integer', 'min:' . max(1, $filledCount), 'max:365'];
                     })
@@ -259,11 +263,23 @@ class AlokasiTranslokRelationManager extends RelationManager
                         $kegiatan = $this->getOwnerRecord();
                         $jenis = (string) $data['jenis_petugas'];
                         $saved = 0;
+                        $protected = [];
 
                         if ($jenis === AlokasiTranslok::JENIS_PEGAWAI) {
                             foreach ((array) ($data['nips'] ?? []) as $nip) {
+                                $nipStr = (string) $nip;
+                                $existing = AlokasiTranslok::where('kegiatan_id', $kegiatan->id)
+                                    ->where('nip', $nipStr)
+                                    ->withCount(['jadwalTransloks' => fn (Builder $jq) => JadwalTranslok::applyActiveFilter($jq)])
+                                    ->first();
+                                $activeCount = (int) ($existing?->getAttribute('jadwal_transloks_count') ?? 0);
+                                if ($existing && (int) $data['kuota_translok'] < $activeCount) {
+                                    $protected[] = ($existing->pegawai->nama ?? $nipStr) . " (terisi {$activeCount})";
+                                    continue;
+                                }
+
                                 AlokasiTranslok::updateOrCreate(
-                                    ['kegiatan_id' => $kegiatan->id, 'nip' => (string) $nip],
+                                    ['kegiatan_id' => $kegiatan->id, 'nip' => $nipStr],
                                     [
                                         'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
                                         'id_sobat' => null,
@@ -292,10 +308,15 @@ class AlokasiTranslokRelationManager extends RelationManager
                             }
                         }
 
+                        $body = "{$saved} petugas berhasil ditambahkan/diperbarui pada matriks translok.";
+                        if (! empty($protected)) {
+                            $body .= ' Dilewati (kuota < jadwal terisi): ' . implode(', ', $protected);
+                        }
+
                         Notification::make()
                             ->title('Matriks Translok Diperbarui')
-                            ->body("{$saved} petugas berhasil ditambahkan/diperbarui pada matriks translok.")
-                            ->success()
+                            ->body($body)
+                            ->color(empty($protected) ? 'success' : 'warning')
                             ->send();
                     }),
 
@@ -368,11 +389,49 @@ class AlokasiTranslokRelationManager extends RelationManager
             ])
             ->actions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->before(function (DeleteAction $action, AlokasiTranslok $record): void {
+                        $hasActiveJadwal = JadwalTranslok::applyActiveFilter($record->jadwalTransloks()->getQuery())->exists();
+                        if ($hasActiveJadwal || $record->penugasan_mitra_id !== null) {
+                            Notification::make()
+                                ->title('Tidak Dapat Menghapus Alokasi')
+                                ->body("Petugas '{$record->nama_petugas}' sudah memiliki jadwal translok atau Surat Tugas aktif. Batalkan ST/jadwal terkait terlebih dahulu.")
+                                ->danger()
+                                ->send();
+                            $action->cancel();
+                        }
+                    }),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
+                            $deleted = 0;
+                            $protected = [];
+
+                            foreach ($records as $record) {
+                                /** @var AlokasiTranslok $record */
+                                $hasActiveJadwal = JadwalTranslok::applyActiveFilter($record->jadwalTransloks()->getQuery())->exists();
+                                if ($hasActiveJadwal || $record->penugasan_mitra_id !== null) {
+                                    $protected[] = $record->nama_petugas;
+                                    continue;
+                                }
+
+                                $record->delete();
+                                $deleted++;
+                            }
+
+                            $body = "Dihapus: {$deleted} alokasi.";
+                            if (! empty($protected)) {
+                                $body .= ' Dilindungi (sudah ada jadwal/ST): ' . implode(', ', array_slice($protected, 0, 5));
+                            }
+
+                            Notification::make()
+                                ->title('Hapus Massal Selesai')
+                                ->body($body)
+                                ->color(empty($protected) ? 'success' : 'warning')
+                                ->send();
+                        }),
                 ]),
             ]);
     }

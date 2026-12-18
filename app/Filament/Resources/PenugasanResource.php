@@ -391,14 +391,12 @@ class PenugasanResource extends Resource
                             return Mitra::query()
                                 ->orderBy('nama_1')
                                 ->get()
-                                ->mapWithKeys(function (Mitra $m) use ($alokasis, $usage, $kegiatan): array {
+                                ->mapWithKeys(function (Mitra $m) use ($alokasis, $kegiatan): array {
                                     $sobat = (string) $m->id_sobat;
                                     /** @var AlokasiTranslok|null $alokasi */
                                     $alokasi = $alokasis->get($sobat);
                                     if ($alokasi) {
-                                        $used = $usage['by_sobat'][$sobat] ?? 0;
-                                        $sisa = max(0, $alokasi->kuota_translok - $used);
-                                        $label = "{$m->nama_1} [Sisa Translok: {$sisa}/{$alokasi->kuota_translok} hr]";
+                                        $label = "{$m->nama_1} [Di Matriks — Jatah: {$alokasi->kuota_translok}x]";
                                     } else {
                                         $label = $kegiatan->enforce_kuota_translok
                                             ? "{$m->nama_1} [❌ Tidak di Matriks]"
@@ -544,12 +542,16 @@ class PenugasanResource extends Resource
                     return min(now()->addMonth(5), $kegiatan?->tgl_akhir_perjadin, $get('tgl_akhir_tugas'));
                 })
                 ->disabledDates(function (Get $get) {
-                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                    $nips = (array) ($get('nips') ?? []);
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
 
-                        return [];
+                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                        return TranslokQuotaService::isNonSppdTranslok($kegiatan)
+                            ? Penugasan::getDisabledDates($nips)
+                            : [];
                     }
 
-                    return array_merge(Penugasan::getDisabledDates($get('nips')), TanggalMerah::getLiburDates());
+                    return array_merge(Penugasan::getDisabledDates($nips), TanggalMerah::getLiburDates());
                 })
                 ->required()
                 ->label('Tanggal Mulai Penugasan'),
@@ -567,14 +569,20 @@ class PenugasanResource extends Resource
                     return now()->subMonth(2);
                 })
                 ->maxDate(function (Get $get) {
-                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
+                    if (! TranslokQuotaService::isPerjadinOrTranslok((string) $get('jenis_surat_tugas'), $kegiatan)) {
                         return now()->addMonth(5);
                     }
 
-                    return Penugasan::getMinDate($get('tgl_mulai_tugas'), $get('nips')) ?? now()->addMonth(5);
+                    return Penugasan::getMinDate($get('tgl_mulai_tugas'), (array) ($get('nips') ?? [])) ?? now()->addMonth(5);
                 })
                 ->disabledDates(function (Get $get) {
-                    return Penugasan::getDisabledDates($get('nips'));
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
+                    if (! TranslokQuotaService::isPerjadinOrTranslok((string) $get('jenis_surat_tugas'), $kegiatan)) {
+                        return [];
+                    }
+
+                    return Penugasan::getDisabledDates((array) ($get('nips') ?? []));
                 })
                 ->required()
                 ->label('Tanggal Selesai Penugasan'),

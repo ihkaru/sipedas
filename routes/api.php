@@ -10,6 +10,12 @@ use App\Http\Controllers\Api\MicrositeController;
 use App\Http\Controllers\Api\MitraApiController;
 use App\Http\Controllers\Api\PegawaiApiController;
 use App\Http\Controllers\Api\PenugasanApiController;
+use App\Http\Controllers\Api\Pwa\PwaAlokasiTranslokController;
+use App\Http\Controllers\Api\Pwa\PwaAuthController;
+use App\Http\Controllers\Api\Pwa\PwaDashboardController;
+use App\Http\Controllers\Api\Pwa\PwaJadwalTranslokController;
+use App\Http\Controllers\Api\Pwa\PwaMasterController;
+use App\Http\Controllers\Api\Pwa\PwaPenugasanController;
 use App\Http\Controllers\Api\SkillApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -81,4 +87,48 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
     Route::post('/penugasan/{id}/laporan-perjadin/check', [LaporanPerjadinApiController::class, 'check']);
     Route::match(['post', 'put', 'patch'], '/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'upsert']);
     Route::delete('/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'destroy']);
+});
+
+// Mobile Companion PWA REST API (Sanctum user-scoped, isolated from /api/v1)
+Route::prefix('pwa')->group(function () {
+    Route::get('/auth/config', [PwaAuthController::class, 'config']);
+    Route::post('/auth/login', [PwaAuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/auth/exchange', [PwaAuthController::class, 'exchange'])->middleware('throttle:20,1');
+
+    Route::middleware(['auth:sanctum', 'pwa.token', 'throttle:120,1'])->group(function () {
+        Route::get('/auth/me', [PwaAuthController::class, 'me']);
+        Route::post('/auth/logout', [PwaAuthController::class, 'logout']);
+        Route::post('/auth/logout-all', [PwaAuthController::class, 'logoutAll']);
+
+        Route::get('/dashboard', [PwaDashboardController::class, 'index']);
+
+        Route::get('/alokasi-translok', [PwaAlokasiTranslokController::class, 'index']);
+        Route::get('/alokasi-translok/{id}', [PwaAlokasiTranslokController::class, 'show'])->whereNumber('id');
+        Route::post('/alokasi-translok/{id}/jadwal', [PwaAlokasiTranslokController::class, 'submitSchedules'])->whereNumber('id');
+
+        Route::get('/jadwal-translok', [PwaJadwalTranslokController::class, 'index']);
+        Route::get('/jadwal-translok/disabled-dates', [PwaJadwalTranslokController::class, 'disabledDates']);
+        Route::get('/jadwal-translok/{id}', [PwaJadwalTranslokController::class, 'show'])->whereNumber('id');
+        Route::match(['patch', 'put'], '/jadwal-translok/{id}/reschedule', [PwaJadwalTranslokController::class, 'reschedule'])->whereNumber('id');
+        Route::delete('/jadwal-translok/{id}', [PwaJadwalTranslokController::class, 'destroy'])->whereNumber('id');
+        Route::post('/jadwal-translok/{id}/collect', [PwaJadwalTranslokController::class, 'collect'])->whereNumber('id');
+
+        Route::get('/penugasan', [PwaPenugasanController::class, 'index']);
+        Route::get('/penugasan/{id}', [PwaPenugasanController::class, 'show'])->whereNumber('id');
+        Route::get('/penugasan/{id}/laporan-perjadin', [PwaPenugasanController::class, 'showLaporan'])->whereNumber('id');
+        Route::post('/penugasan/{id}/laporan-perjadin/check', [PwaPenugasanController::class, 'checkLaporan'])->whereNumber('id');
+        Route::match(['post', 'put', 'patch'], '/penugasan/{id}/laporan-perjadin', [PwaPenugasanController::class, 'upsertLaporan'])->whereNumber('id');
+        Route::post('/penugasan/{id}/laporan-perjadin/photos', [PwaPenugasanController::class, 'uploadPhoto'])->whereNumber('id');
+        Route::delete('/penugasan/{id}/laporan-perjadin/photos', [PwaPenugasanController::class, 'deletePhoto'])->whereNumber('id');
+        Route::post('/penugasan/{id}/laporan-perjadin/sptjm', [PwaPenugasanController::class, 'saveSptjm'])->whereNumber('id');
+        Route::post('/penugasan/{id}/laporan-perjadin/submit', [PwaPenugasanController::class, 'submitPencairan'])->whereNumber('id');
+        Route::post('/penugasan/{id}/laporan-perjadin/dispensasi', [PwaPenugasanController::class, 'decideDispensasi'])->whereNumber('id');
+
+        Route::get('/dispensasi', [PwaPenugasanController::class, 'indexDispensasi']);
+
+        Route::get('/master/options', [PwaMasterController::class, 'options']);
+        Route::get('/master/wilayah', [PwaMasterController::class, 'wilayah']);
+        Route::get('/master/preset-rute', [PwaMasterController::class, 'presetRute']);
+        Route::get('/master/kegiatan', [PwaMasterController::class, 'kegiatan']);
+    });
 });

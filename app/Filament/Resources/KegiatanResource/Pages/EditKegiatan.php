@@ -16,4 +16,14 @@ class EditKegiatan extends EditRecord
             Actions\DeleteAction::make(),
         ];
     }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        if (($data['has_translok'] ?? null) === false) {
+            $data['level_lokasi_pegawai'] = null;
+            $data['enforce_kuota_translok'] = false;
+        }
+
+        return $data;
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ExtractsLaporanPerjadinInput;
 use App\Http\Controllers\Controller;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class LaporanPerjadinApiController extends Controller
 {
+    use ExtractsLaporanPerjadinInput;
+
     public function __construct(
         protected LaporanPerjadinService $service
     ) {}
@@ -61,7 +64,7 @@ class LaporanPerjadinApiController extends Controller
             ], 404);
         }
 
-        $payload = $this->extractNormalizedInput($request);
+        $payload = $this->extractNormalizedLaporanInput($request);
         $result = $this->service->check($penugasan, $payload);
 
         return response()->json([
@@ -92,7 +95,13 @@ class LaporanPerjadinApiController extends Controller
             ], 404);
         }
 
-        $payload = $this->extractNormalizedInput($request);
+        if ($request->hasFile('sptjm_file')) {
+            $request->validate([
+                'sptjm_file' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            ]);
+        }
+
+        $payload = $this->extractNormalizedLaporanInput($request);
         $checkResult = $this->service->check($penugasan, $payload);
         if (! $checkResult['eligible']) {
             return response()->json([
@@ -105,10 +114,11 @@ class LaporanPerjadinApiController extends Controller
 
         $isCreate = $penugasan->laporanPerjadin === null;
         $stateBefore = $penugasan->laporanPerjadin?->getAttributes();
-        $uploadedFiles = $this->extractUploadedFiles($request);
+        $uploadedFiles = $this->extractUploadedLaporanPhotos($request);
+        $sptjmFile = $request->file('sptjm_file') instanceof UploadedFile ? $request->file('sptjm_file') : null;
 
         try {
-            $result = $this->service->upsert($penugasan, $payload, $uploadedFiles);
+            $result = $this->service->upsert($penugasan, $payload, $uploadedFiles, false, $sptjmFile);
         } catch (ValidationException $e) {
             return response()->json([
                 'success' => false,
@@ -194,51 +204,5 @@ class LaporanPerjadinApiController extends Controller
             'message' => "Laporan perjadin #{$laporanId} pada penugasan #{$id} berhasil dihapus.",
             'audit_log_id' => $auditLog->id,
         ]);
-    }
-
-    /**
-     * Normalisasi input JSON maupun multipart/form-data agar string JSON otomatis ter-decode.
-     *
-     * @return array<string, mixed>
-     */
-    protected function extractNormalizedInput(Request $request): array
-    {
-        $input = $request->except(['foto_files', 'foto']);
-        $jsonArrayKeys = ['tabel_kegiatan', 'hasil_kegiatan', 'isi_kegiatan', 'harian', 'items', 'periodik', 'foto_base64', 'foto_dokumentasi'];
-
-        foreach ($jsonArrayKeys as $key) {
-            if (isset($input[$key]) && is_string($input[$key])) {
-                $decoded = json_decode($input[$key], true);
-                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                    $input[$key] = $decoded;
-                }
-            }
-        }
-
-        return $input;
-    }
-
-    /**
-     * Kumpulkan file foto upload dari field `foto_files` atau `foto`.
-     *
-     * @return array<int, UploadedFile>
-     */
-    protected function extractUploadedFiles(Request $request): array
-    {
-        $files = [];
-        foreach (['foto_files', 'foto'] as $field) {
-            $item = $request->file($field);
-            if ($item instanceof UploadedFile) {
-                $files[] = $item;
-            } elseif (is_array($item)) {
-                foreach ($item as $f) {
-                    if ($f instanceof UploadedFile) {
-                        $files[] = $f;
-                    }
-                }
-            }
-        }
-
-        return $files;
     }
 }

@@ -75,8 +75,8 @@
 </head>
 <body>
     @php
-        $satkerNama = strtoupper((string) config('satker.nama_instansi', 'BADAN PUSAT STATISTIK KABUPATEN MEMPAWAH'));
-        $ibuKota = (string) config('satker.ibu_kota', 'Mempawah');
+        $satkerNama = strtoupper((string) config('satker.nama', 'BADAN PUSAT STATISTIK KABUPATEN MEMPAWAH'));
+        $ibuKota = (string) config('satker.ibukota', 'Mempawah');
         $pelaksanaNama = $penugasan->pegawai?->nama ?? $penugasan->mitra?->nama_1 ?? '-';
         $pelaksanaId = $penugasan->pegawai?->nip ?? $penugasan->mitra?->id_sobat ?? '-';
         $pelaksanaLabel = $penugasan->pegawai ? 'NIP' : 'ID Sobat';

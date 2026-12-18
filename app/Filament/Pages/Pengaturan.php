@@ -49,6 +49,7 @@ class Pengaturan extends Page implements HasForms
             'whatsapp_notify_st_auto_approve_pengaju' => isset($settings['whatsapp_notify_st_auto_approve_pengaju']) ? (bool) $settings['whatsapp_notify_st_auto_approve_pengaju'] : (bool) config('satker.defaults.st_auto_approve_notify_pengaju', false),
             'whatsapp_notify_st_revisi' => isset($settings['whatsapp_notify_st_revisi']) ? (bool) $settings['whatsapp_notify_st_revisi'] : true,
             'whatsapp_notify_st_ditolak' => isset($settings['whatsapp_notify_st_ditolak']) ? (bool) $settings['whatsapp_notify_st_ditolak'] : true,
+            'whatsapp_notify_perjadin_deadline' => isset($settings['whatsapp_notify_perjadin_deadline']) ? (bool) $settings['whatsapp_notify_perjadin_deadline'] : true,
             'whatsapp_notify_st_tembusan_kepala' => isset($settings['whatsapp_notify_st_tembusan_kepala']) ? (bool) $settings['whatsapp_notify_st_tembusan_kepala'] : false,
             'whatsapp_notification_enabled' => isset($settings['whatsapp_notification_enabled']) ? (bool) $settings['whatsapp_notification_enabled'] : true,
             'whatsapp_notify_pengajuan_baru' => isset($settings['whatsapp_notify_pengajuan_baru']) ? (bool) $settings['whatsapp_notify_pengajuan_baru'] : true,
@@ -143,6 +144,11 @@ class Pengaturan extends Page implements HasForms
                                     Toggle::make('whatsapp_notify_st_ditolak')
                                         ->label('Surat Tugas Ditolak (ke Pengaju)')
                                         ->helperText('Kirim WhatsApp penolakan ke pengaju saat surat tugas ditolak.')
+                                        ->live(),
+
+                                    Toggle::make('whatsapp_notify_perjadin_deadline')
+                                        ->label('Pengingat Translok & Tenggat Perjadin (Hari Kerja)')
+                                        ->helperText('Kirim pengingat WhatsApp otomatis pukul 08:00 pada hari kerja untuk kuota tanggal translok yang belum diisi, berkas belum dikumpulkan (H+7+, per 3 hari), dan batas 1 bulan SPTJM (H-7/H-3/H-1).')
                                         ->live(),
                                 ]),
 
