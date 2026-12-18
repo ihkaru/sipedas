@@ -1370,11 +1370,11 @@ components:
         jenis_surat_tugas_label: { type: string }
         is_non_sppd: { type: boolean }
         requires_visum:
-              type: boolean
-              description: true untuk semua SPPD dan NON_SPPD ber-translok (has_translok=true); false hanya untuk NON_SPPD tanpa translok.
-            requires_spd:
-              type: boolean
-              description: true hanya untuk SPPD (false untuk semua NON_SPPD, termasuk yang ber-translok).
+          type: boolean
+          description: true untuk semua SPPD dan NON_SPPD ber-translok (has_translok=true); false hanya untuk NON_SPPD tanpa translok.
+        requires_spd:
+          type: boolean
+          description: true hanya untuk SPPD (false untuk semua NON_SPPD, termasuk yang ber-translok).
         jenis_peserta: { type: string }
         status: { $ref: "#/components/schemas/StatusPengajuanEnum" }
         status_label: { type: string }

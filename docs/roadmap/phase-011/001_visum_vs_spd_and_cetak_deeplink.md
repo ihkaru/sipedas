@@ -21,6 +21,7 @@ Memastikan `NON_SPPD` yang memiliki translok (`has_translok = true`) tetap diper
   - `requiresVisum(?string $jenisSuratTugas, ?bool $hasTranslok = null): bool`
   - `requiresSpd(?string $jenisSuratTugas): bool`
   - `cetakStUrl(Penugasan $penugasan): string` (mendeteksi ST Bersama dari `satu_grup_pengajuan_count`, `isSuratTugasBersama() === true`, atau `satuGrupPengajuan()->count() > 1`)
+- `app/Http/Controllers/Api/Pwa/PwaPenugasanController.php` — perbaikan `show()` meneruskan `$q->getQuery()` ke `JadwalTranslok::applyActiveFilter()` karena `Model::load()` mengirim relasi `HasMany`.
 - `app/Http/Resources/Api/Pwa/PwaPenugasanResource.php`, `PwaAlokasiTranslokResource.php`, `PwaJadwalTranslokResource.php` — teruskan `$hasTranslok` ke `requiresVisum()` dan tambahkan field aditif `requires_spd`.
 - `app/Filament/Resources/JadwalTranslokResource.php`, `app/Services/SuratTugas/TranslokScheduleService.php`, `app/Services/TranslokReminderService.php`, `app/Console/Commands/RemindTranslokFieldCheckCommand.php` — teruskan `$hasTranslok` dan pisahkan label `"Surat Tugas"` vs `"Surat Tugas / SPD"` pada `T3`.
 - `tests/Unit/Phase006SmartReminderTest.php`, `tests/Feature/Api/PwaApiTest.php`, `tests/Feature/Api/Phase010PwaApiSyncTest.php`.
