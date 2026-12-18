@@ -6,40 +6,52 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 
 ## 1. Karakter Visual (*Calm Government-Modern*)
 
-- **Tema Utama**: BPS Teal (`#0D9488`) dengan latar terang netral (`#F8FAFC`) dan kartu putih bersih (`#FFFFFF`) ber-border halus (`#E2E8F0`) agar **kontras tetap terbaca jelas di bawah sinar matahari lapangan**.
-- **Hindari kepadatan berlebih**: maksimum 2 tombol aksi per kartu; aksi sekunder (seperti *Batalkan Jadwal* atau *Reschedule*) taruh di halaman detail atau `BottomSheet` konfirmasi.
-- **Dukung `safe-area-inset-bottom`**: `BottomNav` (tinggi `64px`) wajib memberi ruang ekstra untuk iOS home indicator / Android gesture bar.
+- **Tema Utama**: BPS Teal (`#0D9488`) dengan `theme="auto"` (Material di Android, iOS di iPhone/iPad), latar terang netral (`#F8FAFC`), dan `<Card>` putih bersih (`#FFFFFF`) agar **kontras tetap terbaca jelas di bawah sinar matahari lapangan**.
+- **Hindari kepadatan berlebih**: maksimum 2 tombol aksi per kartu; aksi sekunder (seperti *Batalkan Jadwal* atau *Reschedule*) taruh di halaman detail, `<Sheet>`, atau `<Actions>` konfirmasi.
+- **Dukung `safe-area-inset-bottom`**: komponen `<Toolbar>` Framework7 otomatis menangani ruang aman iOS home indicator / Android gesture bar.
+
+```css
+/* src/styles/app.css — selaras contracts/design-tokens.json */
+:root {
+  --f7-theme-color: #0D9488;
+  --f7-theme-color-rgb: 13, 148, 136;
+  --f7-theme-color-shade: #0F766E;
+  --f7-theme-color-tint: #14B8A6;
+  --f7-page-bg-color: #F8FAFC;
+  --f7-font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+}
+```
 
 ---
 
-## 2. Daftar Komponen Primitif Wajib
+## 2. Daftar Komponen Primitif Wajib (`framework7-svelte`)
 
-| Komponen | Perilaku & Standar |
+| Komponen | Implementasi `framework7-svelte` & Standar |
 |:---|:---|
-| `StatusBadge` | Pill `rounded-full` untuk `status_tenggat` (`AMAN`, `MENDEKATI_BATAS`, `TERLAMBAT`, `SELESAI_DIAJUKAN`) dan `status_pengajuan` (`DIKIRIM`, `DISETUJUI`, `DIKUMPULKAN`, dll.). |
-| `GroupBadge` | Pill sekunder ringkas (`ST Bersama · N org`) saat `is_surat_tugas_bersama === true`, dengan ikon `Users` 14px. |
-| `StepProgressBar` | Stepper horizontal ringkas untuk progres jadwal (`Dijadwalkan → Disetujui → Visum Dicap* → Dikumpulkan`) dan form laporan (`1. Foto GPS → 2. Isi Laporan → 3. Pencairan`). |
-| `FilterChipRow` | Baris chip horizontal *scrollable* (tinggi min `44px`, `whitespace-nowrap`) untuk filter di `/jadwal` dan `/laporan` (`Perlu Dikerjakan`, `Semua Perjadin`, `Tampilkan Non-SPPD`). |
-| `StickyActionBar` | Bilah aksi tetap di bawah viewport (`backdrop-blur bg-white/95 border-t`, hormati `safe-area-inset-bottom`) pada form panjang (`/penugasan/:id/laporan`). |
-| `DeadlineBanner` | Kartu atas di `/penugasan/:id/laporan` yang menampilkan `batas_pengajuan_at`, `sisa_hari`, dan status `status_dispensasi`. |
-| `CalendarDatePicker` | Kalender multi-select mobile-first dengan minimal ukuran sel `44x44px`; tanggal di `disabled_dates` berwarna abu-abu dengan tooltip singkat (`"Libur"` vs `"Sudah ada ST/Translok"`). |
-| `LocationSelector` | Cascading dropdown mengikuti `kegiatan.level_lokasi_pegawai` (`KECAMATAN` sebagai default baru, `DESA_KELURAHAN`, `KABUPATEN_KOTA`, `NAMA_TEMPAT`, atau disembunyikan pada `TANPA_LOKASI`). |
-| `CameraGpsCapture` | Input file `accept="image/*" capture="environment"`, otomatis panggil Geolocation API, tampilkan preview koordinat + akurasi, kompres gambar sebelum `POST`. |
-| `BottomNav` | 4 item (`Beranda`, `Jadwal`, `Laporan`, `Profil`), `min-h-[64px]`, ikon 20px + label 11px jelas. |
-| `BottomSheet` / `ConfirmDialog` | Wajib dipakai untuk aksi destruktif/sensitif (**Batalkan Jadwal**, **Tandai Dikumpulkan**, **Putuskan Dispensasi**). |
+| `StatusBadge` | `<Badge>` pill untuk `status_tenggat` (`AMAN`, `MENDEKATI_BATAS`, `TERLAMBAT`, `SELESAI_DIAJUKAN`) dan `status_pengajuan` (`DIKIRIM`, `DISETUJUI`, `DIKUMPULKAN`, dll.). |
+| `GroupBadge` | `<Chip>` sekunder ringkas (`ST Bersama · N org`) saat `is_surat_tugas_bersama === true`, dengan `<Icon f7="person_2_fill" size="14px" />`. |
+| `StepProgressBar` | `<Progressbar>` + label langkah ringkas untuk progres jadwal (`Dijadwalkan → Disetujui → Visum Dicap* → Dikumpulkan`) dan form laporan (`1. Foto GPS → 2. Isi Laporan → 3. Pencairan`). |
+| `FilterChipRow` | Deretan `<Chip>` / `<Segmented>` di `<Subnavbar>` atau baris horizontal (`overflow-x: auto; white-space: nowrap`) untuk filter di `/jadwal` dan `/laporan` (`Perlu Dikerjakan`, `Semua Perjadin`, `Tampilkan Non-SPPD`). |
+| `StickyActionBar` | `<Toolbar bottom>` di dalam `<Page>` untuk aksi form panjang (`/penugasan/:id/laporan`). |
+| `DeadlineBanner` | `<Card outline>` di `/penugasan/:id/laporan` yang menampilkan `batas_pengajuan_at`, `sisa_hari`, dan status `status_dispensasi`. |
+| `CalendarDatePicker` | `f7.calendar.create({ containerEl, multiple: true, disabled, minDate, maxDate })` (atau `<ListInput type="datepicker">`) dengan sel tanggal >=44×44px; tanggal di `disabled_dates` nonaktif dengan info (`"Libur"` vs `"Sudah ada ST/Translok"`). |
+| `LocationSelector` | `<List strong inset>` + `<ListItem smartSelect>` (atau `<ListInput type="select">`) mengikuti `kegiatan.level_lokasi_pegawai` (`KECAMATAN` sebagai default baru, `DESA_KELURAHAN`, `KABUPATEN_KOTA`, `NAMA_TEMPAT`, atau disembunyikan pada `TANPA_LOKASI`). |
+| `CameraGpsCapture` | `<Button>` pemicu `<input type="file" accept="image/*" capture="environment" class="display-none" />`, otomatis panggil Geolocation API, tampilkan koordinat + akurasi, kompres gambar sebelum `POST`, dan pratinjau lewat `<PhotoBrowser>` (opsional). |
+| `AppTabbar` | `<Toolbar tabbar icons bottom>` dengan 4 item (`Beranda`, `Jadwal`, `Laporan`, `Profil`), ikon `framework7-icons` + label jelas. |
+| Konfirmasi, Toast, & Loading | `<Sheet>`, `<Actions>`, `f7.dialog.confirm(...)` untuk aksi destruktif/sensitif (**Batalkan Jadwal**, **Tandai Dikumpulkan**, **Putuskan Dispensasi**), `f7.toast.create(...)` untuk feedback, serta `<SkeletonBlock>` (`skeleton-text skeleton-effect-wave`) & `<Page ptr onPtrRefresh={...}>`. |
 
 ---
 
 ## 3. Aksesibilitas & Performa Jaringan Desa
 
-1. **Target Sentuh Minimum**: `44x44px` (`min-h-11 min-w-11`) untuk semua tombol, tab, chip filter, dan sel tanggal.
+1. **Target Sentuh Minimum**: `44x44px` (`min-height: 44px; min-width: 44px`) untuk semua tombol, tab, chip filter, dan sel tanggal.
 2. **Kompresi Foto Sebelum Upload**: Gunakan `browser-image-compression` (`maxSizeMB: 1.5`, `maxWidthOrHeight: 1920`, `useWebWorker: true`) agar foto kamera HP 8–12 MB tidak gagal timeout di jaringan seluler lambat dan selalu di bawah batas backend `10 MB`.
-3. **Feedback Loading & Double-Submit Guard**: Nonaktifkan tombol submit selama mutasi berjalan, tampilkan spinner kecil di tombol, dan kirim `Idempotency-Key` pada `upsertLaporan`.
-4. **Tanpa Aksi *Hover-Only***: Semua kontrol harus bisa diakses lewat sentuhan (*touch*).
+3. **Feedback Loading & Double-Submit Guard**: Nonaktifkan tombol submit selama mutasi berjalan, tampilkan `<Preloader>` kecil di tombol, dan kirim `Idempotency-Key` pada `upsertLaporan`.
+4. **Tanpa Aksi *Hover-Only***: Semua kontrol harus bisa diakses lewat sentuhan (*touch*) dengan umpan balik *ripple/highlight* bawaan Framework7.
 5. **Kerapian & Hierarki Visual Mobile**:
-   - Gunakan `tabular-nums` pada seluruh tanggal, kuota (`1/4`), dan hitungan hari tenggat agar angka sejajar rapi.
-   - Terapkan `line-clamp-2` pada nama kegiatan BPS yang panjang agar kartu tetap simetris, serta `p-4` / `gap-3` sebagai ruang bernapas minimal.
-   - Sembunyikan kartu prioritas Beranda yang bernilai `0`, batasi maksimal 2 tombol CTA per kartu, dan beri umpan balik sentuh `active:scale-[0.98]`.
+   - Gunakan `font-variant-numeric: tabular-nums` pada seluruh tanggal, kuota (`1/4`), dan hitungan hari tenggat agar angka sejajar rapi.
+   - Terapkan `-webkit-line-clamp: 2` pada nama kegiatan BPS yang panjang agar kartu tetap simetris, serta padding `16px` / gap `12px` sebagai ruang bernapas minimal.
+   - Sembunyikan kartu prioritas Beranda yang bernilai `0`, serta batasi maksimal 2 tombol CTA per kartu.
 
 ---
 

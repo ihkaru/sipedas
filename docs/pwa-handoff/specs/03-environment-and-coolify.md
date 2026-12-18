@@ -24,8 +24,10 @@ VITE_APP_NAME="Dokter V Mobile"
 
 ---
 
-## 2. Konfigurasi `vite-plugin-pwa`
+## 2. Konfigurasi `vite.config.ts` (Svelte) & `vite-plugin-pwa`
 
+- Gunakan plugin `@sveltejs/vite-plugin-svelte` dan `VitePWA` di `vite.config.ts` dengan `base: '/'` agar aset JS/CSS tetap termuat benar saat membuka deep-link nested (seperti `/penugasan/123/laporan`).
+- Pada opsi Workbox `vite-plugin-pwa`, set `navigateFallback: '/index.html'` dan `navigateFallbackDenylist: [/^\/api\//, /^\/pwa\/sso\//, /^\/saml\//, /^\/cetak\//]` agar Service Worker tidak mencegat rute backend/SSO/PDF.
 - Gunakan ikon resmi dari `public/` (`logo.svg`, `android-chrome-192x192.png`, `android-chrome-512x512.png`, `apple-touch-icon.png`).
 - `manifest`:
   - `name`: `"Dokter V Mobile — BPS"`

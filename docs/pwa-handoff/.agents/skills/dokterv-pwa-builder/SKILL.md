@@ -2,12 +2,13 @@
 name: dokterv-pwa-builder
 description: >-
   Guides development of the Dokter V Mobile Companion PWA (dokterv.dvlpid.my.id)
-  against the /api/pwa/* OpenAPI 3.1 contract. Use when scaffolding the PWA repo,
-  generating TypeScript types, implementing SSO SAML one-time code auth, building
-  translok scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or
-  configuring Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
+  using Framework7 Svelte (Framework7 v9 + Svelte 5 runes & snippets) against the
+  /api/pwa/* OpenAPI 3.1 contract. Use when scaffolding the PWA repo, generating
+  TypeScript types, implementing SSO SAML one-time code auth, building translok
+  scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or configuring
+  Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   api_contract: "contracts/openapi.yaml"
 ---
 
@@ -25,9 +26,11 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
 2. **Cek Batas Fitur & Izin**:
    - Verifikasi apakah fitur masuk lingkup PWA di `specs/00-boundaries-and-architecture.md`.
    - Gunakan `user.capabilities` (`is_global_monitor`, `can_approve_dispensasi`, `is_pj_kegiatan`) dan `permissions.*` dari payload resource (`can_submit`, `can_reschedule`, `can_cancel`, `can_mark_collected`, `can_mark_visum_stamped`, `can_remind`, `can_edit_laporan`, `can_approve_dispensasi`) — jangan hardcode logika role di frontend.
-3. **Ikuti Alur Layar & Token Desain**:
+3. **Ikuti Alur Layar, Framework7-First, & Svelte 5 Runes**:
    - Rujuk `specs/01-ux-flows-and-screens.md` untuk wireframe dan *tap-count budget*.
-   - Gunakan token dari `contracts/design-tokens.json` dan primitif dari `specs/02-ui-design-system.md`.
+   - Gunakan token dari `contracts/design-tokens.json` (sebagai CSS variables Framework7 di `src/styles/app.css`) dan komponen `framework7-svelte` v9 dari `specs/02-ui-design-system.md` (dilarang *hand-roll* `<dialog>`, `<button>` polos, atau tab kustom).
+   - Wajib sintaks **Svelte 5 only** (`$state`, `$derived`, `$effect`, `$props()`, `$bindable()`, `{#snippet}`, event camelCase `onClick`/`onChange`/`onSubmit`; dilarang `export let`, `slot="..."`, `on:click`). Jika skill `framework7-svelte` / CLI `f7kit` terpasang, rujuk demo Kitchen Sink & jalankan `f7kit audit --staged --json`.
+   - Inisialisasi `Framework7.use(Framework7Svelte)` (`framework7/lite-bundle` + `framework7/css/bundle`) di `src/main.ts`, dan gunakan 1 `<View main url="/">` dengan `browserHistory: true` dan `browserHistorySeparator: ''`.
 
 ---
 
@@ -39,7 +42,7 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
    - Jika `data.sso_enabled === true`, tampilkan tombol utama SSO yang memicu navigasi browser penuh (`window.location.assign(...)`, jangan `fetch` atau popup) menuju:
      `${data.sso_start_url || API_BASE + '/pwa/sso/start'}?redirect_uri=${encodeURIComponent(window.location.origin + '/auth/callback')}`.
    - Jika `data.password_login_enabled === true` (`hybrid` / `email_password`), tampilkan form email/password di bawah tombol SSO (atau sebagai tab/accordion).
-2. Pada rute `/auth/callback`, periksa query `error` / `error_description` terlebih dahulu (jika ada, arahkan ke `/login` dan tampilkan pesan error). Jika ada `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu `navigate(target, { replace: true })` ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/` agar `?code=` hilang dari riwayat browser.
+2. Pada rute `/auth/callback`, periksa query `error` / `error_description` terlebih dahulu (jika ada, arahkan ke `/login` dan tampilkan pesan error). Jika ada `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu `f7router.navigate(target, { reloadAll: true, clearPreviousHistory: true })` ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/` agar `?code=` hilang dari riwayat browser.
 
 ### B. Beranda, Kalender Translok, & Anti-Dobel
 - Beranda (`/`) menampilkan kartu prioritas (hanya jika `> 0`) serta gabungan `upcoming_jadwals` (Matriks) dan `upcoming_penugasans` (Non-Matriks / Pelatihan Hotel / Luar Kota / ST Bersama) tanpa duplikasi.
@@ -68,4 +71,6 @@ npm run typecheck
 npm run lint
 npm run test
 npm run build
+# opsional jika f7kit terpasang:
+# f7kit audit --staged --json
 ```

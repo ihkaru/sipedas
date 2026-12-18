@@ -1,6 +1,6 @@
 # Dokter V PWA — Frontend Handoff Context Package (`dokterv.dvlpid.my.id`)
 
-Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk membangun aplikasi PWA **Dokter V Mobile Companion** di repositori terpisah menggunakan **AGY CLI**.
+Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk membangun aplikasi PWA **Dokter V Mobile Companion** berbasis **Framework7 Svelte (Framework7 v9 + Svelte 5)** di repositori terpisah menggunakan **AGY CLI**.
 
 ---
 
@@ -56,8 +56,8 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 | [contracts/design-tokens.json](contracts/design-tokens.json) | Token warna, tipografi, spasi, radius, dan ukuran target sentuh selaras tema Dokter V. |
 | [specs/00-boundaries-and-architecture.md](specs/00-boundaries-and-architecture.md) | Batas tegas peran Dokter V Backend vs PWA, role/capabilities, arsitektur, dan *deep link* WA. |
 | [specs/01-ux-flows-and-screens.md](specs/01-ux-flows-and-screens.md) | Arsitektur informasi 4 tab, *tap-count budget*, wireframe layar, state machine, dan aturan `NON_SPPD`. |
-| [specs/02-ui-design-system.md](specs/02-ui-design-system.md) | Pedoman visual *outdoor-friendly*, komponen primitif, aksesibilitas, kompresi foto, dan microcopy Indonesia. |
-| [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) | Konfigurasi `.env`, `vite-plugin-pwa`, `Dockerfile` + `nginx.conf`, dan deploy `dokterv.dvlpid.my.id` di Coolify. |
+| [specs/02-ui-design-system.md](specs/02-ui-design-system.md) | Pedoman visual *outdoor-friendly*, pemetaan komponen `framework7-svelte`, CSS vars, kompresi foto, & microcopy Indonesia. |
+| [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) | Konfigurasi `.env`, `vite.config.ts` Svelte + `vite-plugin-pwa`, `Dockerfile` + `nginx.conf`, dan deploy `dokterv.dvlpid.my.id` di Coolify. |
 | [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) | Rencana milestone `M0`–`M5` lengkap dengan prompt siap-tempel untuk AGY CLI dan kriteria uji. |
 | [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 2 pintu masuk × 4 fase, matriks jenis ST, peta reminder Event ST & `T1`–`T9` (PWA + fallback Desktop), & skenario `QA-01`–`QA-12`. |
 
@@ -66,13 +66,15 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 ## 3. Prompt Perdana untuk AGY CLI (*Milestone M0*)
 
 > Baca `AGENTS.md`, `.agents/skills/dokterv-pwa-builder/SKILL.md`, `contracts/openapi.yaml`, `contracts/design-tokens.json`, dan semua berkas di `specs/`.
-> Inisialisasi proyek PWA mobile-first untuk Dokter V (`M0` di `specs/04-implementation-checklist.md`) menggunakan Vite + React + TypeScript strict + Tailwind CSS + TanStack Query + React Router + `vite-plugin-pwa`.
-> Generate tipe API ke `src/types/api.generated.ts` dari `contracts/openapi.yaml`, buat API client bertipe ketat mengarah ke `VITE_API_BASE_URL` (default `https://admin-stg.dvlpid.my.id`), implementasikan halaman `/login` (`auth/config`, login email/password untuk mode `hybrid`/`email_password`, serta tombol SSO SAML ke `/pwa/sso/start` + `/auth/callback` exchange) dan guard status `503`/`401`, lalu jalankan `npm run typecheck && npm run build`.
+> Inisialisasi proyek PWA mobile-first untuk Dokter V (`M0` di `specs/04-implementation-checklist.md`) menggunakan **Framework7 v9 (`framework7/lite-bundle` + `framework7/css/bundle`) + `framework7-svelte` v9 + Svelte 5 (*runes & snippets only*) + Vite + TypeScript strict + `framework7-icons` + `vite-plugin-pwa`** (tanpa React maupun Tailwind CSS).
+> Generate tipe API ke `src/types/api.generated.ts` dari `contracts/openapi.yaml`, setup `Framework7.use(Framework7Svelte)` di `src/main.ts`, `1 <View main url="/">` (`browserHistory: true`, `browserHistorySeparator: ''`) dan `<Toolbar tabbar icons bottom>` 4 tab di `src/App.svelte`, buat API client bertipe ketat mengarah ke `VITE_API_BASE_URL` (default `https://admin-stg.dvlpid.my.id`), implementasikan `/login` (`auth/config`, email/password `hybrid`, tombol SSO SAML ke `/pwa/sso/start` + `/auth/callback` exchange) dan guard status `503`/`401`, lalu jalankan `npm run typecheck && npm run build`.
 
 ---
 
 ## 4. Changelog Delta (Sinkron Fase 008–011)
 
+- **Delta Stack (`Framework7 Svelte`)**:
+  - Menyelaraskan seluruh spesifikasi, arsitektur folder, pemetaan komponen, dan prompt `M0`–`M5` ke **Framework7 v9 + `framework7-svelte` v9 + Svelte 5** (*runes & snippets only*, tanpa React/Tailwind CSS), lengkap dengan `browserHistory` tanpa hash (`#!`), `<Link external>` untuk PDF/SSO, CSS vars `#0D9488`, serta `SKILL.md` `v1.3.0` (tanpa mengubah kontrak `openapi.yaml` maupun `design-tokens.json`).
 - **Delta Phase 011 (`requires_visum` vs `requires_spd` & Kelengkapan E2E/WA)**:
   - Memisahkan `requires_visum` (bernilai `true` untuk seluruh `SPPD` **dan** `NON_SPPD` ber-translok `has_translok=true`; `false` hanya untuk `NON_SPPD` tanpa translok) dari `requires_spd` (`true` hanya untuk `SPPD`) pada `PwaAlokasiTranslok.kegiatan`, `PwaJadwalTranslok.penugasan`, dan `PwaPenugasan`.
   - Memperbaiki `cetakStUrl` untuk ST Bersama (`/cetak/penugasan-bersama/{id}`) dan melengkapi `specs/05-e2e-workflow-and-qa-scenarios.md` dengan peta Event ST real-time + `T1`–`T9` (beserta fallback Desktop saat `PWA_ENABLED=false`) serta pembaruan `QA-06`.
