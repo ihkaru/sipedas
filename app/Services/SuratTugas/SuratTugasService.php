@@ -452,4 +452,127 @@ class SuratTugasService
 
         return $penugasan->fresh(['riwayatPengajuan', 'tujuanSuratTugas', 'suratTugas', 'suratPerjadin']);
     }
+
+    /**
+     * Setujui seluruh penugasan berstatus DIKIRIM dalam satu grup_id secara atomik.
+     * Memeriksa bentrok tanggal Pegawai dengan lockForUpdate() sebelum menerbitkan nomor surat.
+     *
+     * @return array{approved: int, skipped: int, nomor_st: ?string, nomor_spd: ?string}
+     */
+    public function approveGroup(string $grupId, bool $checkRole = true, ?string $approverLabel = null): array
+    {
+        if (trim($grupId) === '') {
+            return ['approved' => 0, 'skipped' => 0, 'nomor_st' => null, 'nomor_spd' => null];
+        }
+
+        return DB::transaction(function () use ($grupId, $checkRole, $approverLabel): array {
+            $members = Penugasan::where('grup_id', $grupId)
+                ->with(['riwayatPengajuan', 'kegiatan'])
+                ->orderBy('id')
+                ->get();
+
+            $nips = $members->pluck('nip')
+                ->filter()
+                ->map(static fn ($v): string => (string) $v)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if (! empty($nips)) {
+                Pegawai::whereIn('nip', $nips)->lockForUpdate()->get(['nip']);
+            }
+
+            $approved = 0;
+            $skipped = 0;
+            /** @var Penugasan|null $firstApproved */
+            $firstApproved = null;
+            $translokQuota = app(TranslokQuotaService::class);
+
+            foreach ($members as $p) {
+                if ($p->riwayatPengajuan?->status !== Constants::STATUS_PENGAJUAN_DIKIRIM) {
+                    $skipped++;
+                    continue;
+                }
+
+                if ($checkRole && ! $p->canSetujui(true)) {
+                    $skipped++;
+                    continue;
+                }
+
+                if (! empty($p->nip) && $p->tgl_mulai_tugas && $p->tgl_akhir_tugas
+                    && TranslokQuotaService::isPerjadinOrTranslok((string) $p->jenis_surat_tugas, $p->kegiatan)) {
+                    $dates = Penugasan::generateDateRange(
+                        Carbon::parse($p->tgl_mulai_tugas)->startOfDay(),
+                        Carbon::parse($p->tgl_akhir_tugas)->startOfDay()
+                    );
+                    $conflict = $translokQuota->findPegawaiDateConflicts([(string) $p->nip], $dates, (int) $p->id);
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw new \RuntimeException(implode(' ', $conflict['messages']));
+                    }
+                }
+
+                if (! $p->surat_tugas_id) {
+                    $p->assignNomorSuratTugas();
+                }
+                if ($p->jenis_surat_tugas !== Constants::NON_SPPD && ! $p->surat_perjadin_id) {
+                    $p->assignNomorSuratPerjadin();
+                }
+
+                $p->riwayatPengajuan->updateStatus(Constants::STATUS_PENGAJUAN_DISETUJUI, 'tgl_diterima', now());
+                SuratTugasNotificationService::notifyDisetujui($p, $approverLabel);
+
+                $approved++;
+                if ($firstApproved === null) {
+                    $firstApproved = $p;
+                }
+            }
+
+            if ($firstApproved !== null) {
+                $firstApproved->load(['suratTugas', 'suratPerjadin']);
+            }
+
+            return [
+                'approved' => $approved,
+                'skipped' => $skipped,
+                'nomor_st' => $firstApproved?->suratTugas?->nomor_surat_tugas,
+                'nomor_spd' => $firstApproved?->suratPerjadin?->nomor_surat_perjadin,
+            ];
+        });
+    }
+
+    /**
+     * Tolak seluruh penugasan berstatus DIKIRIM dalam satu grup_id secara atomik.
+     *
+     * @return array{rejected: int, skipped: int}
+     */
+    public function rejectGroup(string $grupId, bool $checkRole = true): array
+    {
+        if (trim($grupId) === '') {
+            return ['rejected' => 0, 'skipped' => 0];
+        }
+
+        return DB::transaction(function () use ($grupId, $checkRole): array {
+            $members = Penugasan::where('grup_id', $grupId)
+                ->with('riwayatPengajuan')
+                ->orderBy('id')
+                ->get();
+
+            $rejected = 0;
+            $skipped = 0;
+
+            foreach ($members as $p) {
+                if ($p->riwayatPengajuan?->status === Constants::STATUS_PENGAJUAN_DIKIRIM && $p->tolak($checkRole)) {
+                    $rejected++;
+                } else {
+                    $skipped++;
+                }
+            }
+
+            return [
+                'rejected' => $rejected,
+                'skipped' => $skipped,
+            ];
+        });
+    }
 }

@@ -243,6 +243,123 @@ class TranslokMatrixImportService
     }
 
     /**
+     * Resolve daftar peserta campuran (Pegawai + Mitra) dari hasil salin-tempel Excel / Google Sheets.
+     * Mendukung NIP, ID Sobat, Nama lengkap, "Nama\tNIP/ID_Sobat", dan baris bernomor "1\t61040001\tBudi".
+     *
+     * @return array{nips: list<string>, mitras: list<string>, skipped_headers: int, not_found: list<string>, ambiguous: list<string>}
+     */
+    public function resolveMixedParticipantsFromPaste(string $rawText): array
+    {
+        $cleanedText = preg_replace('/^\xEF\xBB\xBF/', '', $rawText) ?? $rawText;
+        $lines = preg_split('/\r\n|\r|\n/', $cleanedText) ?: [];
+
+        $pegawaiLookup = $this->buildPetugasLookupMaps(AlokasiTranslok::JENIS_PEGAWAI);
+        $mitraLookup = $this->buildPetugasLookupMaps(AlokasiTranslok::JENIS_MITRA);
+
+        $nips = [];
+        $mitras = [];
+        $seenNips = [];
+        $seenMitras = [];
+        $skippedHeaders = 0;
+        $notFound = [];
+        $ambiguous = [];
+
+        $matchToken = function (string $token) use ($pegawaiLookup, $mitraLookup): array {
+            $compact = $this->compactCode($token);
+            $exactPeg = $pegawaiLookup['by_code'][$token] ?? $pegawaiLookup['by_code_compact'][$compact] ?? null;
+            $exactMit = $mitraLookup['by_code'][$token] ?? $mitraLookup['by_code_compact'][$compact] ?? null;
+
+            if ($exactPeg !== null && $exactMit === null) {
+                return ['type' => 'pegawai', 'id' => $exactPeg];
+            }
+            if ($exactMit !== null && $exactPeg === null) {
+                return ['type' => 'mitra', 'id' => $exactMit];
+            }
+            if ($exactPeg !== null && $exactMit !== null) {
+                return ['type' => 'ambiguous', 'id' => null];
+            }
+
+            $peg = $this->resolvePetugasIdentifier($token, $pegawaiLookup);
+            $mit = $this->resolvePetugasIdentifier($token, $mitraLookup);
+
+            if ($peg === '__AMBIGUOUS__' || $mit === '__AMBIGUOUS__' || ($peg !== null && $mit !== null)) {
+                return ['type' => 'ambiguous', 'id' => null];
+            }
+            if ($peg !== null) {
+                return ['type' => 'pegawai', 'id' => $peg];
+            }
+            if ($mit !== null) {
+                return ['type' => 'mitra', 'id' => $mit];
+            }
+
+            return ['type' => 'not_found', 'id' => null];
+        };
+
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+
+            $cells = $this->splitSpreadsheetLine($line);
+            if ($this->isHeaderRow($cells)) {
+                $skippedHeaders++;
+                continue;
+            }
+
+            $primary = trim((string) ($cells[0] ?? ''));
+            $secondary = trim((string) ($cells[1] ?? ''));
+            $tertiary = trim((string) ($cells[2] ?? ''));
+
+            if ($primary === '') {
+                continue;
+            }
+
+            $res = $matchToken($primary);
+
+            // Tangani baris bernomor urut (mis. "1\t61040001\tBudi" atau "1\tBudi Santoso")
+            if ($res['type'] === 'not_found' && preg_match('/^\d{1,4}$/', $primary) && $secondary !== '') {
+                $primary = $secondary;
+                $secondary = $tertiary;
+                $res = $matchToken($primary);
+            }
+
+            // Jika primary ambigu / tidak ketemu tapi kolom sebelah berisi kode NIP/ID Sobat
+            if ($res['type'] !== 'pegawai' && $res['type'] !== 'mitra'
+                && $secondary !== ''
+                && preg_match('/^\d{6,}$/', $this->compactCode($secondary))) {
+                $alt = $matchToken($secondary);
+                if ($alt['type'] === 'pegawai' || $alt['type'] === 'mitra') {
+                    $res = $alt;
+                }
+            }
+
+            if ($res['type'] === 'pegawai' && $res['id'] !== null) {
+                if (! isset($seenNips[$res['id']])) {
+                    $seenNips[$res['id']] = true;
+                    $nips[] = $res['id'];
+                }
+            } elseif ($res['type'] === 'mitra' && $res['id'] !== null) {
+                if (! isset($seenMitras[$res['id']])) {
+                    $seenMitras[$res['id']] = true;
+                    $mitras[] = $res['id'];
+                }
+            } elseif ($res['type'] === 'ambiguous') {
+                $ambiguous[] = "{$primary} (nama ganda — gunakan NIP/ID Sobat)";
+            } else {
+                $notFound[] = $primary;
+            }
+        }
+
+        return [
+            'nips' => $nips,
+            'mitras' => $mitras,
+            'skipped_headers' => $skippedHeaders,
+            'not_found' => $notFound,
+            'ambiguous' => $ambiguous,
+        ];
+    }
+
+    /**
      * @param  Collection<string, AlokasiTranslok>  $existingMap
      * @param  array{created: int, updated: int, deleted: int, skipped_protected: int, protected_names: list<string>}  $stats
      */

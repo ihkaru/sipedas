@@ -57,6 +57,7 @@ flowchart TD
 - **Proteksi**: kuota tidak dapat diturunkan di bawah jumlah jadwal aktif yang sudah terisi, dan baris dengan jadwal aktif atau ST Mitra tidak dapat dihapus.
 
 ### Tahap 3 — Penjadwalan & Penerbitan ST
+- **Jalur ST Bersama Kontekstual *(Desktop — Edit Kegiatan / Matriks Translok)***: untuk pelatihan, rapat, atau briefing berskala tim (`Pegawai + Mitra`, khusus Pegawai, atau khusus Mitra dalam 1 ST), klik **Ajukan ST Bersama** langsung di header **Edit Kegiatan**, tab **Surat Tugas**, atau tab **Matriks Alokasi Translok** (termasuk *bulk action* **Ajukan ST Bersama (Terpilih)** dari baris Matriks). Peserta dapat diambil langsung dari Matriks, ditarik dari Rangkaian/Manmit + Pegawai tambahan, ditempel via **Paste dari Excel (campuran NIP/ID Sobat/Nama)**, atau dipilih manual, lalu diterbitkan menjadi **1 ST Bersama** (`1 grup_id`) beserta tombol cetak **PDF Bersama** langsung bila otomatis disetujui.
 - **Jalur Mitra *(Desktop — PJ)***: klik **Ajukan ST Mitra** dengan pilihan mode **Terpisah per Mitra** (`per_mitra`, 1 ST per Mitra) atau **Gabung ST Bersama per Lokasi** (`bersama_per_lokasi`, 1 `grup_id` & 1 nomor ST per lokasi yang sama) serta moda transportasi (otomatis `null` untuk `NON_SPPD`). ST Mitra maupun ST Bersama campuran (`PEGAWAI_MITRA`) yang dibuat manual melalui menu **Penugasan** juga otomatis ditautkan ke `alokasi_transloks.penugasan_mitra_id`. *(Bentrok antar-kegiatan Mitra sengaja belum diblokir.)*
 - **Pengajuan Manual (`PenugasanResource`)**: pilih **Kegiatan** terlebih dahulu; field **Jenis Surat Tugas** otomatis terisi dan terkunci mengikuti pengaturan kegiatan (kecuali kegiatan legacy dengan `jenis_surat_tugas_default = null`).
 - **Jalur Pegawai *(PWA Mobile atau Desktop)***:
@@ -69,6 +70,7 @@ flowchart TD
 
 ### Tahap 4 — Persetujuan Surat Tugas
 - Mengikuti `st_approval_mode` (dan `st_non_sppd_mode` untuk `NON_SPPD`).
+- Untuk pengajuan tim/kelompok (`grup_id` > 1 anggota), penyetuju di web Filament dapat meninjau seluruh anggota tim lewat modal **Lihat** dan menyetujui atau menolak seluruh grup sekaligus dalam 1 klik lewat aksi **Setujui Grup** / **Tolak Grup** (berbagi logika atomik dengan tautan *Quick Approval* WhatsApp).
 - Saat disetujui, direvisi, atau *quick-approve*, sistem mengunci baris Pegawai (`lockForUpdate`) dan mengecek ulang bentrok tanggal.
 - Penolakan (`tolak()`) atau pembatalan (`batalkan()`) otomatis menghapus baris `jadwal_transloks` terkait dan mengembalikan kuota, serta melepas tautan `penugasan_mitra_id` pada `alokasi_transloks` agar ST Mitra yang ditolak/dibatalkan dapat diajukan ulang.
 

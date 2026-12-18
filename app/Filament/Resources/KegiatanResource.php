@@ -365,6 +365,7 @@ class KegiatanResource extends Resource
     {
         return [
             RelationManagers\AlokasiTranslokRelationManager::class,
+            RelationManagers\PenugasansRelationManager::class,
         ];
     }
 

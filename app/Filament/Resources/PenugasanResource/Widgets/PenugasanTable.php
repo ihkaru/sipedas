@@ -50,17 +50,19 @@ class PenugasanTable extends BaseWidget
     }
     protected function getTableQuery(): Builder
     {
-        return Penugasan::query()
-            ->with([
-                'riwayatPengajuan',
-                'pegawai',
-                'mitra',
-                'pengaju',
-                'kegiatan',
-                'tujuanSuratTugas',
-                'suratTugas',
-                'plh',
-            ]);
+        return PenugasanResource::withGroupCounts(
+            Penugasan::query()
+                ->with([
+                    'riwayatPengajuan',
+                    'pegawai',
+                    'mitra',
+                    'pengaju',
+                    'kegiatan',
+                    'tujuanSuratTugas',
+                    'suratTugas',
+                    'plh',
+                ])
+        );
     }
     public function table(Table $table): Table
     {
@@ -83,7 +85,12 @@ class PenugasanTable extends BaseWidget
                         });
                     }),
                 TextColumn::make('jenisPetugas')
-                    ->label("Pegawai/Mitra"),
+                    ->label("Pegawai/Mitra")
+                    ->description(function (Penugasan $record): ?string {
+                        $count = (int) ($record->getAttribute('satu_grup_pengajuan_count') ?? 0);
+
+                        return $count > 1 ? "ST Bersama ({$count} org)" : null;
+                    }),
                 TextColumn::make('pengaju.nama')
                     ->label("Pengaju")
                     ->searchable()
@@ -116,7 +123,7 @@ class PenugasanTable extends BaseWidget
                     ->badge()
             ])
             ->defaultPaginationPageOption(10)
-            ->paginationPageOptions([5, 10, 25]);
+            ->paginationPageOptions([5, 10, 25, 50, 100]);
 
     }
 }
