@@ -27,9 +27,9 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 
 | Rencana Kerja / Dokumen | Deskripsi | Status |
 |:---|:---|:---:|
-| 📍 [**Roadmap Pengembangan Dokter-V**](docs/ROADMAP.md) | Visi multi-fase dari aplikasi lokal menuju platform multi-satker nasional. | **Active** |
-| 🚀 [**Rencana Pelaksanaan Fase 2**](docs/roadmap/phase-02/README.md) | Rencana aksi terinci: pemisahan invarian/varian, CLI setup wizard, dan modul satker. | **In Progress** |
-| 🏛️ [**Standar Arsitektur (GEMINI.md)**](GEMINI.md) | Pedoman rekayasa perangkat lunak, aturan invarian/varian, dan verification gauntlet. | **Active** |
+| 📍 [**Roadmap Pengembangan Dokter-V**](docs/ROADMAP.md) | Peta jalan strategis multi-fase (Fase `001`–`006`). | **Active** |
+| 📂 [**Katalog Fase & Modul Bernomor**](docs/roadmap/README.md) | Spesifikasi modular (`phase-002`, `phase-005`, `phase-006`, dst.). | **Active** |
+| 🏛️ [**Standar Arsitektur & Alur Kerja (GEMINI.md)**](GEMINI.md) | Pedoman rekayasa, protokol *Roadmap-First*, dan *Verification Gauntlet*. | **Active** |
 
 ---
 
@@ -37,6 +37,8 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 
 | Dokumen | Deskripsi |
 |:---|:---|
+| [Alur End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md) | Panduan operasional lengkap dari buat kegiatan, matriks kuota, laporan, SPTJM, hingga pengingat WA |
+| [Spesifikasi REST API PWA (`/api/pwa/*`)](docs/PWA_API.md) | Kontrak endpoint mobile companion berbasis Sanctum & SSO SAML *one-time code* |
 | [Dokumentasi Arsitektur Enterprise (arc42)](docs/architecture/01_introduction_and_goals.md) | Rancangan arsitektur lengkap dalam 12 seksi modular standar arc42 |
 | [Aturan Bisnis & Kontrak (Business Rules)](docs/BUSINESS_RULES.md) | Aturan bisnis untuk SPK, BAST, PPK, dan perhitungan tanggal |
 | [Standar Operasional Prosedur (SOP)](docs/SOP_DOKTER-V.md) | Alur kerja operasional harian kantor |

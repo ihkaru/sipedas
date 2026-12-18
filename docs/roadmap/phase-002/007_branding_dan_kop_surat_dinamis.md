@@ -14,7 +14,7 @@ Menyediakan mekanisme penggantian logo instansi, alamat kantor, dan kop naskah d
 ---
 
 ## 2. Masalah yang Diselesaikan
-Saat ini berkas template Blade naskah dinas cetak (seperti [`resources/views/surat_tugas/bersama/pdf.blade.php`](file:///home/ihza/Projects/sipedas/resources/views/surat_tugas/bersama/pdf.blade.php) yang memiliki lebih dari 2.700 baris) masih memuat beberapa string dan styling spesifik BPS Kabupaten Mempawah. Pengembang dari satker lain kesulitan menemukan bagian kop surat yang harus diubah dan berisiko merusak layout PDF dompdf yang sensitif.
+Saat ini berkas template Blade naskah dinas cetak (seperti [`resources/views/surat_tugas/bersama/pdf.blade.php`](../../../resources/views/surat_tugas/bersama/pdf.blade.php) yang memiliki lebih dari 2.700 baris) masih memuat beberapa string dan styling spesifik BPS Kabupaten Mempawah. Pengembang dari satker lain kesulitan menemukan bagian kop surat yang harus diubah dan berisiko merusak layout PDF dompdf yang sensitif.
 
 ---
 
@@ -37,5 +37,5 @@ Menyediakan field upload gambar di halaman Pengaturan:
 
 ## 4. Kriteria Keberhasilan (Acceptance Criteria)
 1. Seluruh PDF yang di-generate (Surat Tugas, SPPD, BAST, SPK) secara otomatis menampilkan kop surat dengan identitas satker yang aktif.
-2. Template PDF bersama ([`pdf.blade.php`](file:///home/ihza/Projects/sipedas/resources/views/surat_tugas/bersama/pdf.blade.php)) bersih dari nama satker hardcoded.
+2. Template PDF bersama ([`pdf.blade.php`](../../../resources/views/surat_tugas/bersama/pdf.blade.php)) bersih dari nama satker hardcoded.
 3. Cetak PDF tetap presisi 100% pada ukuran kertas standar F4/A4 tanpa pergeseran margin.

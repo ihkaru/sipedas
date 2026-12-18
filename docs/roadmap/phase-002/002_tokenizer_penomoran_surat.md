@@ -9,12 +9,12 @@
 ---
 
 ## 1. Sasaran Modul
-Menghapus seluruh string format nomor surat hardcoded (seperti `/61041/...` dan `/6104/...`) di [`app/Models/NomorSurat.php`](file:///home/ihza/Projects/sipedas/app/Models/NomorSurat.php) dan menggantinya dengan mesin evaluasi template (*token replacement engine*) yang dinamis dan dapat dikustomisasi per jenis naskah dinas.
+Menghapus seluruh string format nomor surat hardcoded (seperti `/61041/...` dan `/6104/...`) di [`app/Models/NomorSurat.php`](../../../app/Models/NomorSurat.php) dan menggantinya dengan mesin evaluasi template (*token replacement engine*) yang dinamis dan dapat dikustomisasi per jenis naskah dinas.
 
 ---
 
 ## 2. Masalah yang Diselesaikan
-Di dalam [`NomorSurat.php`](file:///home/ihza/Projects/sipedas/app/Models/NomorSurat.php):
+Di dalam [`NomorSurat.php`](../../../app/Models/NomorSurat.php):
 - Line 258: `$res = "B-$nomor" . $sub_nomor . "/61041/KP.650/$bulan/$tahun";` (Surat Tugas)
 - Line 294: `$res = "$nomor" . $sub_nomor . "/61041/PL.300/$bulan/$tahun";` (SPPD)
 - Line 312: `$res = "$nomor" . $sub_nomor . "/6104/BAST/$bulan/$tahun";` (BAST)

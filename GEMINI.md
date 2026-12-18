@@ -1,39 +1,35 @@
 # GEMINI.md — Architecture Standards, Development Protocol & Quality Gates
 
 > [!NOTE] **Repository Ground Truth & Naming Taxonomy**
-> - **Official Application Name**: **Dokter V** — Nama resmi dari **keseluruhan aplikasi dan platform** ini.
-> - **Repository Codename**: **SiPEDAS** — Nama lama historis yang saat ini **hanya berfungsi sebagai codename repositori** Git (`ihkaru/sipedas`).
-> - **Module Codename**: **Sipancong** — Hanyalah **codename internal untuk modul alur pengajuan & verifikasi pembayaran** keuangan (`app/Models/Sipancong/`, rute pembayaran).
-> - **Domain**: Tata Kelola Penugasan, Perjalanan Dinas (SPPD), Verifikasi Berkas Pembayaran Keuangan, dan Pembayaran Honor Mitra Statistik (SBM 2026) di lingkungan Badan Pusat Statistik (BPS).
-> - **Framework Roadmap**: [docs/ROADMAP.md](docs/ROADMAP.md) | [Rencana Pelaksanaan Fase 2](docs/roadmap/phase-02/README.md)
-> - **Portability Contract**: File ini berkomitmen 100% portabel dan bebas dari referensi path lokal maupun kredensial mesin tertentu.
+> - **Official Application Name**: **Dokter V** — Nama resmi dari keseluruhan aplikasi dan platform ini.
+> - **Repository Codename**: **SiPEDAS** — Nama historis yang hanya berfungsi sebagai codename repositori Git (`ihkaru/sipedas`).
+> - **Module Codename**: **Sipancong** — Codename internal untuk modul alur pengajuan & verifikasi pembayaran keuangan (`app/Models/Sipancong/`, rute `/a/pembayaran`).
+> - **Domain**: Tata Kelola Penugasan, Perjalanan Dinas (SPPD & Translok), Verifikasi Berkas Pembayaran Keuangan, dan Pembayaran Honor Mitra Statistik (PMK SBM 2026) di lingkungan Badan Pusat Statistik (BPS).
+> - **Rujukan Inti**: [Roadmap Pengembangan](docs/ROADMAP.md) | [Katalog Fase & Modul](docs/roadmap/README.md) | [Alur End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md) | [REST API PWA](docs/PWA_API.md)
+> - **Portability Contract**: File ini 100% portabel; seluruh tautan wajib relatif terhadap akar repositori, tanpa path mesin lokal maupun kredensial.
 
 ---
 
 ## 1. Arsitektur Inti: Pemisahan Invarian vs. Varian
 
-Aplikasi Dokter-V dirancang untuk dapat diadopsi oleh seluruh Satuan Kerja BPS Kabupaten/Kota di Indonesia. Setiap pengembangan fitur baru wajib mematuhi pemisahan berikut:
+Aplikasi Dokter-V dirancang agar dapat diadopsi oleh seluruh Satuan Kerja BPS di Indonesia melalui pemisahan tegas berikut:
 
-### 1.1 Komponen Invarian (Core Framework — Tidak Boleh Diubah per Satker)
+### 1.1 Komponen Invarian (*Core Framework*)
 1. **Workflows & State Machines**:
-   - Siklus hidup Surat Tugas: `DRAFT` $\rightarrow$ `DIKIRIM` $\rightarrow$ `DISETUJUI` / `PERLU_REVISI` / `DITOLAK` $\rightarrow$ `DICAIRKAN` / `DIBATALKAN`.
-   - Pipeline verifikasi berkas pembayaran: Bendahara Pengeluaran $\rightarrow$ Penguji SPM (PPSPM) $\rightarrow$ Pejabat Pembuat Komitmen (PPK) $\rightarrow$ Pencairan.
-   - Mode delegasi approval pimpinan (`st_approval_mode`: `delegasi_ppspm`, `kepala_only`, `ppspm_only`, `auto_approve`) dan kebijakan khusus Non-SPPD (`st_non_sppd_mode`: `auto_approve_notify` dengan notifikasi info Kasubbag TU, `follow_global`, `auto_approve_silent`).
-2. **Aturan Bisnis & Kepatuhan Regulasi**:
-   - Validasi batas maksimal honor bulanan mitra sesuai Peraturan Menteri Keuangan Standar Biaya Masukan (PMK SBM 2026).
-   - Konsolidasi kontrak bulanan untuk kegiatan survei dan kontrak per kegiatan untuk kegiatan sensus.
-   - *Single Source of Truth Date Anchoring*: Tanggal akhir penugasan menjadi jangkar tunggal untuk tanggal SPK, BAST, dan bulan honor.
-   - Algoritma pencegahan jadwal bertabrakan (*anti-schedule collision*).
-3. **Infrastruktur & Notifikasi**:
-   - Adapter WhatsApp Notifier dengan normalisasi nomor telepon (`628...`) dan sistem preferensi opt-out per user/event.
-   - Defensive bootstrapping: pemeriksaan `class_exists()` untuk package opsional (misal: Sentry) guna mencegah fatal crash loop.
-   - Kebijakan rotasi log wajib `daily` dengan pemangkasan otomatis file log >50MB.
+   - Siklus hidup Surat Tugas: `DRAFT` -> `DIKIRIM` -> `DISETUJUI` / `PERLU_REVISI` / `DITOLAK` -> `DICETAK` -> `DIKUMPULKAN` -> `DICAIRKAN` / `DIBATALKAN`.
+   - Pipeline verifikasi pembayaran (Sipancong): Bendahara Pengeluaran -> PPSPM -> PPK -> Pencairan.
+   - Mode delegasi approval pimpinan (`st_approval_mode`) dan kebijakan Non-SPPD (`st_non_sppd_mode`: `auto_approve_notify`, `follow_global`, `auto_approve_silent`).
+2. **Aturan Bisnis, Translok, & *Single Source of Truth***:
+   - Validasi batas honor bulanan mitra sesuai PMK SBM 2026, konsolidasi kontrak bulanan survei vs per-kegiatan sensus, dan *Date Anchoring* pada tanggal akhir penugasan.
+   - **SSOT Translok & Perjadin**: `jadwal_transloks` adalah *pointer* jadwal ringan (tanpa kolom foto/GPS); `laporan_perjadins` adalah satu-satunya penyimpanan foto, GPS aktual, laporan, tenggat 1 bulan, SPTJM, dan dispensasi PPK.
+   - **Anti-Dobel-Translok Pegawai**: pemblokiran keras per tanggal kalender lintas seluruh jenis SPPD dan `NON_SPPD` ber-translok *(Mitra dikecualikan sampai mekanisme verifikasi tanggal visum Mitra ditetapkan)*.
+3. **API Isolation & Notifikasi**:
+   - `/api/pwa/*` memakai Sanctum ber-ability `['pwa']` dengan otorisasi kepemilikan NIP/peran ketat dan **ditolak (`403`)** pada `/api/v1/*` (yang khusus integrasi/agent).
+   - Gateway `WhatsappNotifier` (teks + *deep link*, normalisasi `628...`, preferensi opt-out, *toggle* per event, serta pemisahan teks SPPD vs `NON_SPPD` agar `NON_SPPD` tidak menyinggung visum).
+   - Defensive bootstrapping (`class_exists()` untuk library opsional) dan rotasi log `daily` dengan pemangkasan otomatis file >50MB.
 
-### 1.2 Komponen Varian (Konfigurasi Satker — Dikelola via Config & DB)
-1. **Identitas Satker**: Kode 4 digit BPS (`SATKER_KODE`), nama instansi, level (`kako`/`provinsi`), nama kabupaten/kota, ibu kota kedudukan, logo, dan kop surat.
-2. **Pejabat Definitif & PLH**: NIP Kepala Satker, NIP Kasubbag TU, NIP PPK, dan NIP Bendahara.
-3. **Master Wilayah & Rute**: Daftar kecamatan, kelurahan/desa, dan SLS lokal serta preset rute transport lokal.
-4. **Data Master**: Database pegawai organik dan mitra statistik lokal.
+### 1.2 Komponen Varian (*Konfigurasi Satker via `config/satker.php` & DB*)
+- Identitas satker (`SATKER_KODE`, nama, level `kako`/`provinsi`, ibu kota, kop surat), pejabat definitif & PLH, master wilayah & preset rute lokal, serta master pegawai & mitra.
 
 ---
 
@@ -41,101 +37,91 @@ Aplikasi Dokter-V dirancang untuk dapat diadopsi oleh seluruh Satuan Kerja BPS K
 
 ```text
 ├── app/
+│   ├── Console/Commands/        # CLI & scheduled tasks (satker:init, perjadin:remind-deadlines)
 │   ├── Filament/                # Antarmuka Admin & Dashboard (Filament v5)
-│   │   ├── Pages/               # Halaman khusus (Pengaturan, LaporanPerjadinPage, dll)
-│   │   └── Resources/           # CRUD Resources (Penugasan, Mitra, Honor, Pembayaran)
+│   │   ├── Pages/               # Pengaturan, LaporanPerjadinPage, dll.
+│   │   └── Resources/           # Kegiatan, Penugasan, JadwalTranslok, Mitra, Honor, Pembayaran
 │   ├── Http/
-│   │   ├── Controllers/Api/     # REST API & AI Skill Endpoints
-│   │   └── Middleware/          # Auth, ApiKey, CSRF, SAML Proxy
-│   ├── Models/                  # Eloquent Entities & Domain Aggregates
-│   │   ├── Penugasan.php        # State machine persetujuan & otorisasi tugas
-│   │   ├── NomorSurat.php       # Mesin penomoran surat resmi BPS
-│   │   ├── PresetRutePerjadin.php # Rute perjalanan dinas & estimasi waktu
-│   │   ├── Sipancong/           # Model entitas verifikasi berkas pembayaran
-│   │   └── User.php             # Akun, role, dan relasi pegawai
-│   ├── Services/                # Domain & Application Logic
-│   │   ├── SuratTugas/          # Layanan validasi, penerbitan, & notifikasi tugas
-│   │   ├── AIService.php        # Integrasi LPD AI penyusunan laporan dinas
-│   │   ├── HonorService.php     # Perhitungan & pembatasan honor SBM
-│   │   └── WhatsappNotifier.php # Gateway notifikasi WA multi-provider
+│   │   ├── Controllers/Api/     # REST API Agent (/api/v1/*) & Mobile Companion (/api/pwa/*)
+│   │   ├── Middleware/          # Auth, ApiKeyMiddleware, EnsurePwaToken, SAML
+│   │   └── Resources/Api/       # JsonResource untuk /api/v1 dan /api/pwa
+│   ├── Models/                  # Eloquent Entities (Penugasan, JadwalTranslok, LaporanPerjadin, Sipancong/, dll.)
+│   ├── Services/                # Domain Logic (SuratTugas/, LaporanPerjadinService, PerjadinDeadlineService, WhatsappNotifier)
 │   └── Supports/Constants.php   # Konstanta global status, jenis tugas, & peran
-├── config/                      # Konfigurasi aplikasi & satker
+├── config/                      # satker.php, dokter_v.php, pwa.php, cors.php, sanctum.php
 ├── database/                    # Migrasi, factories, dan seeders
-├── docker/                      # Caddyfile dan konfigurasi PHP OPcache
-├── docs/                        # Dokumentasi resmi
-│   ├── ROADMAP.md               # Roadmap multi-fase Dokter-V
-│   ├── roadmap/                 # Rencana kerja bernomor per paket folder (phase-01/, phase-02/, dst)
-│   └── architecture/            # Dokumentasi arsitektur enterprise arc42 (01_ s.d. 12_)
-├── routes/                      # Web, API, dan Console scheduled tasks
-└── tests/                       # Unit dan Feature test suite
+├── docs/
+│   ├── ROADMAP.md               # Indeks eksekutif roadmap multi-fase
+│   ├── WORKFLOW_TRANSLOK_PERJADIN.md # Panduan alur E2E Translok, Laporan, & PWA
+│   ├── PWA_API.md               # Kontrak REST API /api/pwa/*
+│   ├── roadmap/                 # Paket fase bernomor 3 digit (phase-001/..phase-999/, templates/)
+│   └── architecture/            # Dokumentasi arsitektur arc42 (01_ s.d. 12_)
+├── routes/                      # web.php, api.php, console.php
+└── tests/                       # Unit & Feature test suite (Laravel 13 + PHPUnit)
 ```
 
 ---
 
-## 3. Standar Rekayasa Perangkat Lunak (Engineering Standards)
+## 3. Protokol Alur Kerja Pengembangan (*Roadmap-First* — Wajib)
 
-1. **Prinsip SOLID & Single Responsibility (SRP)**:
-   - Pisahkan logika kalkulasi/bisnis dari controller dan Livewire component ke dalam Service classes (`app/Services/`).
-   - Tidak meletakkan query SQL mentah atau HTTP client eksternal langsung di dalam komponen UI.
-2. **Fail-Fast & Zero Silent Fallbacks**:
-   - Jika ada method atau kontrak yang belum terimplementasi, lemparkan typed exception eksplisit, jangan mengembalikan nilai *dummy/silent fake*.
-3. **Stateless & Hermetic Testing**:
-   - Seluruh pengujian otomatis di `tests/` wajib dapat dieksekusi secara terisolasi tanpa bergantung pada urutan atau modifikasi data persisten produksi.
-   - Pengujian penugasan dan surat tugas menggunakan transaksi in-memory SQLite (`:memory:`).
-4. **Pencegahan Pembengkakan Storage (Storage Safety)**:
-   - Konfigurasi log default menggunakan `LOG_STACK=daily` dengan `LOG_DAILY_DAYS=14`.
-   - File log berukuran >50MB wajib dipangkas (*truncate*) otomatis melalui `docker-entrypoint.sh` saat container start dan melalui schedule harian di [routes/console.php](routes/console.php).
-5. **Optimalisasi Build Docker & Invarian Deployment Coolify (SLA Maksimal 10 Menit)**:
-   > [!IMPORTANT] **Batasan Teknis Deployment (SLA $\le 10$ Menit)**
-   > Total durasi proses build Docker multi-stage hingga kontainer berstatus sehat (*healthy*) di Coolify **dibatasi secara ketat maksimal 10 menit** (target optimal: $\le 2-3$ menit untuk cold build dan $\le 30-60$ detik untuk cached build). Pelanggaran batas ini menandakan anomali cache-busting atau network stalling yang wajib dicegah melalui aturan berikut:
-   - **Sinkronisasi Cache Mount Composer**: `COMPOSER_CACHE_DIR=/tmp/cache` wajib dideklarasikan secara eksplisit di Stage 1 (`composer-builder`) agar sejalan dengan `--mount=type=cache,target=/tmp/cache`. Tanpa ini, Composer default ke `/root/.cache/composer` dan mengabaikan BuildKit cache (0% cache hit).
-   - **Penangguhan Autoloader di Stage 1 (`--no-autoloader`)**: Stage 1 murni mengunduh dan mengekstrak pustaka. Autoloader tidak boleh di-generate di Stage 1 karena `pre-autoload-dump` terlewati saat `--no-scripts` aktif, memicu pemindaian lambat ke 36.282 berkas `google/apiclient-services`. Autoloader tunggal teroptimasi di-generate pada Stage 5 (`prod`).
-   - **Pemangkasan 328 Service Google API**: Jalankan pemangkasan berkas di Stage 1 via `find vendor/google/apiclient-services/src -mindepth 1 -maxdepth 1 ! -name 'Sheets*' ! -name 'Drive*' -exec rm -rf {} +` agar vendor tetap ramping dan `composer dump-autoload` di Stage 5 tuntas dalam ~3 detik.
-   - **Ketahanan Jaringan & Exit Code 100 (`TransportException`)**: Gunakan fallback retry `|| (sleep 5 && composer install ...)` untuk mengatasi fluktuasi koneksi WAN saat mengunduh package dari GitHub/Packagist.
-   - **Pinning Statis `install-php-extensions`**: Wajib menggunakan rilis bertag statis (misal: `releases/download/2.12.6/install-php-extensions`), dilarang menggunakan URL `/releases/latest/` untuk mencegah pembatalan cache layer Docker saat Coolify melakukan build dengan `--pull`.
+Setiap pengembang dan agen AI **wajib** mengikuti alur kerja berikut saat merencanakan atau mengerjakan fitur baru:
+
+1. **Mulai dari Roadmap**: Baca [docs/ROADMAP.md](docs/ROADMAP.md) dan [docs/roadmap/README.md](docs/roadmap/README.md) sebelum merancang atau mengubah kode fitur besar.
+2. **Rencanakan dalam Fase & Modul Bernomor 3 Digit**:
+   - Gunakan format `docs/roadmap/phase-NNN/` (`001`–`999`) dan berkas modul `MMM_<slug>.md` (`001`–`999`) memakai template di `docs/roadmap/templates/`.
+   - *Pengecualian*: perbaikan bug terisolasi atau typo kecil tidak perlu membuat fase baru, cukup merujuk modul/dokumen terkait bila ada.
+3. **Jaga Hierarki Tunggal (*No Duplication*)**:
+   - Spesifikasi teknis detail hanya ditulis di `phase-NNN/MMM_<slug>.md`.
+   - Ringkasan fase dan matriks modul hanya di `phase-NNN/README.md`.
+   - Indeks eksekutif lintas fase hanya di `docs/ROADMAP.md`.
+   - Aturan arsitektur permanen hanya di `GEMINI.md`.
+4. **Nomor Fase Imutabel**: Jangan pernah mengubah atau menggeser nomor `phase-NNN/` yang sudah ada; gunakan kolom **Prioritas Eksekusi** untuk mengatur urutan pengerjaan.
+5. **Sinkronkan Dokumen Operasional & Kontrak**: Bila perubahan memengaruhi alur kerja atau API, perbarui [docs/WORKFLOW_TRANSLOK_PERJADIN.md](docs/WORKFLOW_TRANSLOK_PERJADIN.md), [docs/PWA_API.md](docs/PWA_API.md), atau [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) dalam pekerjaan yang sama.
+6. **Perbarui Status Siklus Hidup**: Setelah lulus *Verification Gauntlet*, perbarui status modul/fase (`PROPOSED` -> `ACCEPTED` -> `IN_PROGRESS` -> `COMPLETED`).
+7. **Portabilitas Dokumen**: Di dalam `GEMINI.md` dan `docs/`, gunakan hanya tautan relatif repositori; dilarang keras menulis `file:///...` atau menyertakan kredensial.
 
 ---
 
-## 4. Gerbang Kualitas & Perintah Verifikasi (Verification Gauntlet)
+## 4. Standar Rekayasa Perangkat Lunak
 
-Setiap pengembang atau agen CI wajib memverifikasi kode dengan perintah-perintah berikut sebelum melakukan commit/push:
+1. **SOLID & Single Responsibility (SRP)**: Pisahkan logika bisnis dari controller dan Livewire/Filament ke dalam `app/Services/`.
+2. **Fail-Fast & Zero Silent Fallbacks**: Lemparkan typed exception eksplisit untuk kondisi tidak valid; hindari *silent fake*.
+3. **Stateless & Hermetic Testing**: Seluruh test di `tests/` harus berjalan terisolasi di SQLite `:memory:` tanpa menyentuh data produksi. Jika versi PHP host berbeda dari requirement `composer.json` (`^8.3|^8.4`), jalankan `php`/`artisan`/`phpstan`/`pint` di dalam container `app` (`docker compose -f docker-compose.dev.yml exec -T app ...`).
+4. **Storage Safety & Scheduler**: Gunakan `LOG_STACK=daily` (`LOG_DAILY_DAYS=14`) dengan auto-truncate log >50MB, dan pastikan lingkungan produksi (Coolify) menjalankan `php artisan schedule:run` setiap menit.
+5. **Invarian Build Docker & Coolify (SLA <= 10 Menit)**:
+   - Pertahankan `COMPOSER_CACHE_DIR=/tmp/cache` selaras dengan `--mount=type=cache,target=/tmp/cache` di Stage 1 (`composer-builder`).
+   - Tangguhkan autoloader di Stage 1 (`--no-autoloader`), pangkas `vendor/google/apiclient-services/src` (sisakan `Sheets*` & `Drive*`), dan generate autoloader tunggal di Stage 5 (`prod`).
+   - Gunakan retry fallback untuk `composer install` dan pin versi statis `install-php-extensions` (hindari `/releases/latest/`).
 
-### Menjalankan Seluruh Unit & Feature Test:
+---
+
+## 5. Gerbang Kualitas & Perintah Verifikasi (*Verification Gauntlet*)
+
 ```bash
+# Seluruh unit & feature test
 php artisan test
-```
 
-### Menjalankan Pengujian Spesifik Surat Tugas & Delegasi Approval:
-```bash
-php artisan test --filter=SuratTugasApprovalDelegationTest
-```
+# Pengujian fokus Translok, API PWA, & Approval
+php artisan test tests/Feature/Api/PwaApiTest.php tests/Feature/Api/LaporanPerjadinApiTest.php tests/Feature/Api/PenugasanApiTest.php tests/Unit/SuratTugasApprovalDelegationTest.php
 
-### Menjalankan Pengujian API Feature Penugasan:
-```bash
-php artisan test tests/Feature/Api/PenugasanApiTest.php
-```
+# Pemeriksaan statis tipe data (PHPStan Level 5)
+./vendor/bin/phpstan analyse --memory-limit=2G --no-progress
 
-### Menjalankan Pemeriksaan Statis Tipe Data (PHPStan Level 5):
-```bash
-./vendor/bin/phpstan analyse --memory-limit=2G
-```
-
-### Memeriksa Kerapian Kode (Laravel Pint):
-```bash
+# Kerapian kode (Laravel Pint)
 ./vendor/bin/pint --test
-```
 
-### Menjalankan Lingkungan Lokal via Docker Compose:
-```bash
+# Lingkungan pengembangan lokal
 docker compose -f docker-compose.dev.yml up -d
 ```
 
 ---
 
-## 5. Rujukan Dokumen Penting
+## 6. Rujukan Dokumen Penting
+
 - [Roadmap Pengembangan Dokter-V](docs/ROADMAP.md)
-- [Katalog Rencana Pelaksanaan & Standar Roadmap](docs/roadmap/README.md)
-- [Rencana Pelaksanaan Fase 2: Generalisasi Framework Multi-Satker](docs/roadmap/phase-02/README.md)
-- [Arsitektur Sistem arc42 (01 Pengantar s.d. 12 Glosarium)](docs/architecture/01_introduction_and_goals.md)
+- [Katalog Fase & Modul Bernomor](docs/roadmap/README.md)
+- [Alur Kerja End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md)
+- [Spesifikasi REST API PWA](docs/PWA_API.md)
+- [Arsitektur Sistem arc42](docs/architecture/01_introduction_and_goals.md)
 - [Aturan Bisnis & Kontrak Keuangan](docs/BUSINESS_RULES.md)
 - [Panduan Produksi & Deployment](PRODUCTION_GUIDE.md)

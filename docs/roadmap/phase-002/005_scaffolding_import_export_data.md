@@ -69,7 +69,7 @@ Pejabat inti merupakan pemegang kewenangan hukum (*statutory authority*) dalam p
 | **Bendahara** | Bendahara Pengeluaran | Verifikator berkas awal di Sipancong dan pemegang kas pencairan | `bendahara` |
 
 #### A. Format & Lokasi Penyimpanan:
-Dikonfigurasi melalui environment `.env` atau berkas [`config/satker.php`](file:///home/ihza/Projects/sipedas/config/satker.php):
+Dikonfigurasi melalui environment `.env` atau berkas [`config/satker.php`](../../../config/satker.php):
 ```env
 # Path: .env (di root repositori)
 SATKER_KODE=3204

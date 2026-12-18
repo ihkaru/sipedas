@@ -14,7 +14,7 @@ Menyediakan satu sumber kebenaran tunggal (*Single Source of Truth* / SSOT) untu
 ---
 
 ## 2. Masalah yang Diselesaikan
-Saat ini, identitas kantor (seperti nama instansi "BPS Kabupaten Mempawah", kode satker `6104`, level `KAKO`, dan provinsi "Kalimantan Barat") tersebar secara terpisah di tabel database `pengaturans`, seeder, dan string statis pada halaman tampilan (misal pada halaman [Login.php](file:///home/ihza/Projects/sipedas/app/Filament/Pages/Auth/Login.php)). Satker lain yang mengkloning repositori ini kesulitan menemukan di mana saja identitas kantor harus diubah.
+Saat ini, identitas kantor (seperti nama instansi "BPS Kabupaten Mempawah", kode satker `6104`, level `KAKO`, dan provinsi "Kalimantan Barat") tersebar secara terpisah di tabel database `pengaturans`, seeder, dan string statis pada halaman tampilan (misal pada halaman [Login.php](../../../app/Filament/Pages/Auth/Login.php)). Satker lain yang mengkloning repositori ini kesulitan menemukan di mana saja identitas kantor harus diubah.
 
 ---
 
