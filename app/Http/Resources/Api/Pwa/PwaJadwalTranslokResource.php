@@ -46,6 +46,17 @@ class PwaJadwalTranslokResource extends JsonResource
         $canManage = TranslokScheduleService::canManageSchedule($user, $this->resource);
         $canRescheduleOrCancel = $canManage && TranslokScheduleService::canRescheduleOrCancel($this->resource);
 
+        $grupCount = 1;
+        if ($penugasan) {
+            $rawCount = $penugasan->getAttribute('satu_grup_pengajuan_count');
+            if ($rawCount !== null) {
+                $grupCount = max(1, (int) $rawCount);
+            } elseif (! empty($penugasan->grup_id)) {
+                $grupCount = max(1, $penugasan->satuGrupPengajuan()->count());
+            }
+        }
+        $isBersama = $grupCount > 1;
+
         return [
             'id' => $this->id,
             'alokasi_translok_id' => $this->alokasi_translok_id,
@@ -72,16 +83,22 @@ class PwaJadwalTranslokResource extends JsonResource
             'is_overdue_deadline' => $this->isOverdueDeadline(),
             'penugasan' => $penugasan ? [
                 'id' => $penugasan->id,
+                'grup_id' => $penugasan->grup_id,
+                'grup_member_count' => $grupCount,
+                'is_surat_tugas_bersama' => $isBersama,
                 'surat_tugas_id' => $penugasan->surat_tugas_id,
                 'nomor_st' => $penugasan->suratTugas?->nomor_surat_tugas,
                 'nomor_spd' => $penugasan->suratPerjadin?->nomor_surat_perjadin,
                 'jenis_surat_tugas' => $penugasan->jenis_surat_tugas,
                 'jenis_surat_tugas_label' => Constants::JENIS_SURAT_TUGAS_OPTIONS[$penugasan->jenis_surat_tugas] ?? $penugasan->jenis_surat_tugas,
+                'requires_visum' => TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas),
                 'status' => $penugasanStatus,
                 'status_label' => $penugasanStatus ? (Constants::STATUS_PENGAJUAN_OPTIONS[$penugasanStatus] ?? $penugasanStatus) : null,
                 'tgl_mulai_tugas' => $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null,
                 'tgl_akhir_tugas' => $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString() : null,
                 'is_single_day' => $isSingleDay,
+                'url_cetak' => $isBersama ? url("/cetak/penugasan-bersama/{$penugasan->id}") : url("/cetak/penugasan/{$penugasan->id}"),
+                'url_cetak_bersama' => url("/cetak/penugasan-bersama/{$penugasan->id}"),
             ] : null,
             'laporan' => [
                 'sudah_dibuat' => $laporan !== null,

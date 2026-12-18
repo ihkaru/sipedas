@@ -8,10 +8,11 @@
 
 | Domain / Tugas | Dokter V (Filament Desktop) | PWA (`dokterv.dvlpid.my.id`) |
 |:---|:---:|:---:|
-| Buat & edit `Kegiatan` (`has_translok`, `target_pengumpulan_at`, level lokasi) | **Ya (Utama)** | Tidak (baca daftar via `/master/kegiatan`) |
+| Buat & edit `Kegiatan`, `Rangkaian` (`kegiatan_manmits`), `Duplikat Kegiatan` (`1 Kegiatan = 1 Jenis ST`) | **Ya (Utama)** | Tidak (baca daftar via `/master/kegiatan`) |
 | Susun Matriks Alokasi Translok (Excel paste, impor Manmit, atur kuota) | **Ya (Utama)** | Tidak |
-| Ajukan Surat Tugas **Mitra** & pengelolaan honor/SPK/BAST | **Ya (Utama)** | Tidak |
-| Lihat sisa kuota & **Isi Tanggal Turun Lapangan** (Pegawai) | Ya (cadangan) | **Ya (Utama — Mobile)** |
+| Ajukan **ST Bersama** campuran (`Matriks` / `Manmit` / `Paste Excel`), ST **Mitra**, & **Setujui/Tolak Grup** | **Ya (Utama)** | Tidak |
+| Lihat sisa kuota & **Isi Tanggal Turun Lapangan** (Pegawai Matriks) | Ya (cadangan) | **Ya (Utama — Mobile)** |
+| Pantau ST Non-Matriks / **ST Bersama** / Luar Kota di Beranda & **Lengkapi Laporan/Foto GPS** | Ya | **Ya (Utama — Mobile)** |
 | **Ubah Tanggal (`reschedule`) / Batalkan** ST 1 hari (`DIKIRIM`/`PERLU_REVISI`) | Ya | **Ya (Utama — Mobile)** |
 | Tandai **Visum Dicap** saat di desa/kecamatan | Ya | **Ya (Utama — 1 Tap)** |
 | **Ambil Foto GPS Lapangan**, susun & AI polish **Laporan Perjadin** | Ya | **Ya (Utama — Kamera + GPS)** |
@@ -80,7 +81,7 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
 | `/dispensasi` | `T9` *(PPK saat ada pengajuan telat)* | Daftar antrean `MENUNGGU_PPK` + tombol `Setujui` / `Tolak`. |
 
 **URL Cetak Resmi Backend** *(buka dengan `<a target="_blank" rel="noopener">` ke domain backend, jangan fetch lewat JSON)*:
-- Surat Tugas / SPD: `${API_BASE}/cetak/penugasan/{penugasan_id}` (atau `/cetak/penugasan-bersama/{penugasan_id}`)
+- Surat Tugas / SPD: gunakan `dokumen.surat_tugas.url_cetak_efektif` (pada `PwaPenugasan`) atau `penugasan.url_cetak` (pada `PwaJadwalTranslok`) — backend otomatis memilih `${API_BASE}/cetak/penugasan-bersama/{penugasan_id}` bila anggota grup > 1, atau `${API_BASE}/cetak/penugasan/{penugasan_id}` bila tunggal.
 - Laporan Perjadin PDF F4: `${API_BASE}/cetak/laporan-perjadin/{penugasan_id}?format=pdf`
 - SPTJM Keterlambatan PDF F4: `${API_BASE}/cetak/laporan-perjadin/{penugasan_id}/sptjm?format=pdf`
 
@@ -95,6 +96,9 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
 - **`422`**: Render pesan `errors` di bawah field terkait (atau alert banner jika error kuota/bentrok).
 - **Idempotency**: Kirim header `Idempotency-Key: <uuid>` pada `POST/PUT/PATCH /penugasan/{id}/laporan-perjadin` untuk mencegah pengiriman ganda saat sinyal seluler putus-nyambung.
 - **Catatan Perilaku Kontrak**:
+  - `GET /api/pwa/dashboard` mengembalikan `upcoming_jadwals` (jadwal Matriks) dan `upcoming_penugasans` (ST Perjadin/Translok non-Matriks seperti Pelatihan Hotel, Luar Kota, ST Bersama) tanpa duplikasi.
+  - `GET /api/pwa/penugasan?scope=mine` hanya menampilkan penugasan milik pengguna (`nip = user`); gunakan `scope=pj` untuk memantau kegiatan yang dipimpin atau `include_submitted=true` jika ingin melihat pengajuan buatan sendiri untuk orang lain.
+  - Setiap Pegawai dalam **ST Bersama** mengisi **1 laporan perjadin per `penugasan_id`** miliknya sendiri.
   - `PATCH /api/pwa/jadwal-translok/{id}/reschedule` hanya mengubah `tanggal` (lokasi dan transportasi mengikuti jadwal sebelumnya).
   - `POST /api/pwa/jadwal-translok/{id}/visum-stamped` bersifat satu arah (belum tersedia endpoint *undo*).
   - `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` mengirim JSON body `{"path": "..."}` (pastikan wrapper HTTP tidak membuang body pada request `DELETE`).

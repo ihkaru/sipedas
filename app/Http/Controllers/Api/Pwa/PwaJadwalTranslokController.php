@@ -78,10 +78,9 @@ class PwaJadwalTranslokController extends Controller
         $query = JadwalTranslok::query()->with([
             'kegiatan',
             'alokasiTranslok.pegawai',
-            'penugasan.suratTugas',
-            'penugasan.suratPerjadin',
-            'penugasan.riwayatPengajuan',
-            'penugasan.laporanPerjadin',
+            'penugasan' => fn ($q) => $q
+                ->with(['suratTugas', 'suratPerjadin', 'riwayatPengajuan', 'laporanPerjadin'])
+                ->withCount('satuGrupPengajuan'),
         ]);
 
         JadwalTranslok::applyActiveFilter($query);
@@ -340,10 +339,9 @@ class PwaJadwalTranslokController extends Controller
         return JadwalTranslok::with([
             'kegiatan',
             'alokasiTranslok.pegawai',
-            'penugasan.suratTugas',
-            'penugasan.suratPerjadin',
-            'penugasan.riwayatPengajuan',
-            'penugasan.laporanPerjadin',
+            'penugasan' => fn ($q) => $q
+                ->with(['suratTugas', 'suratPerjadin', 'riwayatPengajuan', 'laporanPerjadin'])
+                ->withCount('satuGrupPengajuan'),
         ])->find($id);
     }
 }

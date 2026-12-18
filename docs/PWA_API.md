@@ -111,3 +111,9 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 - `GET /api/pwa/master/wilayah?level=kabkot|kecamatan|desa&kec_id=&q=`
 - `GET /api/pwa/master/preset-rute?kecamatan=&include_visum_sppd=1`
 - `GET /api/pwa/master/kegiatan?has_translok=1&active_only=0&q=&per_page=30`
+
+### Pembaruan Sinkronisasi Fase 010 (Aditif / *Non-Breaking*)
+- `GET /api/pwa/dashboard` menambahkan `upcoming_penugasans` untuk menampilkan ST SPPD atau `NON_SPPD` ber-translok aktif/mendatang di luar `jadwal_transloks` (mis. Pelatihan Hotel `Paket Meeting`, Perjadin Luar Kota, ST Bersama).
+- `GET /api/pwa/penugasan?scope=mine` kini ketat memfilter `nip = user` (opsional `include_submitted=true` bila ingin menyertakan pengajuan yang dibuat untuk orang lain).
+- `PwaAlokasiTranslokResource` menyertakan `rangkaian_nama`, `requires_visum`, `requires_transportasi`, dan `default_transportasi` (fallback level lokasi: `LEVEL_PENUGASAN_KECAMATAN`).
+- `PwaPenugasanResource` dan `PwaJadwalTranslokResource` menyertakan metadata tim (`grup_member_count`, `is_surat_tugas_bersama`, `requires_visum`, dan `url_cetak_efektif` / `url_cetak` yang otomatis memilih `/cetak/penugasan-bersama/{id}` bila anggota > 1).

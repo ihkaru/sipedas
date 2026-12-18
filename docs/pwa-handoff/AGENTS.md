@@ -31,10 +31,13 @@
    - Jangan meminta atau menyimpan `DOKTER_V_API_KEY` atau secret backend pada variabel `VITE_*` — PWA adalah *public client* di browser.
    - Jangan *hardcode* URL IdP/rIDM atau memanggil IdP langsung dari PWA — selalu gunakan `data.sso_start_url` dari `GET /api/pwa/auth/config` dengan navigasi browser penuh (`window.location.assign`).
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
-   - **Jangan bangun di PWA**: CRUD Kegiatan, Matriks Excel Paste/Impor Manmit, Pengajuan ST Mitra, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
-   - Dokumen cetak PDF resmi (Surat Tugas/SPPD, Laporan Perjadin PDF, SPTJM PDF) dibuka di tab baru dari URL backend (`/cetak/...`).
-4. **Aturan Teks `NON_SPPD` vs `SPPD`**:
-   - Bila `jenis_surat_tugas === "NON_SPPD"`, UI **dilarang** menampilkan kata `"visum"`, `"cap desa"`, `"SPD"`, atau tombol **"Visum Dicap"**.
+   - **Jangan bangun di PWA**: CRUD Kegiatan, `Rangkaian` (`kegiatan_manmits`), Matriks Excel Paste/Impor Manmit, Pengajuan ST Bersama/Mitra, Approval ST Grup, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
+   - **Invarian `1 Kegiatan = 1 Jenis ST`**: Jenis ST sudah dikunci pada `Kegiatan` di Desktop; PWA hanya menampilkan label read-only (`jenis_surat_tugas_label`) dan tidak menampilkan dropdown pemilih jenis ST.
+   - Dokumen cetak PDF resmi dibuka di tab baru dari URL backend (`dokumen.surat_tugas.url_cetak_efektif` atau `penugasan.url_cetak` agar otomatis memilih `/cetak/penugasan-bersama/{id}` saat ST Bersama).
+4. **Aturan Teks `NON_SPPD`, `TANPA_LOKASI`, & ST Bersama**:
+   - Bila `requires_visum === false` (`jenis_surat_tugas === "NON_SPPD"`), UI **dilarang** menampilkan kata `"visum"`, `"cap desa"`, `"SPD"`, atau tombol **"Visum Dicap"**.
+   - Bila `requires_transportasi === false` (`NON_SPPD` atau `LEVEL_PENUGASAN_TANPA_LOKASI`), sembunyikan dropdown transportasi dan kirim `null` (default `level_lokasi_pegawai` adalah `LEVEL_PENUGASAN_KECAMATAN`).
+   - Tab `/laporan` memanggil `GET /api/pwa/penugasan?scope=mine&perjadin_only=true` secara default (`scope=mine` strictly `nip = user`), dengan toggle opsional `perjadin_only=false`. Setiap Pegawai dalam **ST Bersama** mengisi 1 laporan per `penugasan_id` miliknya sendiri.
 5. **Perhatikan Ejaan Enum Backend (`Constants.php`)**:
    - `PERJALAN_DINAS_DALAM_KOTA` *(hanya satu `AN` pada `PERJALAN`)* — jangan tulis `PERJALANAN_DINAS_DALAM_KOTA`!
    - `PERJALANAN_DINAS_LUAR_KOTA` dan `PERJALANAN_DINAS_PAKET_MEETING` *(memakai `PERJALANAN`)*.
@@ -65,4 +68,4 @@
 - [specs/02-ui-design-system.md](specs/02-ui-design-system.md) — Komponen UI, aksesibilitas lapangan, kompresi foto, & microcopy
 - [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) — Konfigurasi `.env`, PWA manifest/SW, Dockerfile, Nginx, & deploy Coolify
 - [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) — Milestone `M0`–`M5` & prompt eksekusi AGY CLI
-- [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) — Alur end-to-end Matriks Translok, peta reminder `T1`–`T9`, & skenario QA staging
+- [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) — Alur end-to-end 2 pintu masuk × 4 fase (Desktop ↔ PWA), peta reminder `T1`–`T9`, & skenario `QA-01`–`QA-12`

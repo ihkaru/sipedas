@@ -41,7 +41,7 @@ class PwaAlokasiTranslokController extends Controller
         $today = now()->toDateString();
 
         $query = AlokasiTranslok::query()
-            ->with(['kegiatan', 'pegawai'])
+            ->with(['kegiatan.kegiatanManmit', 'pegawai'])
             ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
             ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
             ->whereHas('kegiatan', function (Builder $q) use ($activeOnly, $today): void {
@@ -96,7 +96,7 @@ class PwaAlokasiTranslokController extends Controller
         $user->loadMissing('pegawai');
         $nip = $user->pegawai?->nip;
 
-        $alokasi = AlokasiTranslok::with(['kegiatan', 'pegawai'])
+        $alokasi = AlokasiTranslok::with(['kegiatan.kegiatanManmit', 'pegawai'])
             ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
             ->find($id);
 
@@ -123,10 +123,9 @@ class PwaAlokasiTranslokController extends Controller
                 ->with([
                     'kegiatan',
                     'alokasiTranslok.pegawai',
-                    'penugasan.suratTugas',
-                    'penugasan.suratPerjadin',
-                    'penugasan.riwayatPengajuan',
-                    'penugasan.laporanPerjadin',
+                    'penugasan' => fn ($q) => $q
+                        ->with(['suratTugas', 'suratPerjadin', 'riwayatPengajuan', 'laporanPerjadin'])
+                        ->withCount('satuGrupPengajuan'),
                 ])
                 ->orderBy('tanggal', 'asc')
         )->get();
@@ -155,7 +154,7 @@ class PwaAlokasiTranslokController extends Controller
         $user = $request->user();
         $user->loadMissing('pegawai');
 
-        $alokasi = AlokasiTranslok::with(['kegiatan', 'pegawai'])->find($id);
+        $alokasi = AlokasiTranslok::with(['kegiatan.kegiatanManmit', 'pegawai'])->find($id);
         if (! $alokasi) {
             return response()->json([
                 'success' => false,
@@ -187,14 +186,14 @@ class PwaAlokasiTranslokController extends Controller
                 'suratPerjadin',
                 'pegawai',
                 'mitra',
-                'kegiatan',
+                'kegiatan.kegiatanManmit',
                 'pengaju',
                 'plh',
                 'laporanPerjadin',
             ]);
         });
 
-        $refreshed = AlokasiTranslok::with(['kegiatan', 'pegawai'])
+        $refreshed = AlokasiTranslok::with(['kegiatan.kegiatanManmit', 'pegawai'])
             ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
             ->find($alokasi->id) ?? $alokasi;
 
@@ -214,7 +213,7 @@ class PwaAlokasiTranslokController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $alokasi = AlokasiTranslok::with(['kegiatan', 'pegawai'])->find($id);
+        $alokasi = AlokasiTranslok::with(['kegiatan.kegiatanManmit', 'pegawai'])->find($id);
 
         if (! $alokasi) {
             return response()->json([

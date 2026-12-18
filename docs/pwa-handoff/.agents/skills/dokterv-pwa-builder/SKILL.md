@@ -7,7 +7,7 @@ description: >-
   translok scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or
   configuring Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   api_contract: "contracts/openapi.yaml"
 ---
 
@@ -41,18 +41,22 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
    - Jika `data.password_login_enabled === true` (`hybrid` / `email_password`), tampilkan form email/password di bawah tombol SSO (atau sebagai tab/accordion).
 2. Pada rute `/auth/callback`, periksa query `error` / `error_description` terlebih dahulu (jika ada, arahkan ke `/login` dan tampilkan pesan error). Jika ada `code`, panggil `POST /api/pwa/auth/exchange`, simpan `token` + `user`, lalu `navigate(target, { replace: true })` ke URL `sessionStorage` (`dokterv_redirect_after_login`) atau `/` agar `?code=` hilang dari riwayat browser.
 
-### B. Kalender Translok & Anti-Dobel
+### B. Beranda, Kalender Translok, & Anti-Dobel
+- Beranda (`/`) menampilkan kartu prioritas (hanya jika `> 0`) serta gabungan `upcoming_jadwals` (Matriks) dan `upcoming_penugasans` (Non-Matriks / Pelatihan Hotel / Luar Kota / ST Bersama) tanpa duplikasi.
 - Ambil `disabled_dates`, `occupied_dates`, dan `libur_dates` dari `GET /api/pwa/alokasi-translok/{id}`.
 - Nonaktifkan tanggal di luar `[tgl_awal_perjadin, tgl_akhir_perjadin]` serta tanggal di `disabled_dates`.
 - Hitung pratinjau pengelompokan ST di sisi klien (tanggal berurutan digabung 1 ST, tanggal terpisah dipecah menjadi beberapa ST) sebelum `POST /api/pwa/alokasi-translok/{id}/jadwal`.
+- Jangan tampilkan pemilih jenis ST (ikut `jenis_surat_tugas_label` kegiatan), dan sembunyikan transportasi bila `kegiatan.requires_transportasi === false` (pakai `kegiatan.default_transportasi` bila `true`).
 
 ### C. Foto GPS Lapangan & Kompresi
 - Tangkap koordinat dengan `navigator.geolocation.getCurrentPosition(..., { enableHighAccuracy: true, timeout: 10000 })` — jika izin GPS ditolak, tetap izinkan upload foto disertai peringatan halus.
 - Kompres gambar di browser (`maxSizeMB: 1.5`, `maxWidthOrHeight: 1920`) agar cepat di jaringan 3G/4G desa dan aman di bawah batas `10240 KB` backend.
 - Gunakan `multipart/form-data` ke `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos`.
 
-### D. `NON_SPPD` Guard
-- Sebelum menampilkan label atau tombol terkait visum (`Visum Dicap`, `Cetak SPD`, pengingat cap desa), cek `jenis_surat_tugas !== 'NON_SPPD'`.
+### D. `NON_SPPD`, Tab Laporan, & ST Bersama
+- Sebelum menampilkan label atau tombol terkait visum (`Visum Dicap`, `Cetak SPD`, pengingat cap desa), cek `requires_visum !== false && jenis_surat_tugas !== 'NON_SPPD'`.
+- Tab `/laporan` memanggil `GET /api/pwa/penugasan?scope=mine&perjadin_only=true` secara default (`scope=mine` hanya menampilkan milik user sendiri); sediakan chip filter untuk membuka `perjadin_only=false`.
+- Untuk item dengan `is_surat_tugas_bersama === true`, tampilkan badge `ST Bersama · {grup_member_count} org`, gunakan `url_cetak_efektif` / `url_cetak`, dan pertahankan 1 laporan per `penugasan.id` Pegawai.
 
 ---
 

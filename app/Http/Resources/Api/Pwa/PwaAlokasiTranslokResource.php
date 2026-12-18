@@ -3,6 +3,8 @@
 namespace App\Http\Resources\Api\Pwa;
 
 use App\Models\AlokasiTranslok;
+use App\Services\SuratTugas\SuratTugasValidationService;
+use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Supports\Constants;
 use Illuminate\Http\Request;
@@ -23,7 +25,9 @@ class PwaAlokasiTranslokResource extends JsonResource
         $sisa = max(0, $kuota - $terisi);
         $kegiatan = $this->kegiatan;
         $jenisDefault = $kegiatan?->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
-        $levelPegawai = $kegiatan?->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_DESA_KELURAHAN;
+        $levelPegawai = $kegiatan?->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_KECAMATAN;
+        $requiresTransportasi = $jenisDefault !== Constants::NON_SPPD
+            && $levelPegawai !== Constants::LEVEL_PENUGASAN_TANPA_LOKASI;
 
         return [
             'id' => $this->id,
@@ -37,14 +41,20 @@ class PwaAlokasiTranslokResource extends JsonResource
             'kegiatan' => $kegiatan ? [
                 'id' => $kegiatan->id,
                 'nama' => $kegiatan->nama,
+                'rangkaian_nama' => $kegiatan->relationLoaded('kegiatanManmit') ? $kegiatan->kegiatanManmit?->nama : null,
                 'tgl_awal_perjadin' => $kegiatan->tgl_awal_perjadin,
                 'tgl_akhir_perjadin' => $kegiatan->tgl_akhir_perjadin,
                 'target_pengumpulan_at' => $kegiatan->target_pengumpulan_at?->toDateString(),
                 'jenis_surat_tugas_default' => $jenisDefault,
-                'jenis_surat_tugas_label' => Constants::JENIS_SURAT_TUGAS_OPTIONS[$jenisDefault] ?? $jenisDefault,
+                'jenis_surat_tugas_label' => SuratTugasValidationService::formatJenisSuratLabel($jenisDefault),
                 'level_lokasi_pegawai' => $levelPegawai,
                 'level_lokasi_pegawai_label' => Constants::LEVEL_PENUGASAN_OPTIONS[$levelPegawai] ?? $levelPegawai,
                 'enforce_kuota_translok' => (bool) $kegiatan->enforce_kuota_translok,
+                'requires_visum' => TranslokDeepLinkService::requiresVisum($jenisDefault),
+                'requires_transportasi' => $requiresTransportasi,
+                'default_transportasi' => $requiresTransportasi
+                    ? TranslokScheduleService::defaultTransportasiForJenis($jenisDefault)
+                    : null,
                 'pj_kegiatan_id' => $kegiatan->pj_kegiatan_id,
             ] : null,
             'pegawai' => [

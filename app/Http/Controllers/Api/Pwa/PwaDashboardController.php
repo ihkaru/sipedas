@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Pwa;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Pwa\PwaJadwalTranslokResource;
+use App\Http\Resources\Api\Pwa\PwaPenugasanResource;
 use App\Models\JadwalTranslok;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
@@ -40,6 +41,7 @@ class PwaDashboardController extends Controller
         ];
 
         $upcomingJadwals = collect();
+        $upcomingPenugasans = collect();
         $pendingCollectAsPj = 0;
 
         if (! empty($nip)) {
@@ -85,16 +87,46 @@ class PwaDashboardController extends Controller
                     ->with([
                         'kegiatan',
                         'alokasiTranslok.pegawai',
-                        'penugasan.suratTugas',
-                        'penugasan.suratPerjadin',
-                        'penugasan.riwayatPengajuan',
-                        'penugasan.laporanPerjadin',
+                        'penugasan' => fn ($q) => $q
+                            ->with(['suratTugas', 'suratPerjadin', 'riwayatPengajuan', 'laporanPerjadin'])
+                            ->withCount('satuGrupPengajuan'),
                     ])
                     ->whereDate('tanggal', '>=', $today)
                     ->whereHas('alokasiTranslok', fn (Builder $q) => $q->where('nip', $nip))
                     ->orderBy('tanggal', 'asc')
                     ->limit(5)
             )->get();
+
+            $upcomingPenugasansQuery = Penugasan::query()
+                ->with([
+                    'riwayatPengajuan',
+                    'tujuanSuratTugas',
+                    'suratTugas',
+                    'suratPerjadin',
+                    'pegawai',
+                    'mitra',
+                    'kegiatan.kegiatanManmit',
+                    'pengaju',
+                    'plh',
+                    'laporanPerjadin',
+                ])
+                ->withCount([
+                    'satuGrupPengajuan',
+                    'jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q),
+                ])
+                ->where('nip', $nip)
+                ->whereDate('tgl_akhir_tugas', '>=', $today)
+                ->whereHas('riwayatPengajuan', function (Builder $q): void {
+                    $q->whereIn('status', [
+                        Constants::STATUS_PENGAJUAN_DIKIRIM,
+                        Constants::STATUS_PENGAJUAN_DISETUJUI,
+                        Constants::STATUS_PENGAJUAN_DICETAK,
+                    ]);
+                })
+                ->whereDoesntHave('jadwalTransloks', fn (Builder $q) => JadwalTranslok::applyActiveFilter($q));
+
+            TranslokQuotaService::applyPerjadinOrTranslokFilter($upcomingPenugasansQuery);
+            $upcomingPenugasans = $upcomingPenugasansQuery->orderBy('tgl_mulai_tugas', 'asc')->limit(5)->get();
 
             $pendingCollectAsPj = JadwalTranslok::applyActiveFilter(
                 JadwalTranslok::query()
@@ -118,6 +150,7 @@ class PwaDashboardController extends Controller
                     'pending_collect_as_pj' => $pendingCollectAsPj,
                 ],
                 'upcoming_jadwals' => PwaJadwalTranslokResource::collection($upcomingJadwals)->resolve($request),
+                'upcoming_penugasans' => PwaPenugasanResource::collection($upcomingPenugasans)->resolve($request),
             ],
         ]);
     }

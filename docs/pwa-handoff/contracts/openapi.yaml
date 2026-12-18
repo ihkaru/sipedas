@@ -236,6 +236,10 @@ paths:
                       upcoming_jadwals:
                         type: array
                         items: { $ref: "#/components/schemas/PwaJadwalTranslok" }
+                      upcoming_penugasans:
+                        type: array
+                        description: Surat Tugas SPPD atau Non-SPPD ber-translok aktif/mendatang di luar Matriks Translok (mis. Pelatihan Hotel Paket Meeting, Perjadin Luar Kota, ST Bersama).
+                        items: { $ref: "#/components/schemas/PwaPenugasan" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /api/pwa/alokasi-translok:
@@ -246,7 +250,12 @@ paths:
       parameters:
         - name: scope
           in: query
+          description: "mine = penugasan milik pengguna (nip = user); pj = kegiatan yang dipimpin; all = semua (global monitor)."
           schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: include_submitted
+          in: query
+          description: Jika true pada scope=mine, sertakan penugasan yang diajukan oleh pengguna untuk orang lain (nip_pengaju = user).
+          schema: { type: boolean, default: false }
         - name: active_only
           in: query
           schema: { type: boolean, default: true }
@@ -416,7 +425,12 @@ paths:
       parameters:
         - name: scope
           in: query
+          description: "mine = penugasan milik pengguna (nip = user); pj = kegiatan yang dipimpin; all = semua (global monitor)."
           schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: include_submitted
+          in: query
+          description: Jika true pada scope=mine, sertakan penugasan yang diajukan oleh pengguna untuk orang lain (nip_pengaju = user).
+          schema: { type: boolean, default: false }
         - name: kegiatan_id
           in: query
           schema: { type: string }
@@ -606,7 +620,12 @@ paths:
       parameters:
         - name: scope
           in: query
+          description: "mine = penugasan milik pengguna (nip = user); pj = kegiatan yang dipimpin; all = semua (global monitor)."
           schema: { type: string, enum: [mine, pj, all], default: mine }
+        - name: include_submitted
+          in: query
+          description: Jika true pada scope=mine, sertakan penugasan yang diajukan oleh pengguna untuk orang lain (nip_pengaju = user).
+          schema: { type: boolean, default: false }
         - name: status
           in: query
           schema: { $ref: "#/components/schemas/StatusPengajuanEnum" }
@@ -1239,6 +1258,7 @@ components:
           properties:
             id: { type: string }
             nama: { type: string }
+            rangkaian_nama: { type: ["string", "null"] }
             tgl_awal_perjadin: { type: ["string", "null"], format: date }
             tgl_akhir_perjadin: { type: ["string", "null"], format: date }
             target_pengumpulan_at: { type: ["string", "null"], format: date }
@@ -1247,6 +1267,9 @@ components:
             level_lokasi_pegawai: { $ref: "#/components/schemas/LevelPenugasanEnum" }
             level_lokasi_pegawai_label: { type: string }
             enforce_kuota_translok: { type: boolean }
+            requires_visum: { type: boolean }
+            requires_transportasi: { type: boolean }
+            default_transportasi: { type: ["string", "null"] }
             pj_kegiatan_id: { type: ["string", "null"] }
         pegawai:
           type: object
@@ -1287,16 +1310,22 @@ components:
           type: ["object", "null"]
           properties:
             id: { type: integer }
+            grup_id: { type: ["string", "null"] }
+            grup_member_count: { type: integer }
+            is_surat_tugas_bersama: { type: boolean }
             surat_tugas_id: { type: ["integer", "null"] }
             nomor_st: { type: ["string", "null"] }
             nomor_spd: { type: ["string", "null"] }
             jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
             jenis_surat_tugas_label: { type: string }
+            requires_visum: { type: boolean }
             status: { type: ["string", "null"] }
             status_label: { type: ["string", "null"] }
             tgl_mulai_tugas: { type: ["string", "null"], format: date }
             tgl_akhir_tugas: { type: ["string", "null"], format: date }
             is_single_day: { type: boolean }
+            url_cetak: { type: string, format: uri }
+            url_cetak_bersama: { type: string, format: uri }
         laporan:
           type: object
           properties:
@@ -1324,8 +1353,12 @@ components:
       properties:
         id: { type: integer }
         grup_id: { type: ["string", "null"] }
+        grup_member_count: { type: integer }
+        is_surat_tugas_bersama: { type: boolean }
         jenis_surat_tugas: { $ref: "#/components/schemas/JenisSuratTugasEnum" }
         jenis_surat_tugas_label: { type: string }
+        is_non_sppd: { type: boolean }
+        requires_visum: { type: boolean }
         jenis_peserta: { type: string }
         status: { $ref: "#/components/schemas/StatusPengajuanEnum" }
         status_label: { type: string }
@@ -1343,6 +1376,8 @@ components:
           properties:
             id: { type: string }
             nama: { type: ["string", "null"] }
+            has_translok: { type: ["boolean", "null"] }
+            rangkaian_nama: { type: ["string", "null"] }
         periode:
           type: object
           properties:
@@ -1355,7 +1390,9 @@ components:
             level_label: { type: ["string", "null"] }
             deskripsi: { type: string }
             nama_tempat_tujuan: { type: ["string", "null"] }
-        dokumen: { type: object }
+        dokumen:
+          type: object
+          description: Memuat objek `surat_tugas` (termasuk `url_cetak`, `url_cetak_bersama`, dan `url_cetak_efektif`), `surat_perjadin`, serta `laporan_perjadin`.
         kepatuhan_tenggat: { $ref: "#/components/schemas/KepatuhanTenggat" }
         jadwal_translok_count: { type: ["integer", "null"] }
         jadwal_transloks:
