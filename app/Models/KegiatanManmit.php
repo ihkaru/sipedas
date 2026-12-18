@@ -43,9 +43,35 @@ class KegiatanManmit extends Model
         $res['tgl_akhir_penawaran'] = $data['tanggal_akhir_penawaran'] ?? null;
         return new KegiatanManmit($res);
     }
-    public function kegiatans()
+    /**
+     * @return HasMany<Kegiatan, $this>
+     */
+    public function kegiatans(): HasMany
     {
-        return $this->hasMany(Kegiatan::class);
+        return $this->hasMany(Kegiatan::class, 'kegiatan_manmit_id', 'id');
+    }
+
+    /**
+     * Buat ID unik untuk Rangkaian (kegiatan_manmits.id) dari teks dalam tanda kurung atau slug nama.
+     */
+    public static function generateUniqueId(string $nama): string
+    {
+        $baseId = trim((string) Constants::getTextInParentheses($nama));
+        if ($baseId === '') {
+            $slug = Str::upper(Str::slug(Str::limit($nama, 40, ''), '-'));
+            $baseId = $slug !== '' ? $slug : 'RANGKAIAN';
+        }
+
+        $baseId = Str::limit($baseId, 60, '');
+        $id = $baseId;
+        $counter = 2;
+        while (self::where('id', $id)->exists()) {
+            $suffix = "-{$counter}";
+            $id = Str::limit($baseId, 60 - strlen($suffix), '').$suffix;
+            $counter++;
+        }
+
+        return $id;
     }
     protected function idNama(): Attribute
     {

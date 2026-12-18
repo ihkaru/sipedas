@@ -10,6 +10,7 @@ use App\Models\MasterSls;
 use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\SuratTugasValidationService;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
@@ -307,24 +308,64 @@ class PenugasanResource extends Resource
         ];
     }
 
+    private static function kegiatanHasLockedJenisSurat(?string $kegiatanId): bool
+    {
+        if (empty($kegiatanId)) {
+            return false;
+        }
+
+        return Kegiatan::whereKey($kegiatanId)->whereNotNull('jenis_surat_tugas_default')->exists();
+    }
+
     public static function formPengajuan()
     {
         return [
-            Select::make('jenis_surat_tugas')
-                ->options(
-                    Constants::JENIS_SURAT_TUGAS_OPTIONS
-                )
-                ->live()
-                ->required(),
             Select::make('kegiatan_id')
                 ->label('Kegiatan')
                 ->preload()
                 ->live()
-                ->options(function () {
-                    return Kegiatan::orderBy('created_at', 'desc')->pluck('nama', 'id')->toArray();
+                ->options(function (): array {
+                    return Kegiatan::orderBy('created_at', 'desc')
+                        ->get(['id', 'nama', 'jenis_surat_tugas_default'])
+                        ->mapWithKeys(function (Kegiatan $k): array {
+                            $suffix = $k->jenis_surat_tugas_default
+                                ? ' — '.SuratTugasValidationService::formatJenisSuratLabel((string) $k->jenis_surat_tugas_default)
+                                : '';
+
+                            return [$k->id => "{$k->nama}{$suffix}"];
+                        })
+                        ->toArray();
+                })
+                ->afterStateUpdated(function (?string $state, Set $set): void {
+                    if (! $state) {
+                        $set('jenis_surat_tugas', null);
+                        $set('transportasi', null);
+
+                        return;
+                    }
+
+                    $defaultJenis = Kegiatan::whereKey($state)->value('jenis_surat_tugas_default');
+                    $set('jenis_surat_tugas', $defaultJenis ?: null);
+                    if ($defaultJenis === Constants::NON_SPPD) {
+                        $set('transportasi', null);
+                    }
+                    $set('tgl_mulai_tugas', null);
                 })
                 ->required()
-                ->searchable(['nama']),
+                ->searchable(),
+            Select::make('jenis_surat_tugas')
+                ->label('Jenis Surat Tugas')
+                ->options(
+                    Constants::JENIS_SURAT_TUGAS_OPTIONS
+                )
+                ->live()
+                ->required()
+                ->hidden(fn (Get $get): bool => empty($get('kegiatan_id')))
+                ->disabled(fn (Get $get): bool => self::kegiatanHasLockedJenisSurat($get('kegiatan_id')))
+                ->dehydrated(true)
+                ->helperText(fn (Get $get): string => self::kegiatanHasLockedJenisSurat($get('kegiatan_id'))
+                    ? 'Otomatis mengikuti pengaturan Kegiatan (1 Kegiatan = 1 Jenis ST). Untuk jenis lain, pilih atau buat Kegiatan terpisah dalam Rangkaian yang sama.'
+                    : 'Kegiatan lama ini belum memiliki jenis ST tetap; silakan pilih secara manual.'),
             Placeholder::make('info_translok_kegiatan')
                 ->label('Status Jenis Surat & Alokasi Translok')
                 ->visible(function (Get $get): bool {
@@ -343,8 +384,10 @@ class PenugasanResource extends Resource
                     }
 
                     $jenisSurat = $get('jenis_surat_tugas');
-                    if ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && $jenisSurat && $jenisSurat !== Constants::NON_SPPD) {
-                        return '⚠️ Kegiatan ini ditetapkan menggunakan jenis surat tugas Non-SPPD. Ubah Jenis Surat Tugas menjadi Non-SPPD.';
+                    if (! empty($kegiatan->jenis_surat_tugas_default) && $jenisSurat && $jenisSurat !== $kegiatan->jenis_surat_tugas_default) {
+                        $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $kegiatan->jenis_surat_tugas_default);
+
+                        return "⚠️ Kegiatan ini ditetapkan menggunakan jenis surat tugas {$expectedLabel}. Ubah Jenis Surat Tugas menjadi {$expectedLabel}.";
                     }
 
                     if ($kegiatan->has_translok !== true) {
@@ -1291,11 +1334,33 @@ class PenugasanResource extends Resource
                         Textarea::make('catatan_butuh_perbaikan')
                             ->label('Catatan Revisi')
                             ->disabled(),
+                        Select::make('kegiatan_id')
+                            ->label('Kegiatan')
+                            ->relationship('kegiatan', 'id')
+                            ->searchDebounce(100)
+                            ->getOptionLabelFromRecordUsing(fn (Kegiatan $record) => $record->nama)
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $defaultJenis = Kegiatan::whereKey($state)->value('jenis_surat_tugas_default');
+                                if ($defaultJenis) {
+                                    $set('jenis_surat_tugas', $defaultJenis);
+                                    if ($defaultJenis === Constants::NON_SPPD) {
+                                        $set('transportasi', null);
+                                    }
+                                }
+                            })
+                            ->required()
+                            ->searchable(['nama']),
                         Select::make('jenis_surat_tugas')
                             ->options(
                                 Constants::JENIS_SURAT_TUGAS_OPTIONS
                             )
                             ->searchable()
+                            ->disabled(fn (Get $get): bool => self::kegiatanHasLockedJenisSurat($get('kegiatan_id')))
+                            ->dehydrated(true)
                             ->required(),
                         Select::make('nip')
                             ->label('Pegawai')
@@ -1305,13 +1370,6 @@ class PenugasanResource extends Resource
                             ->searchDebounce(100)
                             ->searchable(['nama'])
                             ->required(),
-                        Select::make('kegiatan_id')
-                            ->label('Kegiatan')
-                            ->relationship('kegiatan', 'id')
-                            ->searchDebounce(100)
-                            ->getOptionLabelFromRecordUsing(fn (Kegiatan $record) => $record->nama)
-                            ->required()
-                            ->searchable(['nama']),
                         DatePicker::make('tgl_mulai_tugas')
                             ->required()
                             ->label('Tanggal Mulai Penugasan'),

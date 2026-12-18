@@ -69,14 +69,15 @@ class SuratTugasService
             || ($isNonSppd && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent']));
 
         $createdPenugasans = DB::transaction(function () use ($data, $pengajuNip, $isAutoApprove) {
+            $kegiatanObj = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
+
             // Kunci baris pegawai dan validasi ulang anti dobel perjadin/translok secara atomik
             if (! empty($data['nips'])) {
                 $sortedNips = array_values(array_unique(array_map('strval', $data['nips'])));
                 sort($sortedNips);
                 Pegawai::whereIn('nip', $sortedNips)->lockForUpdate()->get(['nip']);
 
-                $kegiatan = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
-                if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatan)) {
+                if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatanObj)) {
                     $requestedDates = Penugasan::generateDateRange(
                         Carbon::parse($data['tgl_mulai_tugas'])->startOfDay(),
                         Carbon::parse($data['tgl_akhir_tugas'])->startOfDay()
@@ -137,7 +138,6 @@ class SuratTugasService
                 TujuanSuratTugas::ajukan($data, $pengajuan->id);
 
                 // Sinkronkan ke JadwalTranslok jika kegiatan ber-translok dan pegawai ada di Matriks
-                $kegiatanObj = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
                 if ($kegiatanObj && $kegiatanObj->has_translok === true && TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatanObj)) {
                     $alokasi = AlokasiTranslok::query()
                         ->where('kegiatan_id', $kegiatanObj->id)
@@ -185,6 +185,19 @@ class SuratTugasService
 
                 RiwayatPengajuan::kirim([$pengajuan->id]);
                 TujuanSuratTugas::ajukan($data, $pengajuan->id);
+
+                // Sinkronkan penugasan_mitra_id ke Matriks Translok jika kegiatan ber-translok dan belum tertaut
+                if ($kegiatanObj && $kegiatanObj->has_translok === true) {
+                    $alokasiMitra = AlokasiTranslok::query()
+                        ->where('kegiatan_id', $kegiatanObj->id)
+                        ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
+                        ->where('id_sobat', $idSobat)
+                        ->whereNull('penugasan_mitra_id')
+                        ->first();
+                    if ($alokasiMitra) {
+                        $alokasiMitra->update(['penugasan_mitra_id' => $pengajuan->id]);
+                    }
+                }
 
                 // Jika mode auto-approve aktif, langsung otomatis disetujui (auto-approved)
                 if ($isAutoApprove) {
@@ -243,6 +256,17 @@ class SuratTugasService
 
             $updates = array_intersect_key($updateData, array_flip($fillable));
 
+            if (array_key_exists('jenis_surat_tugas', $updates)) {
+                $normalizedJenis = SuratTugasValidationService::normalizeJenisSuratTugas(
+                    $updates['jenis_surat_tugas'] !== null ? (string) $updates['jenis_surat_tugas'] : null
+                );
+                if ($normalizedJenis === null) {
+                    unset($updates['jenis_surat_tugas']);
+                } else {
+                    $updates['jenis_surat_tugas'] = $normalizedJenis;
+                }
+            }
+
             if (isset($updates['tgl_mulai_tugas'])) {
                 $updates['tgl_mulai_tugas'] = Carbon::parse($updates['tgl_mulai_tugas'])->toDateTimeString();
             }
@@ -253,17 +277,39 @@ class SuratTugasService
                 $updates['tgl_pengajuan_tugas'] = Carbon::parse($updates['tgl_pengajuan_tugas'])->toDateTimeString();
             }
 
+            $kegiatanChanged = array_key_exists('kegiatan_id', $updates) && $updates['kegiatan_id'] !== $penugasan->kegiatan_id;
+            $effectiveKegiatanId = $updates['kegiatan_id'] ?? $penugasan->kegiatan_id;
+            $effectiveKegiatan = $effectiveKegiatanId ? Kegiatan::find($effectiveKegiatanId) : null;
+
+            if ($effectiveKegiatan && ! empty($effectiveKegiatan->jenis_surat_tugas_default)) {
+                if ($kegiatanChanged && ! array_key_exists('jenis_surat_tugas', $updates)) {
+                    $updates['jenis_surat_tugas'] = $effectiveKegiatan->jenis_surat_tugas_default;
+                } else {
+                    $effectiveJenisCheck = (string) ($updates['jenis_surat_tugas'] ?? $penugasan->jenis_surat_tugas);
+                    if ($effectiveJenisCheck !== $effectiveKegiatan->jenis_surat_tugas_default) {
+                        $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $effectiveKegiatan->jenis_surat_tugas_default);
+                        throw ValidationException::withMessages([
+                            'jenis_surat_tugas' => [
+                                "Kegiatan '{$effectiveKegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel}.",
+                            ],
+                        ]);
+                    }
+                }
+            }
+
+            if (($updates['jenis_surat_tugas'] ?? null) === Constants::NON_SPPD && ! array_key_exists('transportasi', $updates)) {
+                $updates['transportasi'] = null;
+            }
+
             $touchesScheduleOrType = isset($updates['kegiatan_id'])
                 || isset($updates['jenis_surat_tugas'])
                 || isset($updates['tgl_mulai_tugas'])
                 || isset($updates['tgl_akhir_tugas']);
 
             if ($touchesScheduleOrType && ! empty($penugasan->nip)) {
-                $effectiveKegiatanId = $updates['kegiatan_id'] ?? $penugasan->kegiatan_id;
                 $effectiveJenis = (string) ($updates['jenis_surat_tugas'] ?? $penugasan->jenis_surat_tugas);
                 $effectiveMulai = $updates['tgl_mulai_tugas'] ?? $penugasan->tgl_mulai_tugas;
                 $effectiveAkhir = $updates['tgl_akhir_tugas'] ?? $penugasan->tgl_akhir_tugas;
-                $effectiveKegiatan = $effectiveKegiatanId ? Kegiatan::find($effectiveKegiatanId) : null;
 
                 if ($effectiveMulai && $effectiveAkhir && TranslokQuotaService::isPerjadinOrTranslok($effectiveJenis, $effectiveKegiatan)) {
                     Pegawai::where('nip', $penugasan->nip)->lockForUpdate()->first(['nip']);

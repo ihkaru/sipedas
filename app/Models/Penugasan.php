@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\AlokasiTranslok;
 use App\Services\SuratTugas\SuratTugasNotificationService;
 use App\Services\SuratTugas\SuratTugasService;
+use App\Services\SuratTugas\SuratTugasValidationService;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
@@ -379,14 +380,43 @@ class Penugasan extends Model
             return 0;
         }
 
+        $effectiveKegiatanId = $data['kegiatan_id'] ?? $pengajuan->kegiatan_id;
+        $effectiveKegiatan = $effectiveKegiatanId === $pengajuan->kegiatan_id
+            ? $pengajuan->kegiatan
+            : Kegiatan::find($effectiveKegiatanId);
+
+        if ($effectiveKegiatan && ! empty($effectiveKegiatan->jenis_surat_tugas_default)) {
+            $incomingJenis = isset($data['jenis_surat_tugas']) && trim((string) $data['jenis_surat_tugas']) !== ''
+                ? SuratTugasValidationService::normalizeJenisSuratTugas((string) $data['jenis_surat_tugas'])
+                : null;
+
+            if ($incomingJenis !== null && $incomingJenis !== $effectiveKegiatan->jenis_surat_tugas_default) {
+                $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $effectiveKegiatan->jenis_surat_tugas_default);
+                $msg = "Kegiatan '{$effectiveKegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel}.";
+                Log::warning('Pengajuan revisi penugasan ditolak karena jenis surat tugas tidak sesuai kegiatan.', [
+                    'penugasan_id' => $pengajuan->id,
+                    'expected' => $effectiveKegiatan->jenis_surat_tugas_default,
+                    'actual' => $incomingJenis,
+                ]);
+                if (! app()->runningInConsole()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Pengajuan Revisi Ditolak — Jenis ST Tidak Sesuai')
+                        ->body($msg)
+                        ->persistent()
+                        ->send();
+                }
+
+                return 0;
+            }
+
+            $data['jenis_surat_tugas'] = $effectiveKegiatan->jenis_surat_tugas_default;
+        }
+
         if (! empty($pengajuan->nip)) {
-            $effectiveKegiatanId = $data['kegiatan_id'] ?? $pengajuan->kegiatan_id;
             $effectiveJenis = (string) ($data['jenis_surat_tugas'] ?? $pengajuan->jenis_surat_tugas);
             $effectiveMulai = $data['tgl_mulai_tugas'] ?? $pengajuan->tgl_mulai_tugas;
             $effectiveAkhir = $data['tgl_akhir_tugas'] ?? $pengajuan->tgl_akhir_tugas;
-            $effectiveKegiatan = $effectiveKegiatanId === $pengajuan->kegiatan_id
-                ? $pengajuan->kegiatan
-                : Kegiatan::find($effectiveKegiatanId);
 
             $conflictMessages = self::findConflictMessagesForPegawai(
                 (string) $pengajuan->nip,
