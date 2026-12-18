@@ -29,6 +29,7 @@
    - Dilarang keras memanggil `/api/v1/*` — token Sanctum ber-ability `["pwa"]` **selalu ditolak `403`** di `/api/v1/*`.
    - Autentikasi memakai `Authorization: Bearer <token>` (bukan session cookie Laravel), kecuali redirect browser ke `GET /pwa/sso/start?redirect_uri=...`.
    - Jangan meminta atau menyimpan `DOKTER_V_API_KEY` atau secret backend pada variabel `VITE_*` — PWA adalah *public client* di browser.
+   - Jangan *hardcode* URL IdP/rIDM atau memanggil IdP langsung dari PWA — selalu gunakan `data.sso_start_url` dari `GET /api/pwa/auth/config` dengan navigasi browser penuh (`window.location.assign`).
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
    - **Jangan bangun di PWA**: CRUD Kegiatan, Matriks Excel Paste/Impor Manmit, Pengajuan ST Mitra, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
    - Dokumen cetak PDF resmi (Surat Tugas/SPPD, Laporan Perjadin PDF, SPTJM PDF) dibuka di tab baru dari URL backend (`/cetak/...`).

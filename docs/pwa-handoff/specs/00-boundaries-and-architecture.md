@@ -98,3 +98,19 @@ Notifikasi WhatsApp dari Dokter V mengirim tautan langsung ke domain PWA (`PWA_U
   - `PATCH /api/pwa/jadwal-translok/{id}/reschedule` hanya mengubah `tanggal` (lokasi dan transportasi mengikuti jadwal sebelumnya).
   - `POST /api/pwa/jadwal-translok/{id}/visum-stamped` bersifat satu arah (belum tersedia endpoint *undo*).
   - `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` mengirim JSON body `{"path": "..."}` (pastikan wrapper HTTP tidak membuang body pada request `DELETE`).
+
+### Alur SSO rIDM (Tanpa Secret / Tanpa Client ID di PWA)
+
+PWA `dokterv.dvlpid.my.id` memakai pola **BFF SAML Relay + One-Time Code (120 detik)** melalui backend Dokter V, sehingga **tidak memerlukan registrasi klien terpisah di IdP/rIDM dan tidak menyimpan `client_id`, `client_secret`, ataupun private key** di kode frontend (aman untuk repositori publik).
+
+1. Saat boot atau di `/login`, panggil `GET /api/pwa/auth/config` untuk membaca `data.sso_enabled`, `data.password_login_enabled`, dan `data.sso_start_url`.
+2. Saat tombol **Masuk dengan SSO BPS** ditekan, lakukan navigasi browser penuh (`window.location.assign(...)` — **bukan** `fetch` / XHR):
+   ```ts
+   const callbackUrl = `${window.location.origin}/auth/callback`;
+   window.location.assign(`${ssoStartUrl}?redirect_uri=${encodeURIComponent(callbackUrl)}`);
+   ```
+3. Backend mengarahkan browser ke IdP rIDM, memverifikasi SAML assertion di `/saml/acs`, lalu mengarahkan kembali ke `/auth/callback`:
+   - **Berhasil**: `?code=<one_time_code>` → tukar dalam `<= 120` detik via `POST /api/pwa/auth/exchange` (`{ code, device_name }`), simpan Bearer token, lalu bersihkan query parameter dengan `navigate(target, { replace: true })`.
+   - **Gagal pada SAML**: `?error=...&error_description=...` (kode: `user_not_found`, `saml_verification_failed`, `saml_unauthenticated`, `saml_error`) atau `401` saat `exchange` kedaluwarsa → tampilkan pesan error di `/login`.
+4. **Origin Callback Terdaftar di Staging**: `https://dokterv.dvlpid.my.id`, `https://dokterv-stg.dvlpid.my.id`, `http://localhost:5173`, dan `http://127.0.0.1:5173` (origin lain ditolak `400`).
+5. **Logout**: `POST /api/pwa/auth/logout` mencabut token Sanctum perangkat ini (sesi SSO browser tetap aktif); `POST /api/pwa/auth/logout-all` mencabut seluruh token PWA; untuk keluar penuh dari sesi SSO (atau ganti akun rIDM), arahkan browser ke `${API_BASE}/saml/logout`.

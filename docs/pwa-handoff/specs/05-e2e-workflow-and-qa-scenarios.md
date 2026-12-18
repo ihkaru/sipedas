@@ -76,6 +76,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
   - `qa.pegawai@stg.dokterv.local` — Pegawai (`is_pj_kegiatan=false`, `is_global_monitor=false`, `can_approve_dispensasi=false`)
   - `qa.pj@stg.dokterv.local` — PJ Kegiatan (`is_pj_kegiatan=true`, `is_global_monitor=false`, `can_approve_dispensasi=false`)
   - `qa.ppk@stg.dokterv.local` — PPK (`is_global_monitor=true`, `can_approve_dispensasi=true`)
+  - *Catatan SSO rIDM*: Ketiga akun `qa.*@stg.dokterv.local` adalah akun **login email/password lokal staging** (tidak terdaftar di rIDM). Untuk menguji tombol **Masuk dengan SSO BPS (rIDM)**, gunakan akun rIDM BPS pribadi yang email-nya sudah terdaftar di Dokter V.
 - **4 Kegiatan `[QA]`**:
   1. `[QA] Identifikasi Rumah Tangga Sampel SPKRT 2027 Triwulan I` (SPPD Dalam Kota, level Desa/Kelurahan, `enforce_kuota_translok=true`)
   2. `[QA] Pengawasan Updating Ubinan Palawija SR 1 - 2027` (SPPD Dalam Kota, level Kecamatan, `enforce_kuota_translok=false`)

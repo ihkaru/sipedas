@@ -56,7 +56,10 @@ paths:
             format: uri
       responses:
         "302":
-          description: Redirect ke PWA callback URL dengan query parameter code
+          description: >-
+            Redirect ke PWA callback URL dengan query parameter ?code=... bila berhasil,
+            atau ?error=...&error_description=... (user_not_found, saml_verification_failed,
+            saml_unauthenticated, saml_error) bila verifikasi SAML pada /saml/acs gagal.
         "400":
           description: Parameter redirect_uri tidak diizinkan
         "503":
