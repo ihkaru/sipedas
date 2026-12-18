@@ -1,5 +1,7 @@
 <?php
 
+$deadlineCutoff = trim((string) env('REMINDER_DEADLINE_CUTOFF_DATE', ''));
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -28,5 +30,6 @@ return [
         'urgent_days_threshold' => (int) env('REMINDER_URGENT_DAYS_THRESHOLD', 3),
         'overdue_start_days' => (int) env('REMINDER_OVERDUE_START_DAYS', 3),
         'nudge_cooldown_hours' => (int) env('REMINDER_NUDGE_COOLDOWN_HOURS', 24),
+        'deadline_cutoff_date' => $deadlineCutoff !== '' ? $deadlineCutoff : null,
     ],
 ];

@@ -70,7 +70,7 @@ class PwaAuthController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'pwa_enabled' => (bool) config('pwa.enabled', true),
+                'pwa_enabled' => (bool) config('pwa.enabled', false),
                 'auth_mode' => $mode,
                 'password_login_enabled' => $mode !== 'sso_saml',
                 'sso_enabled' => in_array($mode, ['sso_saml', 'hybrid'], true),
@@ -81,8 +81,24 @@ class PwaAuthController extends Controller
         ]);
     }
 
+    protected function pwaDisabledResponse(): ?JsonResponse
+    {
+        if (config('pwa.enabled', false)) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Layanan API PWA sedang dinonaktifkan.',
+        ], 503);
+    }
+
     public function login(Request $request): JsonResponse
     {
+        if ($disabled = $this->pwaDisabledResponse()) {
+            return $disabled;
+        }
+
         if (config('satker.auth.mode') === 'sso_saml') {
             return response()->json([
                 'success' => false,
@@ -117,7 +133,12 @@ class PwaAuthController extends Controller
 
     public function startSso(Request $request): RedirectResponse
     {
-        $defaultCallback = rtrim((string) config('pwa.url', 'http://localhost:5173'), '/').'/auth/callback';
+        if (! config('pwa.enabled', false)) {
+            abort(503, 'Layanan API PWA sedang dinonaktifkan.');
+        }
+
+        $baseUrl = rtrim((string) config('pwa.url', ''), '/');
+        $defaultCallback = $baseUrl !== '' ? $baseUrl.'/auth/callback' : '';
         $redirectUri = trim((string) ($request->query('redirect_uri', $defaultCallback)));
 
         if (! self::isAllowedRedirectUri($redirectUri)) {
@@ -134,7 +155,12 @@ class PwaAuthController extends Controller
 
     public function completeSso(Request $request): RedirectResponse
     {
-        $defaultCallback = rtrim((string) config('pwa.url', 'http://localhost:5173'), '/').'/auth/callback';
+        if (! config('pwa.enabled', false)) {
+            abort(503, 'Layanan API PWA sedang dinonaktifkan.');
+        }
+
+        $baseUrl = rtrim((string) config('pwa.url', ''), '/');
+        $defaultCallback = $baseUrl !== '' ? $baseUrl.'/auth/callback' : '';
         $redirectUri = trim((string) ($request->query('redirect_uri', $defaultCallback)));
 
         if (! self::isAllowedRedirectUri($redirectUri)) {
@@ -157,6 +183,10 @@ class PwaAuthController extends Controller
 
     public function exchange(Request $request): JsonResponse
     {
+        if ($disabled = $this->pwaDisabledResponse()) {
+            return $disabled;
+        }
+
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:128'],
             'device_name' => ['nullable', 'string', 'max:100'],

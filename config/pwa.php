@@ -1,6 +1,6 @@
 <?php
 
-$defaultUrl = rtrim((string) env('PWA_URL', 'http://localhost:5173'), '/');
+$defaultUrl = rtrim((string) env('PWA_URL', ''), '/');
 $rawRedirects = (string) env('PWA_ALLOWED_REDIRECT_URLS', $defaultUrl);
 $allowedRedirects = array_values(array_filter(
     array_map(static fn (string $item): string => rtrim(trim($item), '/'), explode(',', $rawRedirects)),
@@ -9,7 +9,7 @@ $allowedRedirects = array_values(array_filter(
 
 return [
 
-    'enabled' => filter_var(env('PWA_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    'enabled' => filter_var(env('PWA_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
 
     'url' => $defaultUrl,
 

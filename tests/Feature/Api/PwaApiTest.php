@@ -48,6 +48,10 @@ class PwaApiTest extends TestCase
 
         Storage::fake('public');
 
+        config()->set('pwa.enabled', true);
+        config()->set('pwa.url', 'http://localhost:5173');
+        config()->set('pwa.allowed_redirect_urls', ['http://localhost:5173']);
+
         Setting::updateOrCreate(['key' => 'st_approval_mode'], ['value' => 'delegasi_ppspm']);
         Setting::updateOrCreate(['key' => 'st_non_sppd_mode'], ['value' => 'auto_approve_notify']);
         Setting::updateOrCreate(['key' => 'whatsapp_notification_enabled'], ['value' => '0']);

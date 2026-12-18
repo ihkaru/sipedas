@@ -23,6 +23,7 @@ Dokumen ini menjelaskan fondasi REST API untuk aplikasi PWA mobile terpisah yang
 ## 2. Konfigurasi Environment (`.env`)
 
 ```dotenv
+# Default bawaan repositori adalah PWA_ENABLED=false dan PWA_URL kosong; aktifkan saat PWA siap:
 PWA_ENABLED=true
 PWA_URL=https://pwa.example.com
 PWA_ALLOWED_REDIRECT_URLS=https://pwa.example.com,http://localhost:5173
@@ -33,6 +34,9 @@ CORS_ALLOWED_ORIGINS=https://pwa.example.com,http://localhost:5173
 CORS_ALLOWED_ORIGINS_PATTERNS=
 CORS_SUPPORTS_CREDENTIALS=true
 ```
+
+> [!NOTE] **Perilaku Saat `PWA_ENABLED=false`**
+> Endpoint `GET /api/pwa/auth/config` tetap mengembalikan `200` (`pwa_enabled: false`), sedangkan `POST /api/pwa/auth/login`, `POST /api/pwa/auth/exchange`, `GET /pwa/sso/start`, `GET /pwa/sso/complete`, dan seluruh route ber-middleware `pwa.token` mengembalikan HTTP `503`.
 
 ---
 

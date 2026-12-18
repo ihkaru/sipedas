@@ -1,7 +1,7 @@
 @php
     $statusTenggat = $deadlineEval['status_tenggat'] ?? 'AMAN';
     $isLate = (bool) ($deadlineEval['is_terlambat'] ?? false);
-    $isSubmitted = ! empty($deadlineEval['diajukan_pencairan_at']);
+    $isSubmitted = ! empty($deadlineEval['diajukan_pencairan_at']) || $statusTenggat === 'SELESAI_DIAJUKAN';
     $statusDispensasi = (string) ($deadlineEval['status_dispensasi'] ?? 'NONE');
     $sisaHari = $deadlineEval['sisa_hari'] ?? null;
 
@@ -45,7 +45,11 @@
                         (terlambat <b>{{ abs($sisaHari) }} hari</b> — wajib mengisi alasan & melampirkan SPTJM keterlambatan)
                     @endif
                 @elseif($isSubmitted)
-                    — Diajukan pencairan pada <b>{{ \Illuminate\Support\Carbon::parse($deadlineEval['diajukan_pencairan_at'])->translatedFormat('d M Y H:i') }}</b>
+                    @if(! empty($deadlineEval['diajukan_pencairan_at']))
+                        — Diajukan pencairan pada <b>{{ \Illuminate\Support\Carbon::parse($deadlineEval['diajukan_pencairan_at'])->translatedFormat('d M Y H:i') }}</b>
+                    @else
+                        — Berkas sudah selesai diproses (sudah dicairkan / riwayat sebelum transisi)
+                    @endif
                 @endif
             </p>
         </div>

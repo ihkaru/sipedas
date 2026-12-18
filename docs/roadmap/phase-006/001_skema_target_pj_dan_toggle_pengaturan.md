@@ -41,9 +41,9 @@ Menyiapkan kolom basis data dan pengaturan UI untuk mendukung target percepatan 
 ### UI & Resource
 - `app/Filament/Resources/KegiatanResource.php`: tambah `DatePicker::make('target_pengumpulan_at')` pada seksi translok (opsional, tampil saat `has_translok === true`).
 - `app/Filament/Pages/Pengaturan.php` & `app/Models/Setting.php`: tambah toggle:
-  - `whatsapp_notify_perjadin_visum` (default `true`) — untuk `T3`, `T4a`, `T4b`
-  - `whatsapp_notify_perjadin_pj_digest` (default `true`) — untuk `T7`
-  - pertahankan `whatsapp_notify_perjadin_deadline` (default `true`) — untuk `T1`, `T2`, `T5`, `T6`, `T8`
+  - `whatsapp_notify_perjadin_visum` (default `true` pada Fase 006, diubah menjadi `false` / *opt-in* di [Fase 007](../phase-007/002_wa_opt_in_toggles_dan_deadline_cutoff.md)) — untuk `T3`, `T4a`, `T4b`
+  - `whatsapp_notify_perjadin_pj_digest` (default `true` pada Fase 006, diubah menjadi `false` / *opt-in* di [Fase 007](../phase-007/002_wa_opt_in_toggles_dan_deadline_cutoff.md)) — untuk `T7`
+  - pertahankan `whatsapp_notify_perjadin_deadline` (default `true` pada Fase 006, diubah menjadi `false` / *opt-in* di [Fase 007](../phase-007/002_wa_opt_in_toggles_dan_deadline_cutoff.md)) — untuk `T1`, `T2`, `T5`, `T6`, `T8`
 - `app/Http/Resources/Api/Pwa/PwaAlokasiTranslokResource.php` & `PwaMasterController.php`: sertakan `target_pengumpulan_at` pada objek `kegiatan`.
 
 ---

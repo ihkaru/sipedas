@@ -27,8 +27,8 @@ Dokter-V sedang berkembang dari aplikasi internal BPS Kabupaten Mempawah menjadi
 
 | Rencana Kerja / Dokumen | Deskripsi | Status |
 |:---|:---|:---:|
-| 📍 [**Roadmap Pengembangan Dokter-V**](docs/ROADMAP.md) | Peta jalan strategis multi-fase (Fase `001`–`006`). | **Active** |
-| 📂 [**Katalog Fase & Modul Bernomor**](docs/roadmap/README.md) | Spesifikasi modular (`phase-002`, `phase-005`, `phase-006`, dst.). | **Active** |
+| 📍 [**Roadmap Pengembangan Dokter-V**](docs/ROADMAP.md) | Peta jalan strategis multi-fase (Fase `001`–`007`). | **Active** |
+| 📂 [**Katalog Fase & Modul Bernomor**](docs/roadmap/README.md) | Spesifikasi modular (`phase-002`, `phase-005`, `phase-006`, `phase-007`, dst.). | **Active** |
 | 🏛️ [**Standar Arsitektur & Alur Kerja (AGENTS.md)**](AGENTS.md) | Pedoman rekayasa, protokol *Roadmap-First*, dan *Verification Gauntlet* (dengan wrapper kompatibilitas [GEMINI.md](GEMINI.md)). | **Active** |
 
 ---

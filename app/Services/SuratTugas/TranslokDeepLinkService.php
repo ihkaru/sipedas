@@ -14,7 +14,7 @@ class TranslokDeepLinkService
     public static function baseAppUrl(): string
     {
         $pwaUrl = rtrim((string) config('pwa.url', ''), '/');
-        if ((bool) config('pwa.enabled', true) && $pwaUrl !== '') {
+        if ((bool) config('pwa.enabled', false) && $pwaUrl !== '') {
             return $pwaUrl;
         }
 
@@ -23,7 +23,7 @@ class TranslokDeepLinkService
 
     public static function isPwaActive(): bool
     {
-        return (bool) config('pwa.enabled', true) && rtrim((string) config('pwa.url', ''), '/') !== '';
+        return (bool) config('pwa.enabled', false) && rtrim((string) config('pwa.url', ''), '/') !== '';
     }
 
     public static function alokasiUrl(AlokasiTranslok $alokasi): string

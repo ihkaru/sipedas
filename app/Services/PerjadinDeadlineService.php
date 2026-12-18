@@ -26,6 +26,33 @@ class PerjadinDeadlineService
     }
 
     /**
+     * Ambil tanggal batas minimal (cut-off) tgl_akhir_tugas untuk transisi pengingat dan evaluasi ST lama.
+     */
+    public function getCutoffDate(): ?Carbon
+    {
+        $raw = config('dokter_v.reminders.deadline_cutoff_date');
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        return Carbon::parse(trim($raw))->startOfDay();
+    }
+
+    /**
+     * Tentukan apakah penugasan berakhir sebelum tanggal cut-off transisi.
+     */
+    public function isBeforeCutoff(Penugasan $penugasan): bool
+    {
+        $cutoff = $this->getCutoffDate();
+        $anchor = $penugasan->tgl_akhir_tugas ?? $penugasan->tgl_mulai_tugas;
+        if ($cutoff === null || ! $anchor) {
+            return false;
+        }
+
+        return Carbon::parse($anchor)->startOfDay()->lt($cutoff);
+    }
+
+    /**
      * Evaluasi status kepatuhan tenggat 1 bulan dan kewajiban SPTJM keterlambatan.
      *
      * @return array<string, mixed>
@@ -39,9 +66,15 @@ class PerjadinDeadlineService
             ? $laporan->batas_pengajuan_at->copy()->endOfDay()
             : $this->calculateDeadline($penugasan);
 
-        $isSubmitted = $laporan?->diajukan_pencairan_at !== null;
+        $riwayatStatus = $penugasan->riwayatPengajuan?->status;
+        $isLegacySettled = $laporan?->diajukan_pencairan_at === null && (
+            $riwayatStatus === Constants::STATUS_PENGAJUAN_DICAIRKAN
+            || ($riwayatStatus === Constants::STATUS_PENGAJUAN_DIKUMPULKAN && $this->isBeforeCutoff($penugasan))
+        );
+
+        $isSubmitted = $laporan?->diajukan_pencairan_at !== null || $isLegacySettled;
         $referenceTime = $laporan->diajukan_pencairan_at ?? $now;
-        $isLate = $deadline !== null && $referenceTime->gt($deadline);
+        $isLate = ! $isLegacySettled && $deadline !== null && $referenceTime->gt($deadline);
 
         $sisaHari = $deadline !== null
             ? (int) $now->copy()->startOfDay()->diffInDays($deadline->copy()->startOfDay(), false)
@@ -94,6 +127,11 @@ class PerjadinDeadlineService
             });
 
         TranslokQuotaService::applyPerjadinOrTranslokFilter($query);
+        $cutoff = $this->getCutoffDate();
+        if ($cutoff !== null) {
+            $query->whereDate('tgl_akhir_tugas', '>=', $cutoff->toDateString());
+        }
+
         $penugasans = $query->get();
 
         $results = collect();
@@ -104,6 +142,10 @@ class PerjadinDeadlineService
             }
 
             $eval = $this->evaluate($penugasan, $penugasan->laporanPerjadin, $now);
+            if ($eval['status_tenggat'] === 'SELESAI_DIAJUKAN') {
+                continue;
+            }
+
             if ($eval['sisa_hari'] !== null && in_array($eval['sisa_hari'], $daysBefore, true)) {
                 $stage = "H-{$eval['sisa_hari']}";
                 if ($skipAlreadyRemindedStage && (

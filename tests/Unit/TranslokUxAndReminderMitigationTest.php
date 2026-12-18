@@ -184,6 +184,7 @@ class TranslokUxAndReminderMitigationTest extends TestCase
         config()->set('services.whatsapp.provider', 'aina');
         config()->set('services.whatsapp.aina.base_url', 'https://wa.example.test');
         config()->set('services.whatsapp.aina.api_key', 'test-key');
+        Setting::updateOrCreate(['key' => 'whatsapp_notify_perjadin_deadline'], ['value' => '1']);
 
         Http::fake([
             '*' => Http::response(['status' => 'ok'], 200),
