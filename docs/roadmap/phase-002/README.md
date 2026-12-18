@@ -1,9 +1,9 @@
 # 02. Rencana Pelaksanaan Fase 2: Generalisasi Framework Dokter-V Multi-Satker
 
-> [!INFO] **Metadata Dokumen**
-> - **ID Rencana**: `PLN-PHASE-02`
+> [!NOTE] **Metadata Dokumen**
+> - **ID Rencana**: `PLN-P002`
 > - **Fase**: Fase 2 — *Satker Framework Generalization & Invariant/Variant Decoupling*
-> - **Status**: `PROPOSED / READY FOR EXECUTION`
+> - **Status**: `IN_PROGRESS` *(7 modul inti `001`–`005`, `010`, `011` selesai pada commit `3cc41f2`; modul `006`–`009` masih `PROPOSED`)*
 > - **Dokumen Induk**: [Roadmap Keseluruhan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md)
 > - **Target Implementasi**: Satuan Kerja Badan Pusat Statistik (BPS) Kabupaten/Kota se-Indonesia
 
@@ -84,17 +84,17 @@ Karena implementasi Fase 2 mencakup banyak aspek teknis dan dapat berkembang hin
 
 | No. | Kode Dokumen | Rencana Kerja & Spesifikasi Teknis | Status | Prioritas |
 |:---:|:---|:---|:---:|:---:|
-| 01 | [**001_ssot_konfigurasi_satker.md**](001_ssot_konfigurasi_satker.md) | Abstraksi SSOT Konfigurasi Satker (`config/satker.php` & Helper Fallback) | `Proposed` | P0 (Kritis) |
-| 02 | [**002_tokenizer_penomoran_surat.md**](002_tokenizer_penomoran_surat.md) | Mesin Penomoran Surat Berbasis Token (Surat Tugas, SPPD, BAST, SPK) | `Proposed` | P0 (Kritis) |
-| 03 | [**003_desentralisasi_wilayah_dan_rute.md**](003_desentralisasi_wilayah_dan_rute.md) | Desentralisasi Master Wilayah, Rute Perjadin, dan Prompt LPD AI | `Proposed` | P1 (Tinggi) |
-| 04 | [**004_cli_setup_wizard_satker_init.md**](004_cli_setup_wizard_satker_init.md) | Interactive CLI Setup Wizard (`php artisan satker:init`) | `Proposed` | P1 (Tinggi) |
-| 05 | [**005_scaffolding_import_export_data.md**](005_scaffolding_import_export_data.md) | Starter Pack: Data Pejabat, Pegawai, Mitra, & Master SLS (Template & Lokasi) | `Proposed` | P0 (Kritis) |
-| 06 | [**006_developer_quickstart_kit.md**](006_developer_quickstart_kit.md) | Developer Quickstart Kit, Docker Dev Starter, & Panduan Onboarding | `Proposed` | P1 (Tinggi) |
-| 07 | [**007_branding_dan_kop_surat_dinamis.md**](007_branding_dan_kop_surat_dinamis.md) | Branding, Logo Satker, dan Komponen Kop Naskah Dinas PDF Dinamis | `Proposed` | P2 (Menengah) |
-| 08 | [**008_alokasi_anggaran_dipa_mak.md**](008_alokasi_anggaran_dipa_mak.md) | Manajemen Akun Anggaran DIPA, Kode MAK, dan Validasi Pagu Belanja | `Proposed` | P2 (Menengah) |
-| 09 | [**009_gateway_whatsapp_satker.md**](009_gateway_whatsapp_satker.md) | Profil Multi-Gateway WhatsApp Satker (Whatsmeow/Aina/Fonnte/WAHA) | `Proposed` | P2 (Menengah) |
-| 10 | [**010_qa_matrix_regresi_mempawah.md**](009_gateway_whatsapp_satker.md) | Matriks QA, Multi-Satker Test Suite, dan Garansi Zero-Regresi Mempawah | `Proposed` | P0 (Kritis) |
-| 11 | [**011_fleksibilitas_autentikasi_dan_sso.md**](011_fleksibilitas_autentikasi_dan_sso.md) | Fleksibilitas Autentikasi: Mode Lokal (Email/Password), SSO SAML, dan Hybrid | `Proposed` | P0 (Kritis) |
+| 01 | [**001_ssot_konfigurasi_satker.md**](001_ssot_konfigurasi_satker.md) | Abstraksi SSOT Konfigurasi Satker (`config/satker.php` & Helper Fallback) | `COMPLETED` | P0 (Kritis) |
+| 02 | [**002_tokenizer_penomoran_surat.md**](002_tokenizer_penomoran_surat.md) | Mesin Penomoran Surat Berbasis Token (Surat Tugas, SPPD, BAST, SPK) | `COMPLETED` | P0 (Kritis) |
+| 03 | [**003_desentralisasi_wilayah_dan_rute.md**](003_desentralisasi_wilayah_dan_rute.md) | Desentralisasi Master Wilayah, Rute Perjadin, dan Prompt LPD AI | `COMPLETED` | P1 (Tinggi) |
+| 04 | [**004_cli_setup_wizard_satker_init.md**](004_cli_setup_wizard_satker_init.md) | Interactive CLI Setup Wizard (`php artisan satker:init`) | `COMPLETED` | P1 (Tinggi) |
+| 05 | [**005_scaffolding_import_export_data.md**](005_scaffolding_import_export_data.md) | Starter Pack: Data Pejabat, Pegawai, Mitra, & Master SLS (Template & Lokasi) | `COMPLETED` | P0 (Kritis) |
+| 06 | [**006_developer_quickstart_kit.md**](006_developer_quickstart_kit.md) | Developer Quickstart Kit, Docker Dev Starter, & Panduan Onboarding | `PROPOSED` | P1 (Tinggi) |
+| 07 | [**007_branding_dan_kop_surat_dinamis.md**](007_branding_dan_kop_surat_dinamis.md) | Branding, Logo Satker, dan Komponen Kop Naskah Dinas PDF Dinamis | `PROPOSED` | P2 (Menengah) |
+| 08 | [**008_alokasi_anggaran_dipa_mak.md**](008_alokasi_anggaran_dipa_mak.md) | Manajemen Akun Anggaran DIPA, Kode MAK, dan Validasi Pagu Belanja | `PROPOSED` | P2 (Menengah) |
+| 09 | [**009_gateway_whatsapp_satker.md**](009_gateway_whatsapp_satker.md) | Profil Multi-Gateway WhatsApp Satker (Whatsmeow/Aina/Fonnte/WAHA) | `PROPOSED` | P2 (Menengah) |
+| 10 | [**010_qa_matrix_regresi_mempawah.md**](010_qa_matrix_regresi_mempawah.md) | Matriks QA, Multi-Satker Test Suite, dan Garansi Zero-Regresi Mempawah | `COMPLETED` | P0 (Kritis) |
+| 11 | [**011_fleksibilitas_autentikasi_dan_sso.md**](011_fleksibilitas_autentikasi_dan_sso.md) | Fleksibilitas Autentikasi: Mode Lokal (Email/Password), SSO SAML, dan Hybrid | `COMPLETED` | P0 (Kritis) |
 
 ---
 

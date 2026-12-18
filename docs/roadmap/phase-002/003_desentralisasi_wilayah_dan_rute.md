@@ -1,7 +1,8 @@
 # 03. Desentralisasi Master Wilayah & Rute Perjalanan Dinas
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-03`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-003`
+> - **Status**: `COMPLETED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P1 (Penting)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

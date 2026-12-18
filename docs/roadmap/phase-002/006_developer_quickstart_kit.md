@@ -1,7 +1,8 @@
 # 06. Developer Quickstart Kit & Docker Dev Starter
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-06`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-006`
+> - **Status**: `PROPOSED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P1 (Penting)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

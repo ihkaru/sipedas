@@ -1,7 +1,8 @@
 # 05. Scaffolding Starter Pack: Data Pejabat, Pegawai, Mitra, & Master SLS
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-05`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-005`
+> - **Status**: `COMPLETED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P0 (Kritis)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

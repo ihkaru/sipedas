@@ -63,6 +63,6 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 
 ## 4. Hierarki Dokumentasi (3 Lapis)
 
-1. **`GEMINI.md`** — Standar arsitektur permanen, protokol kerja *Roadmap-First*, dan *Verification Gauntlet*.
+1. **`AGENTS.md`** *(dengan wrapper [GEMINI.md](../GEMINI.md))* — Standar arsitektur permanen, protokol kerja *Roadmap-First*, dan *Verification Gauntlet*.
 2. **`docs/ROADMAP.md` & `docs/roadmap/README.md`** — Indeks eksekutif & katalog seluruh fase/modul bernomor 3 digit (`phase-NNN/MMM_<slug>.md`).
 3. **`docs/WORKFLOW_TRANSLOK_PERJADIN.md`, `docs/PWA_API.md`, `docs/BUSINESS_RULES.md`, `docs/architecture/`** — Kontrak alur kerja E2E, API, aturan bisnis, dan arsitektur sistem (*single source of truth*).

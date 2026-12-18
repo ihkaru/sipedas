@@ -1,9 +1,9 @@
 # 03. Fase 3: Interoperabilitas Ekosistem BPS & Sinkronisasi Data Otomatis
 
-> [!INFO] **Metadata Dokumen**
-> - **ID Rencana**: `PLN-PHASE-03`
+> [!NOTE] **Metadata Dokumen**
+> - **ID Rencana**: `PLN-P003`
 > - **Fase**: Fase 3 — *BPS Ecosystem Interoperability & Automated Data Synchronization*
-> - **Status**: `DIRENCANAKAN (PLANNED)`
+> - **Status**: `PROPOSED`
 > - **Target Implementasi**: Ekosistem Aplikasi Nasional BPS (FASIH-SM, SBR, Wilkerstat, SIMLHP)
 > - **Dokumen Induk**: [Roadmap Keseluruhan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md)
 

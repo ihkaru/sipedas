@@ -1,7 +1,8 @@
 # 08. Manajemen Alokasi Anggaran DIPA & Akun MAK Satker
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-08`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-008`
+> - **Status**: `PROPOSED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P2 (Menengah)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

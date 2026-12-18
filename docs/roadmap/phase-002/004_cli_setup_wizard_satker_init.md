@@ -1,7 +1,8 @@
 # 04. Interactive CLI Setup Wizard (`php artisan satker:init`)
 
-> [!INFO] **Metadata Modul**
-> - **Kode Rencana**: `PLN-P02-04`
+> [!NOTE] **Metadata Modul**
+> - **Kode Rencana**: `PLN-P002-004`
+> - **Status**: `COMPLETED`
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P1 (Penting)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)

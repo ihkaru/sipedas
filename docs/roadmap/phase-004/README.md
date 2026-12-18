@@ -1,9 +1,9 @@
 # 04. Fase 4: Enterprise Cloud Multi-Tenant & Autonomous SRE
 
-> [!INFO] **Metadata Dokumen**
-> - **ID Rencana**: `PLN-PHASE-04`
+> [!NOTE] **Metadata Dokumen**
+> - **ID Rencana**: `PLN-P004`
 > - **Fase**: Fase 4 — *Enterprise Cloud Multi-Tenant, Autonomous Financial Agents & SRE*
-> - **Status**: `VISI JANGKA PANJANG (FUTURE VISION)`
+> - **Status**: `PROPOSED`
 > - **Target Implementasi**: Klaster Server BPS Provinsi / Pusdatin BPS RI
 > - **Dokumen Induk**: [Roadmap Keseluruhan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md)
 
