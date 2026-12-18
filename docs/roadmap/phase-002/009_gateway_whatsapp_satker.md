@@ -14,7 +14,7 @@ Memungkinkan setiap satker menghubungkan nomor bot WhatsApp resmi mereka sendiri
 ---
 
 ## 2. Masalah yang Diselesaikan
-Layanan [`WhatsappNotifier.php`](file:///home/ihza/Projects/sipedas/app/Services/WhatsappNotifier.php) saat ini memiliki default URL ke server gateway internal Mempawah (`https://aina-wa.dvlpid.my.id`). Jika satker lain menerapkan Dokter-V, pesan notifikasi mereka berisiko gagal terkirim atau bercampur jika server gateway pusat mengalami kendala.
+Layanan [`WhatsappNotifier.php`](../../../app/Services/WhatsappNotifier.php) saat ini memiliki default URL ke server gateway internal Mempawah (`https://aina-wa.dvlpid.my.id`). Jika satker lain menerapkan Dokter-V, pesan notifikasi mereka berisiko gagal terkirim atau bercampur jika server gateway pusat mengalami kendala.
 
 ---
 

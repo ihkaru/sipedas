@@ -1,0 +1,103 @@
+# Dokter V — PWA Companion REST API (`/api/pwa/*`)
+
+Dokumen ini menjelaskan fondasi REST API untuk aplikasi PWA mobile terpisah yang berinteraksi dengan backend **Dokter V**.
+
+---
+
+## 1. Arsitektur Single Source of Truth (Tanpa Redundansi)
+
+1. **Penyimpanan Foto, GPS, & Catatan Lapangan Terpusat**
+   - `jadwal_transloks` adalah pointer jadwal ringan (`alokasi_translok_id`, `penugasan_id`, `tanggal`, lokasi, transportasi, status pengumpulan).
+   - Seluruh foto dokumentasi lapangan, koordinat GPS (`latitude`, `longitude`, `koordinat`), `taken_at`, `lokasi_label`, dan catatan disimpan terpusat di `laporan_perjadins` (`foto_dokumentasi` + `isi_kegiatan.foto_metadata`).
+2. **Sinkronisasi Status Pengumpulan & Pencairan**
+   - Ketika seluruh jadwal aktif pada suatu `penugasan_id` telah ditandai dikumpulkan (`POST /api/pwa/jadwal-translok/{id}/collect`), backend otomatis:
+     - Menutup countdown tenggat 1 bulan (`laporan_perjadins.diajukan_pencairan_at` bila masih kosong).
+     - Memajukan `riwayat_pengajuans.status` menjadi `STATUS_PENGAJUAN_DIKUMPULKAN` (jika sebelumnya `DISETUJUI` atau `DICETAK`).
+3. **Isolasi Token & Otorisasi**
+   - `/api/pwa/*` memakai Laravel Sanctum (`auth:sanctum` + middleware `pwa.token`) dengan token ability `["pwa"]`.
+   - Token `["pwa"]` **ditolak (`403`)** pada `/api/v1/*` (yang ditujukan untuk integrasi/coding agent).
+   - Setiap endpoint `/api/pwa/*` memvalidasi kepemilikan NIP atau peran (Pegawai, PJ Kegiatan, PPK, Bendahara, Global Monitor).
+
+---
+
+## 2. Konfigurasi Environment (`.env`)
+
+```dotenv
+PWA_ENABLED=true
+PWA_URL=https://pwa.example.com
+PWA_ALLOWED_REDIRECT_URLS=https://pwa.example.com,http://localhost:5173
+PWA_TOKEN_TTL_MINUTES=43200
+PWA_SSO_CODE_TTL_SECONDS=120
+
+CORS_ALLOWED_ORIGINS=https://pwa.example.com,http://localhost:5173
+CORS_ALLOWED_ORIGINS_PATTERNS=
+CORS_SUPPORTS_CREDENTIALS=true
+```
+
+---
+
+## 3. Alur Autentikasi PWA
+
+### A. Cek Mode Autentikasi
+- `GET /api/pwa/auth/config` (publik)
+  - Mengembalikan `auth_mode` (`sso_saml` | `hybrid` | `email_password`), `password_login_enabled`, `sso_enabled`, `sso_start_url`, dan metadata `satker`.
+
+### B. Login Email & Password (`hybrid` / `email_password`)
+- `POST /api/pwa/auth/login`
+  - Body JSON: `{ "email": "...", "password": "...", "device_name": "pwa-android" }`
+  - Mengembalikan `token` (`Bearer`), `expires_at`, `user` (termasuk `roles`, `capabilities`, `pegawai`), dan `satker`.
+  - Ditolak dengan `403` apabila `AUTH_MODE=sso_saml`.
+
+### C. Login SSO SAML 2.0 (One-Time Code Exchange)
+1. PWA mengarahkan browser ke:
+   `GET /pwa/sso/start?redirect_uri=https://pwa.example.com/auth/callback`
+   *(hanya `redirect_uri` yang cocok dengan `PWA_ALLOWED_REDIRECT_URLS` yang diterima)*.
+2. Dokter V menjalankan SSO SAML (`rIDM`), lalu mengarahkan kembali ke `redirect_uri?code=<one-time-code>`.
+3. PWA menukar `code` (sekali pakai, TTL default 120 detik) menjadi Sanctum Bearer token:
+   `POST /api/pwa/auth/exchange` dengan body `{ "code": "...", "device_name": "pwa-ios" }`.
+
+### D. Profil & Sesi Token
+- `GET /api/pwa/auth/me`
+- `POST /api/pwa/auth/logout` — mencabut token aktif saat ini.
+- `POST /api/pwa/auth/logout-all` — mencabut seluruh token ber-ability `pwa` milik user (tanpa mencabut token agent `/api/v1`).
+
+---
+
+## 4. Katalog Endpoint (`/api/pwa/*`)
+
+Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <token>`.
+
+### Dashboard
+- `GET /api/pwa/dashboard` — ringkasan jatah translok, tenggat laporan perjadin, antrean PJ/PPK, dan 5 jadwal terdekat.
+
+### Alokasi & Pengajuan Jadwal Translok
+- `GET /api/pwa/alokasi-translok?scope=mine|pj|all&active_only=1&only_incomplete=0&q=`
+- `GET /api/pwa/alokasi-translok/{id}` — detail alokasi, daftar jadwal aktif, `occupied_dates`, `libur_dates`, `disabled_dates`, opsi transportasi.
+- `POST /api/pwa/alokasi-translok/{id}/jadwal` — pilih tanggal turun lapangan; otomatis menggabungkan tanggal berurutan menjadi 1 ST dan memvalidasi anti-dobel-translok Pegawai.
+
+### Jadwal Translok & Pengumpulan Berkas
+- `GET /api/pwa/jadwal-translok?scope=mine|pj|all&kegiatan_id=&sudah_dikumpulkan=&has_laporan=&from=&to=&q=&per_page=20`
+- `GET /api/pwa/jadwal-translok/disabled-dates?alokasi_translok_id=&jenis_surat_tugas=`
+- `GET /api/pwa/jadwal-translok/{id}`
+- `PATCH|PUT /api/pwa/jadwal-translok/{id}/reschedule` — ubah tanggal (`{ "tanggal": "YYYY-MM-DD" }`).
+- `DELETE /api/pwa/jadwal-translok/{id}` — batalkan jadwal (& ST 1 hari jika masih `DIKIRIM`/`PERLU_REVISI`).
+- `POST /api/pwa/jadwal-translok/{id}/collect` — tandai berkas dikumpulkan (khusus PJ Kegiatan / Bendahara / Super Admin).
+
+### Penugasan, Laporan Perjadin, Foto Lapangan, & SPTJM
+- `GET /api/pwa/penugasan?scope=mine|pj|all&status=&jenis_surat_tugas=&perjadin_only=1&has_laporan=&kegiatan_id=&tahun=&bulan=&q=&per_page=20`
+- `GET /api/pwa/penugasan/{id}`
+- `GET /api/pwa/penugasan/{id}/laporan-perjadin?workdays_only=0`
+- `POST /api/pwa/penugasan/{id}/laporan-perjadin/check` (mendukung `is_draft=true`)
+- `POST|PUT|PATCH /api/pwa/penugasan/{id}/laporan-perjadin` (mendukung `Idempotency-Key`, `is_draft`, `foto_files[]`, `foto_base64[]`, `sptjm_file`, `use_ai`)
+- `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos` — unggah 1 foto lapangan (multipart `foto` + opsional `taken_at`, `latitude`, `longitude`, `koordinat`, `lokasi_label`, `tanggal`, `catatan`).
+- `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` — hapus foto (`{ "path": "laporan-perjadin/..." }`).
+- `POST /api/pwa/penugasan/{id}/laporan-perjadin/sptjm` — simpan alasan & scan SPTJM keterlambatan (`multipart` `sptjm_file`).
+- `POST /api/pwa/penugasan/{id}/laporan-perjadin/submit` — ajukan pencairan (wajib `alasan_keterlambatan` jika lewat batas 1 bulan).
+- `POST /api/pwa/penugasan/{id}/laporan-perjadin/dispensasi` — keputusan PPK (`{ "decision": "DISETUJUI" | "DITOLAK" }`).
+- `GET /api/pwa/dispensasi?status=MENUNGGU_PPK` — antrean persetujuan dispensasi PPK.
+
+### Master & Referensi
+- `GET /api/pwa/master/options` — enum jenis ST, transportasi, level penugasan, status pengajuan/dispensasi, info satker.
+- `GET /api/pwa/master/wilayah?level=kabkot|kecamatan|desa&kec_id=&q=`
+- `GET /api/pwa/master/preset-rute?kecamatan=&include_visum_sppd=1`
+- `GET /api/pwa/master/kegiatan?has_translok=1&active_only=0&q=&per_page=30`

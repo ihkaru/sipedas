@@ -1,78 +1,81 @@
 # Katalog Rencana Pelaksanaan & Standar Roadmap Dokter-V
 
-> [!NOTE] **Panduan Standar Pengembangan Berkelanjutan**
-> Direktori ini memuat seluruh dokumen spesifikasi teknis dan rencana pelaksanaan modular (*implementation plan*) untuk evolusi platform Dokter-V. Untuk melihat gambaran visi strategis dan timeline tingkat tinggi, silakan merujuk ke [**Dokumen Induk Roadmap (`docs/ROADMAP.md`)**](../ROADMAP.md).
+> [!NOTE] **Panduan Standar Pengembangan Berkelanjutan (*Roadmap-First*)**
+> Direktori ini menyimpan seluruh paket fase (`phase-NNN/`) dan spesifikasi modul bernomor (`MMM_<slug>.md`) untuk evolusi platform **Dokter-V**. Untuk gambaran strategis tingkat tinggi, lihat [Roadmap Pengembangan Dokter-V](../ROADMAP.md).
 
 ---
 
-## 1. Standar Konvensi Struktur Direktori & Penamaan (Best Practices)
+## 1. Standar Struktur & Penomoran 3 Digit (`001`–`999`)
 
-Untuk mendukung skalabilitas proyek yang dapat mencakup **puluhan fase implementasi** (dari `phase-01` hingga `phase-50` atau lebih) tanpa menimbulkan polusi berkas (*root directory clutter*), repositori Dokter-V menerapkan standar pengorganisasian berbasis paket modular:
+Agar repositori tetap rapi saat menampung ratusan fase dan modul tanpa polusi direktori akar, seluruh rencana kerja mengikuti struktur 3 digit rata-nol (*zero-padded 3 digits*) agar pengurutan abjad di terminal, IDE, dan GitHub selalu konsisten:
 
 ```text
 docs/
-├── ROADMAP.md                          # Master strategic roadmap (executive timeline & ringkasan)
+├── ROADMAP.md                          # Indeks eksekutif & peta jalan antar-fase
+├── WORKFLOW_TRANSLOK_PERJADIN.md       # Panduan end-to-end operasional Translok & Perjadin
+├── PWA_API.md                          # Kontrak REST API untuk PWA mobile
 └── roadmap/
-    ├── README.md                      # [File Ini] Katalog direktori, standar penamaan & konvensi
-    ├── phase-01/                      # Paket Fase 1: Fondasi Inti & Hardening Operasional
-    │   └── README.md                  # Dokumen master rencana & rekam pencapaian Fase 1
-    ├── phase-02/                      # Paket Fase 2: Generalisasi Framework Multi-Satker
-    │   ├── README.md                  # Dokumen master rencana & matriks modul Fase 2
-    │   ├── 01_ssot_konfigurasi_satker.md
-    │   ├── 02_tokenizer_penomoran_surat.md
-    │   ├── ...
-    │   └── 11_fleksibilitas_autentikasi_dan_sso.md
-    ├── phase-03/                      # Paket Fase 3: Interoperabilitas Ekosistem BPS
-    │   └── README.md                  # Dokumen master rencana Fase 3
-    ├── phase-04/                      # Paket Fase 4: Enterprise Multi-Tenant & Autonomous SRE
-    │   └── README.md                  # Dokumen master rencana Fase 4
-    └── phase-XX/                      # Format terstandarisasi untuk fase-fase berikutnya...
+    ├── README.md                       # [File Ini] Katalog fase, standar penamaan & lifecycle
+    ├── templates/
+    │   ├── phase.md                    # Template master phase-NNN/README.md
+    │   └── module.md                   # Template modul MMM_<slug>.md
+    ├── phase-001/                      # PLN-P001
+    │   └── README.md
+    ├── phase-002/                      # PLN-P002
+    │   ├── README.md
+    │   ├── 001_ssot_konfigurasi_satker.md
+    │   └── ...
+    ├── phase-003/                      # PLN-P003
+    ├── phase-004/                      # PLN-P004
+    ├── phase-005/                      # PLN-P005 (Translok, SSOT Laporan, API PWA)
+    └── phase-006/                      # PLN-P006 (Smart WA Reminder & Akselerasi PJ)
 ```
 
-### Aturan Baku Penamaan:
-1. **Nama Folder Fase (`phase-XX`)**:
-   - Selalu menggunakan awalan `phase-` diikuti dua digit angka terpadu dengan awalan nol (*zero-padded 2 digits*, misal: `phase-01`, `phase-02`, ..., `phase-10`, `phase-50`).
-   - Format ini menjamin pengurutan abjad alami (*natural alphabetical sorting*) tetap konsisten dan runut di terminal (`ls`), pohon berkas IDE, maupun antarmuka penjelajah GitHub.
-2. **Dokumen Induk Fase (`README.md`)**:
-   - Setiap folder fase **wajib** memiliki berkas `README.md` sebagai halaman utama (*entry point*).
-   - Antarmuka Git (GitHub, GitLab) secara otomatis merender `README.md` saat direktori dibuka.
-3. **Dokumen Modul Kerja Bernomor (`01_<slug>.md`, `02_<slug>.md`, dst.)**:
-   - Jika suatu fase memiliki cakupan teknis yang besar, pecah pekerjaan ke dalam berkas-berkas terpisah bernomor urut dua digit.
-   - Berkas modul kerja menghubungkan rujukannya secara lokal ke `[Induk](README.md)`.
+### Aturan Penomoran & Hierarki
+1. **Nomor Fase Imutabel (`phase-NNN`)**: Gunakan 3 digit (`phase-001` s.d. `phase-999`). Nomor fase yang sudah terbit **tidak pernah diubah atau digeser** meskipun urutan eksekusinya berubah; urutan pengerjaan diatur lewat kolom **Prioritas Eksekusi**.
+2. **Entry Point Fase (`README.md`)**: Setiap folder `phase-NNN/` wajib memiliki `README.md` dengan ID `PLN-P{NNN}`.
+3. **Modul Kerja Bernomor (`MMM_<slug>.md`)**: Setiap modul rinci memakai 3 digit (`001_<slug>.md` s.d. `999_<slug>.md`) dengan ID `PLN-P{NNN}-{MMM}` dan hanya menyimpan detail teknisnya di berkas modul tersebut (*single source of truth*, tanpa duplikasi ke `ROADMAP.md` atau `GEMINI.md`).
+4. **Portabilitas Mutlak**: Seluruh berkas di `docs/` hanya boleh memakai tautan relatif repositori (mis. `../../WORKFLOW_TRANSLOK_PERJADIN.md`) dan dilarang mencantumkan path mesin lokal (`file:///...`) atau kredensial.
 
 ---
 
-## 2. Siklus Hidup Status Fase (Phase Lifecycle States)
+## 2. Siklus Hidup Status & Prioritas
 
-Setiap rencana pelaksanaan memiliki status siklus hidup yang terdefinisi:
-
-| Status | Makna & Tindakan Operasional |
+| Status | Makna Operasional |
 |:---|:---|
-| **`PROPOSED`** | Gagasan atau spesifikasi arsitektur baru yang diajukan dan sedang ditinjau. Belum dieksekusi. |
-| **`ACCEPTED`** | Spesifikasi teknis telah disepakati dan siap dijadwalkan ke dalam sprint pengerjaan. |
-| **`IN PROGRESS`** | Sedang dalam tahap implementasi aktif dan pengujian oleh tim pengembang. |
-| **`COMPLETED`** | Seluruh kriteria keberhasilan telah terpenuhi, lolos pengujian *Quality Gate*, dan telah dideploy. |
-| **`DEPRECATED`** | Rencana tidak lagi berlaku atau telah digantikan oleh spesifikasi fase yang lebih baru. |
+| `PROPOSED` | Spesifikasi disusun dan menunggu review/persetujuan sebelum dikerjakan. |
+| `ACCEPTED` | Spesifikasi disetujui dan siap masuk pengerjaan. |
+| `IN_PROGRESS` | Sedang diimplementasikan atau sudah selesai di branch fitur namun belum di-merge/deploy. |
+| `BLOCKED` | Tertunda karena dependensi teknis, keputusan kebijakan, atau layanan eksternal. |
+| `COMPLETED` | Seluruh kriteria penerimaan tercapai, lolos *Verification Gauntlet*, dan siap/sudah rilis. |
+| `DEPRECATED` | Digantikan oleh fase/modul yang lebih baru. |
+
+| Prioritas | Makna |
+|:---:|:---|
+| `P0` | Kritis / jalur utama saat ini. |
+| `P1` | Tinggi — dampak operasional langsung setelah `P0`. |
+| `P2` | Menengah — peningkatan UX/otomasi lanjutan. |
+| `P3` | Opsional / visi jangka panjang. |
 
 ---
 
 ## 3. Matriks Katalog Fase Implementasi
 
-Berikut adalah daftar paket fase yang telah terdaftar dalam sistem:
-
-| Fase | Nama Paket / Inisiatif Strategis | Dokumen Induk | Jumlah Modul | Status |
-|:---:|:---|:---:|:---:|:---:|
-| **01** | Fondasi Inti, Kepatuhan Regulasi & Stabilitas Operasional | [**phase-01/README.md**](phase-01/README.md) | 1 Master | `COMPLETED` |
-| **02** | Generalisasi Framework Multi-Satker & Decoupling Invarian/Varian | [**phase-02/README.md**](phase-02/README.md) | 11 Modul | `IN PROGRESS` |
-| **03** | Interoperabilitas Ekosistem BPS & Sinkronisasi Data Otomatis | [**phase-03/README.md**](phase-03/README.md) | 1 Master | `PLANNED` |
-| **04** | Enterprise Cloud Multi-Tenant & Autonomous SRE | [**phase-04/README.md**](phase-04/README.md) | 1 Master | `FUTURE VISION` |
+| Fase | ID Rencana | Nama Paket / Inisiatif | Dokumen Induk | Modul | Prioritas Eksekusi | Status |
+|:---:|:---|:---|:---|:---:|:---:|:---:|
+| **001** | `PLN-P001` | Fondasi Inti, Kepatuhan Regulasi & Stabilitas | [phase-001/README.md](phase-001/README.md) | 1 Master | Selesai | `COMPLETED` |
+| **002** | `PLN-P002` | Generalisasi Framework Multi-Satker | [phase-002/README.md](phase-002/README.md) | 11 Modul | Bertahap (paralel) | `IN_PROGRESS` |
+| **003** | `PLN-P003` | Interoperabilitas Ekosistem BPS (FASIH, SBR, Wilkerstat) | [phase-003/README.md](phase-003/README.md) | 1 Master | Jangka Menengah (`P2`) | `PROPOSED` |
+| **004** | `PLN-P004` | Enterprise Cloud Multi-Tenant & Autonomous SRE | [phase-004/README.md](phase-004/README.md) | 1 Master | Jangka Panjang (`P3`) | `PROPOSED` |
+| **005** | `PLN-P005` | Matriks Translok, SSOT Laporan Perjadin, & API PWA | [phase-005/README.md](phase-005/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
+| **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | [phase-006/README.md](phase-006/README.md) | 8 Modul | Berikutnya (`P0`) | `PROPOSED` |
 
 ---
 
-## 4. Panduan Menambahkan Fase Baru
+## 4. Cara Menambahkan Fase atau Modul Baru
 
-Saat merencanakan fase implementasi baru (misal: Fase 5):
-1. **Buat Folder Baru**: Buat folder `docs/roadmap/phase-05/`.
-2. **Buat Master `README.md`**: Tulis gambaran umum, latar belakang, tujuan, diagram arsitektur, dan matriks deliverable dengan ID rencana `PLN-PHASE-05`.
-3. **Pecah Sub-Modul (Opsional)**: Jika fase mencakup banyak fitur independen, buat berkas terpisah seperti `01_submodul_pertama.md`, `02_submodul_kedua.md`.
-4. **Daftarkan ke Katalog**: Tambahkan entri baru pada tabel di berkas [README.md](README.md) ini dan perbarui garis waktu pada [ROADMAP.md](../ROADMAP.md).
+1. **Buat folder fase berikutnya**: `docs/roadmap/phase-NNN/` menggunakan nomor urut 3 digit berikutnya (`007`, `008`, dst.).
+2. **Salin template fase**: gunakan [templates/phase.md](templates/phase.md) menjadi `phase-NNN/README.md` (`PLN-P{NNN}`).
+3. **Pecah menjadi modul bernomor**: gunakan [templates/module.md](templates/module.md) menjadi `001_<slug>.md`, `002_<slug>.md`, dst. (`PLN-P{NNN}-{MMM}`).
+4. **Daftarkan di katalog & indeks eksekutif**: tambahkan baris baru pada tabel di [README.md](README.md) ini dan ringkasan singkatnya di [ROADMAP.md](../ROADMAP.md).
+5. **Sinkronkan kontrak & SOP**: jika implementasi mengubah alur operasional atau API, perbarui dokumen rujukan seperti [WORKFLOW_TRANSLOK_PERJADIN.md](../WORKFLOW_TRANSLOK_PERJADIN.md) atau [PWA_API.md](../PWA_API.md).

@@ -17,7 +17,7 @@ Menghilangkan ketergantungan mutlak pada server Single Sign-On (SSO SAML 2.0 rID
 ---
 
 ## 2. Masalah yang Diselesaikan
-Pada implementasi saat ini di [`app/Filament/Pages/Auth/Login.php`](file:///home/ihza/Projects/sipedas/app/Filament/Pages/Auth/Login.php):
+Pada implementasi saat ini di [`app/Filament/Pages/Auth/Login.php`](../../../app/Filament/Pages/Auth/Login.php):
 - Halaman login melakukan *auto-redirect* paksa ke `route('saml.login')` di baris 27:
   ```php
   $this->redirect(route('saml.login'));
@@ -85,7 +85,7 @@ flowchart TD
 
 ---
 
-### 3.3 Penyesuaian Komponen Halaman Login ([`Login.php`](file:///home/ihza/Projects/sipedas/app/Filament/Pages/Auth/Login.php))
+### 3.3 Penyesuaian Komponen Halaman Login ([`Login.php`](../../../app/Filament/Pages/Auth/Login.php))
 
 Logika `mount()`, `form()`, dan `getFormActions()` disesuaikan agar dinamis:
 

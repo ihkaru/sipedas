@@ -9,14 +9,14 @@
 ---
 
 ## 1. Sasaran Modul
-Menghapus dependensi hardcoded 9 kecamatan Mempawah dan titik awal perjalanan ("Mempawah") pada model [`PresetRutePerjadin.php`](file:///home/ihza/Projects/sipedas/app/Models/PresetRutePerjadin.php), service AI [`AIService.php`](file:///home/ihza/Projects/sipedas/app/Services/AIService.php), dan master SLS [`MasterSls.php`](file:///home/ihza/Projects/sipedas/app/Models/MasterSls.php), sehingga dapat menghasilkan rute dan deskripsi dinas yang akurat untuk kabupaten/kota manapun di Indonesia.
+Menghapus dependensi hardcoded 9 kecamatan Mempawah dan titik awal perjalanan ("Mempawah") pada model [`PresetRutePerjadin.php`](../../../app/Models/PresetRutePerjadin.php), service AI [`AIService.php`](../../../app/Services/AIService.php), dan master SLS [`MasterSls.php`](../../../app/Models/MasterSls.php), sehingga dapat menghasilkan rute dan deskripsi dinas yang akurat untuk kabupaten/kota manapun di Indonesia.
 
 ---
 
 ## 2. Masalah yang Diselesaikan
-1. Di [`PresetRutePerjadin.php`](file:///home/ihza/Projects/sipedas/app/Models/PresetRutePerjadin.php), nama kecamatan di-*fallback* ke `'MEMPAWAH HILIR'`, teks narasi rute terkunci ke *"Perjalanan dari Mempawah menuju lokasi penugasan..."*, dan pemetaan desa hanya mencakup desa-desa di Mempawah.
-2. Di [`AIService.php`](file:///home/ihza/Projects/sipedas/app/Services/AIService.php), prompt AI mengasumsikan pegawai berangkat dari Mempawah menuju kecamatan Mempawah Timur/Hilir.
-3. Di [`MasterSls.php`](file:///home/ihza/Projects/sipedas/app/Models/MasterSls.php), kode kabkot dikunci pada `["6104"]`.
+1. Di [`PresetRutePerjadin.php`](../../../app/Models/PresetRutePerjadin.php), nama kecamatan di-*fallback* ke `'MEMPAWAH HILIR'`, teks narasi rute terkunci ke *"Perjalanan dari Mempawah menuju lokasi penugasan..."*, dan pemetaan desa hanya mencakup desa-desa di Mempawah.
+2. Di [`AIService.php`](../../../app/Services/AIService.php), prompt AI mengasumsikan pegawai berangkat dari Mempawah menuju kecamatan Mempawah Timur/Hilir.
+3. Di [`MasterSls.php`](../../../app/Models/MasterSls.php), kode kabkot dikunci pada `["6104"]`.
 
 ---
 
@@ -33,7 +33,7 @@ Menghapus dependensi hardcoded 9 kecamatan Mempawah dan titik awal perjalanan ("
   ['step' => 6, 'waktu' => "15.15 - {$pulangEnd}", 'kategori' => 'kembali', 'uraian' => "Perjalanan kembali ke {$kedudukan}."]
   ```
 
-### 3.2 Dinamisasi Prompt AI LPD ([`AIService.php`](file:///home/ihza/Projects/sipedas/app/Services/AIService.php))
+### 3.2 Dinamisasi Prompt AI LPD ([`AIService.php`](../../../app/Services/AIService.php))
 - Mengganti teks statis Mempawah pada prompt AI:
   ```php
   $ibukota = config('satker.ibukota', 'Mempawah');
