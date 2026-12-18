@@ -115,6 +115,7 @@ class PenugasanResource extends Resource
                 ->searchable(['nama'])
                 ->multiple(),
             SelectFilter::make('riwayatPengajuan')
+                ->label('Status Pengajuan')
                 ->options(Constants::STATUS_PENGAJUAN_OPTIONS)
                 ->searchable()
                 ->multiple()
@@ -968,6 +969,7 @@ class PenugasanResource extends Resource
             ->modifyQueryUsing(function (Builder $query) {
                 return $query->with(['riwayatPengajuan']);
             })
+            ->defaultSort('penugasans.created_at', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('pegawai.nama')
                     ->toggleable()

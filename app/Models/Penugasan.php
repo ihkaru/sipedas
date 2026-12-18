@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\AlokasiTranslok;
 use App\Services\SuratTugas\SuratTugasNotificationService;
 use App\Services\SuratTugas\SuratTugasService;
 use App\Services\SuratTugas\TranslokQuotaService;
@@ -762,6 +763,7 @@ class Penugasan extends Model
         $res = $this->riwayatPengajuan?->updateStatus(Constants::STATUS_PENGAJUAN_DITOLAK, 'tgl_ditolak', now());
         if ($res) {
             JadwalTranslok::where('penugasan_id', $this->id)->delete();
+            AlokasiTranslok::where('penugasan_mitra_id', $this->id)->update(['penugasan_mitra_id' => null]);
             SuratTugasNotificationService::notifyDitolak($this);
         }
 
@@ -793,6 +795,7 @@ class Penugasan extends Model
         $this->riwayatPengajuan?->updateStatus(Constants::STATUS_PENGAJUAN_DIBATALKAN, 'tgl_dibatalkan', now());
 
         JadwalTranslok::where('penugasan_id', $this->id)->delete();
+        AlokasiTranslok::where('penugasan_mitra_id', $this->id)->update(['penugasan_mitra_id' => null]);
 
         return $this->delete();
     }
