@@ -249,7 +249,7 @@ class TranslokScheduleService
             ]);
         }
 
-        $levelLokasi = $kegiatan->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_DESA_KELURAHAN;
+        $levelLokasi = $kegiatan->level_lokasi_pegawai ?: Constants::LEVEL_PENUGASAN_KECAMATAN;
         $jenisSurat = $kegiatan->jenis_surat_tugas_default ?: Constants::PERJALAN_DINAS_DALAM_KOTA;
 
         return DB::transaction(function () use ($alokasi, $kegiatan, $normalizedItems, $levelLokasi, $jenisSurat, $pengajuNip): array {
@@ -301,13 +301,17 @@ class TranslokScheduleService
 
             $pendingJadwals = collect();
             foreach ($normalizedItems as $row) {
+                $rowTransportasi = ($jenisSurat === Constants::NON_SPPD || $levelLokasi === Constants::LEVEL_PENUGASAN_TANPA_LOKASI)
+                    ? null
+                    : ($row['transportasi'] ?: self::defaultTransportasiForJenis($jenisSurat));
+
                 $pendingJadwals->push(new JadwalTranslok([
                     'alokasi_translok_id' => $alokasi->id,
                     'kegiatan_id' => $kegiatan->id,
                     'tanggal' => $row['tanggal'],
                     'level_lokasi' => $levelLokasi,
                     'lokasi_tujuan' => $row['lokasi_tujuan'],
-                    'transportasi' => $row['transportasi'],
+                    'transportasi' => $rowTransportasi,
                 ]));
             }
 
@@ -342,7 +346,9 @@ class TranslokScheduleService
                     'tgl_mulai_tugas' => $tglMulai,
                     'tgl_akhir_tugas' => $tglAkhir,
                     'tgl_pengajuan_tugas' => $tglPengajuan,
-                    'transportasi' => $first->transportasi ?: Constants::TRANSPORTASI_KENDARAAN_PRIBADI,
+                    'transportasi' => ($jenisSurat === Constants::NON_SPPD || $levelLokasi === Constants::LEVEL_PENUGASAN_TANPA_LOKASI)
+                        ? null
+                        : ($first->transportasi ?: self::defaultTransportasiForJenis($jenisSurat)),
                 ]);
 
                 $createdList = $this->suratTugasService->create($payload, $pengajuNip ?? $alokasi->nip);

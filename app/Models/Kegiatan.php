@@ -52,8 +52,12 @@ class Kegiatan extends Model
         return $this->hasMany(Penugasan::class,"kegiatan_id","id");
     }
 
-    public function kegiatanManmit(){
-        return $this->belongsTo(KegiatanManmit::class);
+    /**
+     * @return BelongsTo<KegiatanManmit, $this>
+     */
+    public function kegiatanManmit(): BelongsTo
+    {
+        return $this->belongsTo(KegiatanManmit::class, 'kegiatan_manmit_id', 'id');
     }
 
     /**

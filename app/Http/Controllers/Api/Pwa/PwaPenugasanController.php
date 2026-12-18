@@ -51,12 +51,15 @@ class PwaPenugasanController extends Controller
                 'suratPerjadin',
                 'pegawai',
                 'mitra',
-                'kegiatan',
+                'kegiatan.kegiatanManmit',
                 'pengaju',
                 'plh',
                 'laporanPerjadin',
             ])
-            ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)]);
+            ->withCount([
+                'satuGrupPengajuan',
+                'jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q),
+            ]);
 
         if ($scope === 'pj') {
             if (empty($nip)) {
@@ -67,10 +70,12 @@ class PwaPenugasanController extends Controller
         } elseif ($scope !== 'all') {
             if (empty($nip)) {
                 $query->whereRaw('1 = 0');
-            } else {
+            } elseif ($request->boolean('include_submitted', false)) {
                 $query->where(function (Builder $q) use ($nip): void {
                     $q->where('nip', $nip)->orWhere('nip_pengaju', $nip);
                 });
+            } else {
+                $query->where('nip', $nip);
             }
         }
 
@@ -570,11 +575,12 @@ class PwaPenugasanController extends Controller
                 'suratPerjadin',
                 'pegawai',
                 'mitra',
-                'kegiatan',
+                'kegiatan.kegiatanManmit',
                 'pengaju',
                 'plh',
                 'laporanPerjadin',
             ])
+            ->withCount('satuGrupPengajuan')
             ->whereHas('laporanPerjadin', fn (Builder $q) => $q->where('status_dispensasi', $status))
             ->orderByDesc('id')
             ->paginate($perPage);
@@ -600,11 +606,11 @@ class PwaPenugasanController extends Controller
             'suratPerjadin',
             'pegawai',
             'mitra',
-            'kegiatan',
+            'kegiatan.kegiatanManmit',
             'pengaju',
             'plh',
             'laporanPerjadin',
-        ])->find($id);
+        ])->withCount('satuGrupPengajuan')->find($id);
     }
 
     /**

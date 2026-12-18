@@ -6,6 +6,8 @@ use App\Http\Resources\Api\PenugasanApiResource;
 use App\Models\Penugasan;
 use App\Services\LaporanPerjadinService;
 use App\Services\PerjadinDeadlineService;
+use App\Services\SuratTugas\TranslokDeepLinkService;
+use App\Supports\Constants;
 use Illuminate\Http\Request;
 
 class PwaPenugasanResource extends PenugasanApiResource
@@ -20,6 +22,34 @@ class PwaPenugasanResource extends PenugasanApiResource
         /** @var Penugasan $penugasan */
         $penugasan = $this->resource;
         $user = $request->user();
+
+        $rawCount = $penugasan->getAttribute('satu_grup_pengajuan_count');
+        if ($rawCount !== null) {
+            $grupCount = max(1, (int) $rawCount);
+        } elseif (! empty($penugasan->grup_id)) {
+            $grupCount = max(1, $penugasan->satuGrupPengajuan()->count());
+        } else {
+            $grupCount = 1;
+        }
+        $isBersama = $grupCount > 1;
+
+        $data['grup_member_count'] = $grupCount;
+        $data['is_surat_tugas_bersama'] = $isBersama;
+        $data['is_non_sppd'] = $penugasan->jenis_surat_tugas === Constants::NON_SPPD;
+        $data['requires_visum'] = TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas);
+
+        if (isset($data['dokumen']['surat_tugas']) && is_array($data['dokumen']['surat_tugas'])) {
+            $data['dokumen']['surat_tugas']['url_cetak_efektif'] = $isBersama
+                ? url("/cetak/penugasan-bersama/{$penugasan->id}")
+                : url("/cetak/penugasan/{$penugasan->id}");
+        }
+
+        if (isset($data['kegiatan']) && is_array($data['kegiatan']) && $penugasan->relationLoaded('kegiatan') && $penugasan->kegiatan) {
+            $data['kegiatan']['has_translok'] = $penugasan->kegiatan->has_translok;
+            $data['kegiatan']['rangkaian_nama'] = $penugasan->kegiatan->relationLoaded('kegiatanManmit')
+                ? $penugasan->kegiatan->kegiatanManmit?->nama
+                : null;
+        }
 
         if (isset($data['dokumen']['laporan_perjadin']) && is_array($data['dokumen']['laporan_perjadin'])) {
             $data['dokumen']['laporan_perjadin']['url_api'] = url("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin");

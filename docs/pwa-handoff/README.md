@@ -59,7 +59,7 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 | [specs/02-ui-design-system.md](specs/02-ui-design-system.md) | Pedoman visual *outdoor-friendly*, komponen primitif, aksesibilitas, kompresi foto, dan microcopy Indonesia. |
 | [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) | Konfigurasi `.env`, `vite-plugin-pwa`, `Dockerfile` + `nginx.conf`, dan deploy `dokterv.dvlpid.my.id` di Coolify. |
 | [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) | Rencana milestone `M0`–`M5` lengkap dengan prompt siap-tempel untuk AGY CLI dan kriteria uji. |
-| [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 7 tahap Matriks Translok, peta reminder WA `T1`–`T9`, edge cases, & skenario uji `QA-01`–`QA-10`. |
+| [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 2 pintu masuk × 4 fase, matriks jenis ST, peta reminder `T1`–`T9`, & skenario `QA-01`–`QA-12`. |
 
 ---
 
@@ -68,3 +68,16 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 > Baca `AGENTS.md`, `.agents/skills/dokterv-pwa-builder/SKILL.md`, `contracts/openapi.yaml`, `contracts/design-tokens.json`, dan semua berkas di `specs/`.
 > Inisialisasi proyek PWA mobile-first untuk Dokter V (`M0` di `specs/04-implementation-checklist.md`) menggunakan Vite + React + TypeScript strict + Tailwind CSS + TanStack Query + React Router + `vite-plugin-pwa`.
 > Generate tipe API ke `src/types/api.generated.ts` dari `contracts/openapi.yaml`, buat API client bertipe ketat mengarah ke `VITE_API_BASE_URL` (default `https://admin-stg.dvlpid.my.id`), implementasikan halaman `/login` (`auth/config`, login email/password untuk mode `hybrid`/`email_password`, serta tombol SSO SAML ke `/pwa/sso/start` + `/auth/callback` exchange) dan guard status `503`/`401`, lalu jalankan `npm run typecheck && npm run build`.
+
+---
+
+## 4. Changelog Delta (Sinkron Fase 008–010)
+
+- **Endpoint & Field Baru (`openapi.yaml`)**:
+  - `GET /api/pwa/dashboard` menambah `upcoming_penugasans` (ST Perjadin/Translok non-Matriks seperti Pelatihan Hotel, Luar Kota, & ST Bersama).
+  - `GET /api/pwa/penugasan?scope=mine` kini ketat memfilter `nip = user` (opsional `include_submitted=true`).
+  - `PwaAlokasiTranslok.kegiatan` menambah `rangkaian_nama`, `requires_visum`, `requires_transportasi`, dan `default_transportasi` (fallback level lokasi menjadi `LEVEL_PENUGASAN_KECAMATAN`).
+  - `PwaPenugasan` & `PwaJadwalTranslok` menambah `grup_member_count`, `is_surat_tugas_bersama`, `requires_visum`, serta `url_cetak_efektif` / `url_cetak`.
+- **Pembaruan Spesifikasi UX/UI & E2E**:
+  - [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md): alur E2E 2 pintu masuk × 4 fase, matriks perilaku per jenis ST, fokus *Saat di Lapangan* vs *Pasca Lapangan*, dan skenario `QA-11`–`QA-12`.
+  - [specs/01-ux-flows-and-screens.md](specs/01-ux-flows-and-screens.md) & [specs/02-ui-design-system.md](specs/02-ui-design-system.md): penambahan `GroupBadge`, `StepProgressBar`, `FilterChipRow`, dan `StickyActionBar`.

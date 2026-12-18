@@ -15,6 +15,7 @@ flowchart LR
     P006 --> P007["Fase 007: Pengaman Transisi & Default Aman (IN_PROGRESS)"]
     P007 --> P008["Fase 008: 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama (IN_PROGRESS)"]
     P008 --> P009["Fase 009: Akselerasi UX ST Bersama & Approval Grup (IN_PROGRESS)"]
+    P009 --> P010["Fase 010: Sinkronisasi API PWA & Handoff E2E (IN_PROGRESS)"]
     P002 --> P003["Fase 003: Interoperabilitas BPS (PROPOSED)"]
     P003 --> P004["Fase 004: Cloud Multi-Tenant & SRE (PROPOSED)"]
 ```
@@ -36,6 +37,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **007** | `PLN-P007` | Pengaman Transisi & Default Aman Pra-PWA | Aktif (gerbang rilis) | 3 Modul | `IN_PROGRESS` | [phase-007/README.md](roadmap/phase-007/README.md) |
 | **008** | `PLN-P008` | Invarian 1 Kegiatan = 1 Jenis ST, Rangkaian, & ST Bersama | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-008/README.md](roadmap/phase-008/README.md) |
 | **009** | `PLN-P009` | Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-009/README.md](roadmap/phase-009/README.md) |
+| **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-010/README.md](roadmap/phase-010/README.md) |
 
 ---
 
@@ -76,6 +78,10 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 ### Fase 009 — Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup (`IN_PROGRESS`)
 - Aksi kontekstual **Ajukan ST Bersama** langsung di `Edit Kegiatan` & `Matriks Alokasi Translok` (sumber Matriks, Rangkaian/Manmit + Pegawai tambahan, **Paste Excel campuran**, Manual, dan *bulk action* baris Matriks), tab **Surat Tugas** di `Edit Kegiatan`, persetujuan/penolakan grup atomik 1-klik (`Setujui Grup` / `Tolak Grup`), serta visibilitas badge tim `ST Bersama (N org)` dan modal `Lihat`.
 - Rujukan: [phase-009/README.md](roadmap/phase-009/README.md) (3 modul `001`–`003`).
+
+### Fase 010 — Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff (`IN_PROGRESS`)
+- Isolasi `GET /api/pwa/penugasan?scope=mine` (`nip = user`), penambahan `dashboard.upcoming_penugasans` untuk ST non-Matriks/ST Bersama, metadata tim (`is_surat_tugas_bersama`, `grup_member_count`, `url_cetak_efektif`), penyelarasan fallback `LEVEL_PENUGASAN_KECAMATAN` & transportasi, serta pembaruan `openapi.yaml`, UX/UI, dan diagram E2E lengkap di `docs/pwa-handoff/`.
+- Rujukan: [phase-010/README.md](roadmap/phase-010/README.md) (2 modul `001`–`002`).
 
 ---
 
