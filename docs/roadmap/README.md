@@ -28,7 +28,8 @@ docs/
     ├── phase-003/                      # PLN-P003
     ├── phase-004/                      # PLN-P004
     ├── phase-005/                      # PLN-P005 (Translok, SSOT Laporan, API PWA)
-    └── phase-006/                      # PLN-P006 (Smart WA Reminder & Akselerasi PJ)
+    ├── phase-006/                      # PLN-P006 (Smart WA Reminder & Akselerasi PJ)
+    └── phase-007/                      # PLN-P007 (Pengaman Transisi & Default Aman)
 ```
 
 ### Aturan Penomoran & Hierarki
@@ -69,6 +70,7 @@ docs/
 | **004** | `PLN-P004` | Enterprise Cloud Multi-Tenant & Autonomous SRE | [phase-004/README.md](phase-004/README.md) | 1 Master | Jangka Panjang (`P3`) | `PROPOSED` |
 | **005** | `PLN-P005` | Matriks Translok, SSOT Laporan Perjadin, & API PWA | [phase-005/README.md](phase-005/README.md) | 3 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | [phase-006/README.md](phase-006/README.md) | 8 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
+| **007** | `PLN-P007` | Pengaman Transisi & Default Aman Pra-PWA | [phase-007/README.md](phase-007/README.md) | 3 Modul | Aktif (gerbang rilis) | `IN_PROGRESS` |
 
 ---
 

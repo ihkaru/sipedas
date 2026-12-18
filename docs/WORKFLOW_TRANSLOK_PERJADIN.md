@@ -132,6 +132,9 @@ Seluruh pengingat otomatis dijalankan melalui Laravel Scheduler pada hari kerja 
 4. **Visum tertinggal / lupa cap**: dicegah melalui pengingat `T3`, `T4a`, `T4b`, dan percepatan `T5`/`T6` pada [Fase 006](roadmap/phase-006/README.md).
 5. **Mitra**: tetap memakai ST penuh periode kegiatan dan tidak diblokir bentrok tanggal antar-kegiatan.
 6. **Pembayaran Sipancong**: modul verifikasi pembayaran keuangan (`/a/pembayaran`) saat ini masih berjalan terpisah dari `diajukan_pencairan_at`.
+7. **Transisi Aman & Rollout Bertahap Pra-PWA** ([Fase 007](roadmap/phase-007/README.md)):
+   - Sistem dapat langsung dipakai lewat **Filament Desktop** saat PWA belum selesai (`PWA_ENABLED=false`, `PWA_URL=` kosong — *deep link* WA otomatis memakai URL Dokter V, sedangkan endpoint login/SSO PWA mengembalikan `503`).
+   - Ketiga kategori pengingat WA baru bersifat *opt-in* (default mati) agar bisa diaktifkan bertahap di **Pengaturan**, dan `REMINDER_DEADLINE_CUTOFF_DATE` mencegah ST lama `main` terpicu `T8` atau tampil `TERLAMBAT` jika sudah `DICAIRKAN`/`DIKUMPULKAN` sebelum *cut-off*.
 
 ---
 
@@ -140,5 +143,6 @@ Seluruh pengingat otomatis dijalankan melalui Laravel Scheduler pada hari kerja 
 - [Dokumentasi REST API PWA](PWA_API.md)
 - [Fase 005: Matriks Translok, SSOT Laporan Perjadin, & API PWA](roadmap/phase-005/README.md)
 - [Fase 006: Smart WhatsApp Reminder & Akselerasi PJ](roadmap/phase-006/README.md)
+- [Fase 007: Pengaman Transisi & Default Aman Pra-PWA](roadmap/phase-007/README.md)
 - [Aturan Bisnis & Kontrak Keuangan](BUSINESS_RULES.md)
 - [SOP Operasional Harian Dokter-V](SOP_DOKTER-V.md)

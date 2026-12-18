@@ -12,6 +12,7 @@ flowchart LR
     P001["Fase 001: Fondasi Inti (COMPLETED)"] --> P002["Fase 002: Generalisasi Multi-Satker (IN_PROGRESS)"]
     P001 --> P005["Fase 005: Matriks Translok, SSOT Laporan, & API PWA (IN_PROGRESS)"]
     P005 --> P006["Fase 006: Smart WA Reminder & Akselerasi PJ (IN_PROGRESS)"]
+    P006 --> P007["Fase 007: Pengaman Transisi & Default Aman (IN_PROGRESS)"]
     P002 --> P003["Fase 003: Interoperabilitas BPS (PROPOSED)"]
     P003 --> P004["Fase 004: Cloud Multi-Tenant & SRE (PROPOSED)"]
 ```
@@ -30,6 +31,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **004** | `PLN-P004` | Enterprise Cloud Multi-Tenant & Autonomous SRE | Jangka Panjang (`P3`) | 1 Master | `PROPOSED` | [phase-004/README.md](roadmap/phase-004/README.md) |
 | **005** | `PLN-P005` | Matriks Translok, SSOT Laporan Perjadin, & API PWA | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-005/README.md](roadmap/phase-005/README.md) |
 | **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | Aktif (branch fitur) | 8 Modul | `IN_PROGRESS` | [phase-006/README.md](roadmap/phase-006/README.md) |
+| **007** | `PLN-P007` | Pengaman Transisi & Default Aman Pra-PWA | Aktif (gerbang rilis) | 3 Modul | `IN_PROGRESS` | [phase-007/README.md](roadmap/phase-007/README.md) |
 
 ---
 
@@ -58,6 +60,10 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 ### Fase 006 — Smart WhatsApp Reminder & Akselerasi Pencairan PJ (`IN_PROGRESS`)
 - Pengingat pra-berangkat bawa lembar visum (`H-1 15:30`), ceklist hari-H (`07:00` & `14:00` sebelum kantor tutup), *digest* pagi gabungan (`08:00`) dengan percepatan `H+1`/`H+3`, target kumpul per kegiatan oleh PJ, notifikasi batch matriks, rekap PJ & tombol "Ingatkan Sekarang" (cooldown 24 jam), serta runner scheduler produksi.
 - Rujukan: [phase-006/README.md](roadmap/phase-006/README.md) (8 modul `001`–`008`).
+
+### Fase 007 — Pengaman Transisi & Default Aman Pra-PWA (`IN_PROGRESS`)
+- Default `PWA_ENABLED=false` & `PWA_URL=''` dengan guard `503` pada endpoint login/exchange/SSO PWA, toggle WA baru bersifat *opt-in* (`false`), *cut-off date* pengingat tenggat `T8` (`REMINDER_DEADLINE_CUTOFF_DATE`), dan evaluasi `SELESAI_DIAJUKAN` untuk ST lama `DICAIRKAN`/pra-*cut-off* `DIKUMPULKAN`.
+- Rujukan: [phase-007/README.md](roadmap/phase-007/README.md) (3 modul `001`–`003`).
 
 ---
 

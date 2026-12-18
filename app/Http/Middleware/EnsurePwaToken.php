@@ -16,7 +16,7 @@ class EnsurePwaToken
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (! config('pwa.enabled', true)) {
+        if (! config('pwa.enabled', false)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Layanan API PWA sedang dinonaktifkan.',

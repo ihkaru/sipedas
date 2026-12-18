@@ -47,8 +47,10 @@ Ensure these Environment Variables are set in Coolify:
 - `DB_PASSWORD`: *(Your database password)*
 - `REDIS_HOST`: *(Your redis container/host name)*
 - `OCTANE_MAX_REQUESTS`: `1000`
-- `PWA_ENABLED`, `PWA_URL`, `PWA_ALLOWED_REDIRECT_URLS`, & `CORS_ALLOWED_ORIGINS`: *(set `PWA_ENABLED=false` dan kosongkan `PWA_URL` bila frontend PWA belum rilis)*
+- `PWA_ENABLED`, `PWA_URL`, `PWA_ALLOWED_REDIRECT_URLS`, & `CORS_ALLOWED_ORIGINS`: *(default `PWA_ENABLED=false` dan `PWA_URL=` kosong selama frontend PWA belum rilis; ubah ke `true` + URL PWA saat siap)*
 - `REMINDER_H0_PAGI_TIME`, `REMINDER_DIGEST_PAGI_TIME`, `REMINDER_PJ_DIGEST_TIME`, `REMINDER_H0_SIANG_TIME`, `REMINDER_H1_SORE_TIME`: *(Opsional, default `07:00`, `08:00`, `08:30`, `14:00`, `15:30` WIB)*
+- `REMINDER_DEADLINE_CUTOFF_DATE`: *(Opsional, format `YYYY-MM-DD`; membatasi pengingat `T8` dan evaluasi tenggat agar ST historis sebelum go-live tidak dianggap terlambat)*
+- **Aktivasi Pengingat WA (*Opt-In*)**: Tiga toggle baru (`whatsapp_notify_perjadin_deadline`, `whatsapp_notify_perjadin_visum`, `whatsapp_notify_perjadin_pj_digest`) default-nya **mati** (`false`) saat deploy perdana dan dapat dinyalakan bertahap lewat menu **Pengaturan**.
 
 ## 6. Laravel Scheduler (Pengingat WhatsApp Otomatis)
 Pastikan di Coolify ditambahkan **Scheduled Task** (atau cron host) yang berjalan setiap menit di dalam container `app` agar jadwal di `routes/console.php` dieksekusi:
