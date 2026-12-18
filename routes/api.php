@@ -105,6 +105,7 @@ Route::prefix('pwa')->group(function () {
         Route::get('/alokasi-translok', [PwaAlokasiTranslokController::class, 'index']);
         Route::get('/alokasi-translok/{id}', [PwaAlokasiTranslokController::class, 'show'])->whereNumber('id');
         Route::post('/alokasi-translok/{id}/jadwal', [PwaAlokasiTranslokController::class, 'submitSchedules'])->whereNumber('id');
+        Route::post('/alokasi-translok/{id}/remind', [PwaAlokasiTranslokController::class, 'remind'])->whereNumber('id');
 
         Route::get('/jadwal-translok', [PwaJadwalTranslokController::class, 'index']);
         Route::get('/jadwal-translok/disabled-dates', [PwaJadwalTranslokController::class, 'disabledDates']);
@@ -112,6 +113,8 @@ Route::prefix('pwa')->group(function () {
         Route::match(['patch', 'put'], '/jadwal-translok/{id}/reschedule', [PwaJadwalTranslokController::class, 'reschedule'])->whereNumber('id');
         Route::delete('/jadwal-translok/{id}', [PwaJadwalTranslokController::class, 'destroy'])->whereNumber('id');
         Route::post('/jadwal-translok/{id}/collect', [PwaJadwalTranslokController::class, 'collect'])->whereNumber('id');
+        Route::post('/jadwal-translok/{id}/remind', [PwaJadwalTranslokController::class, 'remind'])->whereNumber('id');
+        Route::post('/jadwal-translok/{id}/visum-stamped', [PwaJadwalTranslokController::class, 'markVisumStamped'])->whereNumber('id');
 
         Route::get('/penugasan', [PwaPenugasanController::class, 'index']);
         Route::get('/penugasan/{id}', [PwaPenugasanController::class, 'show'])->whereNumber('id');

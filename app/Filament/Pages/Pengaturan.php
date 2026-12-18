@@ -50,6 +50,8 @@ class Pengaturan extends Page implements HasForms
             'whatsapp_notify_st_revisi' => isset($settings['whatsapp_notify_st_revisi']) ? (bool) $settings['whatsapp_notify_st_revisi'] : true,
             'whatsapp_notify_st_ditolak' => isset($settings['whatsapp_notify_st_ditolak']) ? (bool) $settings['whatsapp_notify_st_ditolak'] : true,
             'whatsapp_notify_perjadin_deadline' => isset($settings['whatsapp_notify_perjadin_deadline']) ? (bool) $settings['whatsapp_notify_perjadin_deadline'] : true,
+            'whatsapp_notify_perjadin_visum' => isset($settings['whatsapp_notify_perjadin_visum']) ? (bool) $settings['whatsapp_notify_perjadin_visum'] : true,
+            'whatsapp_notify_perjadin_pj_digest' => isset($settings['whatsapp_notify_perjadin_pj_digest']) ? (bool) $settings['whatsapp_notify_perjadin_pj_digest'] : true,
             'whatsapp_notify_st_tembusan_kepala' => isset($settings['whatsapp_notify_st_tembusan_kepala']) ? (bool) $settings['whatsapp_notify_st_tembusan_kepala'] : false,
             'whatsapp_notification_enabled' => isset($settings['whatsapp_notification_enabled']) ? (bool) $settings['whatsapp_notification_enabled'] : true,
             'whatsapp_notify_pengajuan_baru' => isset($settings['whatsapp_notify_pengajuan_baru']) ? (bool) $settings['whatsapp_notify_pengajuan_baru'] : true,
@@ -147,8 +149,18 @@ class Pengaturan extends Page implements HasForms
                                         ->live(),
 
                                     Toggle::make('whatsapp_notify_perjadin_deadline')
-                                        ->label('Pengingat Translok & Tenggat Perjadin (Hari Kerja)')
-                                        ->helperText('Kirim pengingat WhatsApp otomatis pukul 08:00 pada hari kerja untuk kuota tanggal translok yang belum diisi, berkas belum dikumpulkan (H+7+, per 3 hari), dan batas 1 bulan SPTJM (H-7/H-3/H-1).')
+                                        ->label('Digest Pagi Translok & Tenggat Perjadin (08:00 Hari Kerja)')
+                                        ->helperText('Kirim 1 digest WhatsApp pagi hari kerja untuk kuota belum lengkap, H+1 setelah turun lapangan, berkas belum dikumpulkan (H+3+ / target PJ), dan batas 1 bulan SPTJM (H-7/H-3/H-1).')
+                                        ->live(),
+
+                                    Toggle::make('whatsapp_notify_perjadin_visum')
+                                        ->label('Pengingat Pra-Berangkat & Visum (H-1 / H-0)')
+                                        ->helperText('Kirim pengingat bawa lembar visum (H-1 15:30 & H-0 07:00) serta minta cap/foto GPS sebelum kantor desa tutup (H-0 14:00).')
+                                        ->live(),
+
+                                    Toggle::make('whatsapp_notify_perjadin_pj_digest')
+                                        ->label('Rekap Rutin Tunggakan ke PJ Kegiatan')
+                                        ->helperText('Kirim ringkasan petugas yang belum isi tanggal, belum buat laporan, atau belum kumpul visum ke WA PJ Kegiatan (Senin & Kamis 08:30 serta H-3/H-1 target PJ).')
                                         ->live(),
                                 ]),
 

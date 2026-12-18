@@ -513,4 +513,84 @@ class PwaApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $kegiatan->id);
     }
+
+    public function test_phase_006_remind_and_visum_stamped_endpoints(): void
+    {
+        Setting::updateOrCreate(['key' => 'whatsapp_notification_enabled'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'whatsapp_notify_perjadin_deadline'], ['value' => '1']);
+        config()->set('services.whatsapp.provider', 'aina');
+        config()->set('services.whatsapp.aina.base_url', 'https://wa.example.test');
+        config()->set('services.whatsapp.aina.api_key', 'test-key');
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['status' => 'ok'], 200)]);
+
+        $this->pegawaiA->update(['nomor_wa' => '081211112222']);
+
+        $kegSppd = Kegiatan::create([
+            'id' => 'KEG-PWA-P06-SPPD',
+            'nama' => 'Kegiatan P06 SPPD',
+            'pj_kegiatan_id' => $this->pjPegawai->nip,
+            'has_translok' => true,
+            'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'target_pengumpulan_at' => '2027-07-25',
+        ]);
+        $alokasiSppd = AlokasiTranslok::create([
+            'kegiatan_id' => $kegSppd->id,
+            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+            'nip' => $this->pegawaiA->nip,
+            'kuota_translok' => 2,
+        ]);
+        $jadwalSppd = JadwalTranslok::create([
+            'alokasi_translok_id' => $alokasiSppd->id,
+            'kegiatan_id' => $kegSppd->id,
+            'tanggal' => '2027-07-12',
+        ]);
+
+        $kegNon = Kegiatan::create([
+            'id' => 'KEG-PWA-P06-NON',
+            'nama' => 'Kegiatan P06 Non SPPD',
+            'pj_kegiatan_id' => $this->pjPegawai->nip,
+            'has_translok' => true,
+            'jenis_surat_tugas_default' => Constants::NON_SPPD,
+        ]);
+        $alokasiNon = AlokasiTranslok::create([
+            'kegiatan_id' => $kegNon->id,
+            'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+            'nip' => $this->pegawaiA->nip,
+            'kuota_translok' => 1,
+        ]);
+        $jadwalNon = JadwalTranslok::create([
+            'alokasi_translok_id' => $alokasiNon->id,
+            'kegiatan_id' => $kegNon->id,
+            'tanggal' => '2027-07-13',
+        ]);
+
+        $tokenA = $this->userA->createToken('pwa-a', ['pwa'])->plainTextToken;
+        $tokenPj = $this->userPj->createToken('pwa-pj', ['pwa'])->plainTextToken;
+
+        // Pegawai biasa tidak boleh colek
+        $this->pwa($tokenA)->postJson("/api/pwa/alokasi-translok/{$alokasiSppd->id}/remind")->assertStatus(403);
+        $this->pwa($tokenA)->postJson("/api/pwa/jadwal-translok/{$jadwalSppd->id}/remind")->assertStatus(403);
+
+        // PJ bisa colek alokasi & jadwal; klik kedua dalam 24 jam ditolak 422
+        $this->pwa($tokenPj)->postJson("/api/pwa/alokasi-translok/{$alokasiSppd->id}/remind")
+            ->assertOk()
+            ->assertJsonPath('sent', true);
+        $this->pwa($tokenPj)->postJson("/api/pwa/alokasi-translok/{$alokasiSppd->id}/remind")
+            ->assertStatus(422);
+
+        $this->pwa($tokenPj)->postJson("/api/pwa/jadwal-translok/{$jadwalSppd->id}/remind")
+            ->assertOk()
+            ->assertJsonPath('sent', true);
+        $this->pwa($tokenPj)->postJson("/api/pwa/jadwal-translok/{$jadwalSppd->id}/remind")
+            ->assertStatus(422);
+
+        // Visum stamped: SPPD 200, Non-SPPD 422
+        $this->pwa($tokenA)->postJson("/api/pwa/jadwal-translok/{$jadwalSppd->id}/visum-stamped")
+            ->assertOk()
+            ->assertJsonPath('data.permissions.can_mark_visum_stamped', false);
+        $this->assertNotNull($jadwalSppd->fresh()->visum_dicap_at);
+
+        $this->pwa($tokenA)->postJson("/api/pwa/jadwal-translok/{$jadwalNon->id}/visum-stamped")
+            ->assertStatus(422);
+    }
 }

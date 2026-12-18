@@ -8,12 +8,14 @@ use App\Models\Pengaturan;
 use App\Models\Penugasan;
 use App\Models\PresetRutePerjadin;
 use App\Models\User;
+use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -411,6 +413,7 @@ class LaporanPerjadinService
         }
 
         $deadlineDate = $existing->batas_pengajuan_at ?? $deadlineService->calculateDeadline($penugasan);
+        $wasPendingBefore = $existing?->status_dispensasi === LaporanPerjadin::DISPENSASI_MENUNGGU_PPK;
         $statusDispensasi = $this->computeDispensasiTransition($existing?->status_dispensasi, $isLate, true);
 
         /** @var LaporanPerjadin $laporan */
@@ -428,6 +431,10 @@ class LaporanPerjadinService
         ));
 
         $penugasan->setRelation('laporanPerjadin', $laporan);
+
+        if (! $wasPendingBefore && $laporan->status_dispensasi === LaporanPerjadin::DISPENSASI_MENUNGGU_PPK) {
+            $this->notifyDispensasiRequested($penugasan, $laporan);
+        }
 
         return $laporan;
     }
@@ -486,7 +493,81 @@ class LaporanPerjadinService
         $fresh = $laporan->fresh() ?? $laporan;
         $penugasan->setRelation('laporanPerjadin', $fresh);
 
+        $this->notifyDispensasiDecided($penugasan, $fresh);
+
         return $fresh;
+    }
+
+    protected function notifyDispensasiRequested(Penugasan $penugasan, LaporanPerjadin $laporan): void
+    {
+        try {
+            $penugasan->loadMissing(['pegawai', 'kegiatan', 'suratTugas']);
+            $targets = [];
+
+            $ppkByDate = Pegawai::getPpkByDate($penugasan->tgl_pengajuan_tugas ?? now());
+            if ($ppkByDate && ! empty($ppkByDate->nomor_wa)) {
+                $targets[] = (string) $ppkByDate->nomor_wa;
+            }
+
+            try {
+                foreach (User::getPpk(true) as $ppkUser) {
+                    if ($ppkUser instanceof User && ! empty($ppkUser->pegawai->nomor_wa)) {
+                        $targets[] = (string) $ppkUser->pegawai->nomor_wa;
+                    }
+                }
+            } catch (\Throwable) {
+                // Abaikan jika role 'ppk' belum dibuat pada lingkungan test
+            }
+
+            $targets = array_values(array_unique($targets));
+            if (empty($targets)) {
+                return;
+            }
+
+            $nama = $penugasan->pegawai->nama ?? $penugasan->nip ?? 'Pegawai';
+            $kegNama = $penugasan->kegiatan->nama ?? '-';
+            $alasan = $laporan->alasan_keterlambatan ?: '-';
+            $link = TranslokDeepLinkService::dispensasiUrl();
+
+            $msg = "*Permohonan Dispensasi Keterlambatan Perjadin | DOKTER-V*\n\n"
+                ."Yth. *PPK*,\n"
+                ."*{$nama}* mengajukan pencairan perjadin melewati batas 1 bulan untuk kegiatan *{$kegNama}*.\n"
+                ."Alasan: _{$alasan}_\n\n"
+                ."Tinjau & putuskan dispensasi di:\n{$link}";
+
+            foreach ($targets as $wa) {
+                WhatsappNotifier::send($wa, $msg, 'whatsapp_notify_perjadin_deadline');
+            }
+        } catch (\Throwable $e) {
+            Log::warning('T9 notifyDispensasiRequested gagal: '.$e->getMessage());
+        }
+    }
+
+    protected function notifyDispensasiDecided(Penugasan $penugasan, LaporanPerjadin $laporan): void
+    {
+        try {
+            $penugasan->loadMissing(['pegawai', 'kegiatan']);
+            $targetWa = $penugasan->pegawai?->nomor_wa;
+            if (empty($targetWa)) {
+                return;
+            }
+
+            $nama = $penugasan->pegawai->nama ?? $penugasan->nip ?? 'Pegawai';
+            $kegNama = $penugasan->kegiatan->nama ?? '-';
+            $statusLabel = $laporan->status_dispensasi === LaporanPerjadin::DISPENSASI_DISETUJUI
+                ? 'DISETUJUI PPK'
+                : 'DITOLAK PPK';
+            $link = TranslokDeepLinkService::laporanUrl($penugasan);
+
+            $msg = "*Keputusan Dispensasi PPK | DOKTER-V*\n\n"
+                ."Halo, *{$nama}*,\n"
+                ."Permohonan dispensasi keterlambatan Anda untuk kegiatan *{$kegNama}* dinyatakan *{$statusLabel}*.\n\n"
+                ."Detail laporan & SPTJM:\n{$link}";
+
+            WhatsappNotifier::send((string) $targetWa, $msg, 'whatsapp_notify_perjadin_deadline');
+        } catch (\Throwable $e) {
+            Log::warning('T9 notifyDispensasiDecided gagal: '.$e->getMessage());
+        }
     }
 
     /**

@@ -71,17 +71,20 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 - `GET /api/pwa/dashboard` — ringkasan jatah translok, tenggat laporan perjadin, antrean PJ/PPK, dan 5 jadwal terdekat.
 
 ### Alokasi & Pengajuan Jadwal Translok
-- `GET /api/pwa/alokasi-translok?scope=mine|pj|all&active_only=1&only_incomplete=0&q=`
+- `GET /api/pwa/alokasi-translok?scope=mine|pj|all&active_only=1&only_incomplete=0&q=` *(menyertakan `kegiatan.target_pengumpulan_at`)*
 - `GET /api/pwa/alokasi-translok/{id}` — detail alokasi, daftar jadwal aktif, `occupied_dates`, `libur_dates`, `disabled_dates`, opsi transportasi.
 - `POST /api/pwa/alokasi-translok/{id}/jadwal` — pilih tanggal turun lapangan; otomatis menggabungkan tanggal berurutan menjadi 1 ST dan memvalidasi anti-dobel-translok Pegawai.
+- `POST /api/pwa/alokasi-translok/{id}/remind` — kirim pengingat WA manual ke pegawai yang belum melengkapi kuota tanggal (khusus PJ Kegiatan / Bendahara / Admin; *cooldown* 24 jam).
 
 ### Jadwal Translok & Pengumpulan Berkas
-- `GET /api/pwa/jadwal-translok?scope=mine|pj|all&kegiatan_id=&sudah_dikumpulkan=&has_laporan=&from=&to=&q=&per_page=20`
+- `GET /api/pwa/jadwal-translok?scope=mine|pj|all&kegiatan_id=&sudah_dikumpulkan=&has_laporan=&from=&to=&q=&per_page=20` *(menyertakan `visum_dicap_at`)*
 - `GET /api/pwa/jadwal-translok/disabled-dates?alokasi_translok_id=&jenis_surat_tugas=`
 - `GET /api/pwa/jadwal-translok/{id}`
 - `PATCH|PUT /api/pwa/jadwal-translok/{id}/reschedule` — ubah tanggal (`{ "tanggal": "YYYY-MM-DD" }`).
 - `DELETE /api/pwa/jadwal-translok/{id}` — batalkan jadwal (& ST 1 hari jika masih `DIKIRIM`/`PERLU_REVISI`).
 - `POST /api/pwa/jadwal-translok/{id}/collect` — tandai berkas dikumpulkan (khusus PJ Kegiatan / Bendahara / Super Admin).
+- `POST /api/pwa/jadwal-translok/{id}/remind` — kirim pengingat WA manual untuk jadwal yang belum dikumpulkan (khusus PJ / Bendahara / Admin; *cooldown* 24 jam).
+- `POST /api/pwa/jadwal-translok/{id}/visum-stamped` — tandai lembar visum sudah dicap di lokasi (khusus tugas SPPD).
 
 ### Penugasan, Laporan Perjadin, Foto Lapangan, & SPTJM
 - `GET /api/pwa/penugasan?scope=mine|pj|all&status=&jenis_surat_tugas=&perjadin_only=1&has_laporan=&kegiatan_id=&tahun=&bulan=&q=&per_page=20`

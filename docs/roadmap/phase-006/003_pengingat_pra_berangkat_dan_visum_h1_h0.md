@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-003`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P0`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-001`, `PLN-P006-002`
 
 ---
@@ -50,9 +50,9 @@ Selama ini belum ada pengingat sebelum dan saat hari-H perjalanan dinas. Petugas
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] Jadwal hari Senin menerima pengingat `T3` pada hari Jumat (atau hari kerja terakhir sebelumnya jika Jumat libur).
-- [ ] Tugas `NON_SPPD` tidak pernah menerima teks ajakan membawa/mengecap visum.
-- [ ] Pemanggilan ulang command di hari yang sama tidak mengirim pesan ganda.
+- [x] Jadwal hari Senin menerima pengingat `T3` pada hari Jumat (atau hari kerja terakhir sebelumnya jika Jumat libur).
+- [x] Tugas `NON_SPPD` tidak pernah menerima teks ajakan membawa/mengecap visum.
+- [x] Pemanggilan ulang command di hari yang sama tidak mengirim pesan ganda.
 
 ---
 

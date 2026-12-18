@@ -7,7 +7,9 @@ use App\Models\AlokasiTranslok;
 use App\Models\JadwalTranslok;
 use App\Models\Kegiatan;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
+use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Filament\Actions\Action;
@@ -99,7 +101,7 @@ class JadwalTranslokResource extends Resource
                     ->color(fn (int $state, JadwalTranslok $record): string => match (true) {
                         $record->sudah_dikumpulkan => 'success',
                         $record->isOverdueDeadline() => 'danger',
-                        $state >= 7 => 'warning',
+                        $state >= (int) config('dokter_v.reminders.overdue_start_days', 3) => 'warning',
                         default => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('penugasan.suratTugas.nomor_surat_tugas')
@@ -242,6 +244,73 @@ class JadwalTranslokResource extends Resource
                     ->visible(fn (JadwalTranslok $record): bool => $record->penugasan?->surat_tugas_id !== null)
                     ->url(fn (JadwalTranslok $record): string => url("/a/laporan-perjadin/{$record->penugasan_id}"))
                     ->openUrlInNewTab(),
+
+                Action::make('ingatkan_sekarang')
+                    ->label('Ingatkan')
+                    ->icon('heroicon-o-bell-alert')
+                    ->color('warning')
+                    ->visible(fn (JadwalTranslok $record): bool => ! $record->sudah_dikumpulkan && TranslokReminderService::canNudge(auth()->user(), $record->kegiatan))
+                    ->requiresConfirmation()
+                    ->modalHeading('Kirim Pengingat WhatsApp ke Petugas Ini?')
+                    ->action(function (JadwalTranslok $record): void {
+                        $user = auth()->user();
+                        if (! $user) {
+                            return;
+                        }
+
+                        try {
+                            $ok = app(TranslokReminderService::class)->nudgeJadwal($record, $user);
+                            Notification::make()
+                                ->title($ok ? 'Pengingat WhatsApp Terkirim' : 'Pengingat Tidak Terkirim (Cek Pengaturan/WA)')
+                                ->color($ok ? 'success' : 'warning')
+                                ->send();
+                        } catch (\Illuminate\Validation\ValidationException $e) {
+                            Notification::make()
+                                ->title('Pengingat Ditolak')
+                                ->body($e->getMessage())
+                                ->warning()
+                                ->send();
+                        }
+                    }),
+
+                Action::make('tandai_visum_dicap')
+                    ->label('Visum Dicap')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('info')
+                    ->visible(function (JadwalTranslok $record): bool {
+                        if ($record->sudah_dikumpulkan || $record->visum_dicap_at !== null) {
+                            return false;
+                        }
+
+                        $jenis = $record->penugasan->jenis_surat_tugas
+                            ?? $record->kegiatan->jenis_surat_tugas_default
+                            ?? Constants::PERJALAN_DINAS_DALAM_KOTA;
+
+                        return TranslokDeepLinkService::requiresVisum($jenis)
+                            && TranslokScheduleService::canManageSchedule(auth()->user(), $record);
+                    })
+                    ->requiresConfirmation()
+                    ->modalHeading('Tandai Lembar Visum Sudah Dicap?')
+                    ->action(function (JadwalTranslok $record): void {
+                        $user = auth()->user();
+                        if (! $user) {
+                            return;
+                        }
+
+                        try {
+                            app(TranslokScheduleService::class)->markVisumStamped($record, $user);
+                            Notification::make()
+                                ->title('Status Visum Dicap Tersimpan')
+                                ->success()
+                                ->send();
+                        } catch (\Illuminate\Validation\ValidationException $e) {
+                            Notification::make()
+                                ->title('Gagal Memperbarui Status Visum')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
 
                 Action::make('tandai_dikumpulkan')
                     ->label('Sudah Dikumpulkan')

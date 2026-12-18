@@ -127,6 +127,12 @@ class KegiatanResource extends Resource
                             ->helperText('Jika aktif, pengajuan Surat Tugas untuk kegiatan ini wajib melalui Matriks Translok dengan sisa kuota mencukupi.')
                             ->default(true)
                             ->visible(fn (Get $get): bool => (string) $get('has_translok') === '1'),
+
+                        DatePicker::make('target_pengumpulan_at')
+                            ->label('Target Batas Kumpul Berkas (Opsional)')
+                            ->native(false)
+                            ->helperText('Isi jika PJ mengejar pencairan cepat; pengingat WA otomatis lebih rapat menjelang & melewati tanggal ini.')
+                            ->visible(fn (Get $get): bool => (string) $get('has_translok') === '1'),
                     ])
                     ->columns(2)
                     ->columnSpanFull(),

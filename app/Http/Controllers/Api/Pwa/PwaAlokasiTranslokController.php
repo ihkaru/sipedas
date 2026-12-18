@@ -11,6 +11,7 @@ use App\Models\JadwalTranslok;
 use App\Models\Penugasan;
 use App\Models\User;
 use App\Services\SuratTugas\TranslokScheduleService;
+use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
@@ -207,5 +208,36 @@ class PwaAlokasiTranslokController extends Controller
                 'alokasi' => (new PwaAlokasiTranslokResource($refreshed))->resolve($request),
             ],
         ], 201);
+    }
+
+    public function remind(Request $request, int $id, TranslokReminderService $reminderService): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $alokasi = AlokasiTranslok::with(['kegiatan', 'pegawai'])->find($id);
+
+        if (! $alokasi) {
+            return response()->json([
+                'success' => false,
+                'message' => "Alokasi translok #{$id} tidak ditemukan.",
+            ], 404);
+        }
+
+        if (! TranslokReminderService::canNudge($user, $alokasi->kegiatan)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: Anda tidak memiliki izin mengirim pengingat untuk alokasi ini.',
+            ], 403);
+        }
+
+        $sent = $reminderService->nudgeAlokasi($alokasi, $user);
+
+        return response()->json([
+            'success' => true,
+            'sent' => $sent,
+            'message' => $sent
+                ? 'Pengingat WhatsApp berhasil dikirim ke petugas.'
+                : 'Pengingat tidak terkirim karena notifikasi WA nonaktif atau nomor opt-out.',
+        ]);
     }
 }

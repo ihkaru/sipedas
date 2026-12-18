@@ -25,6 +25,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $dikumpulkan_by_nip
  * @property string|null $catatan_pengumpulan
  * @property \Illuminate\Support\Carbon|null $last_uncollected_reminded_at
+ * @property \Illuminate\Support\Carbon|null $reminded_h1_at
+ * @property \Illuminate\Support\Carbon|null $reminded_h0_pagi_at
+ * @property \Illuminate\Support\Carbon|null $reminded_h0_siang_at
+ * @property \Illuminate\Support\Carbon|null $reminded_h1_post_at
+ * @property \Illuminate\Support\Carbon|null $last_nudged_at
+ * @property \Illuminate\Support\Carbon|null $visum_dicap_at
  * @property-read \App\Models\AlokasiTranslok|null $alokasiTranslok
  * @property-read \App\Models\Kegiatan|null $kegiatan
  * @property-read \App\Models\Penugasan|null $penugasan
@@ -48,6 +54,12 @@ class JadwalTranslok extends Model
         'dikumpulkan_by_nip',
         'catatan_pengumpulan',
         'last_uncollected_reminded_at',
+        'reminded_h1_at',
+        'reminded_h0_pagi_at',
+        'reminded_h0_siang_at',
+        'reminded_h1_post_at',
+        'last_nudged_at',
+        'visum_dicap_at',
     ];
 
     protected $casts = [
@@ -56,6 +68,12 @@ class JadwalTranslok extends Model
         'sudah_dikumpulkan' => 'boolean',
         'dikumpulkan_at' => 'datetime',
         'last_uncollected_reminded_at' => 'datetime',
+        'reminded_h1_at' => 'datetime',
+        'reminded_h0_pagi_at' => 'datetime',
+        'reminded_h0_siang_at' => 'datetime',
+        'reminded_h1_post_at' => 'datetime',
+        'last_nudged_at' => 'datetime',
+        'visum_dicap_at' => 'datetime',
     ];
 
     /**

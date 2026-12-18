@@ -254,10 +254,19 @@ class TranslokUxAndReminderMitigationTest extends TestCase
         Http::assertNothingSent();
         $this->assertNull($alokasiAktif->fresh()->last_incomplete_reminded_at);
 
-        // Eksekusi nyata: Fase 1 (1 pesan) + Fase 2 grouped (1 pesan untuk j1 & j2) = 2 request HTTP
+        // Eksekusi nyata: T2 + T6 digabung menjadi 1 digest pagi per pegawai
         $this->artisan('perjadin:remind-deadlines', ['--force-weekend' => true])
             ->assertExitCode(0);
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
+
+        Http::assertSent(function ($request): bool {
+            $body = json_encode($request->data()) ?: '';
+
+            return str_contains($body, 'Kegiatan Aktif Reminder')
+                && str_contains($body, now()->subDays(10)->toDateString())
+                && str_contains($body, now()->subDays(3)->toDateString())
+                && ! str_contains($body, now()->addDays(4)->toDateString());
+        });
 
         $this->assertNotNull($alokasiAktif->fresh()->last_incomplete_reminded_at);
         $this->assertNotNull($j1->fresh()->last_uncollected_reminded_at);
@@ -267,12 +276,12 @@ class TranslokUxAndReminderMitigationTest extends TestCase
         // Panggil ulang tanpa --force -> terlewati oleh cooldown 3 hari
         $this->artisan('perjadin:remind-deadlines', ['--force-weekend' => true])
             ->assertExitCode(0);
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
 
-        // Dengan --force -> mengirim lagi
+        // Dengan --force -> mengirim 1 digest lagi
         $this->artisan('perjadin:remind-deadlines', ['--force-weekend' => true, '--force' => true])
             ->assertExitCode(0);
-        Http::assertSentCount(4);
+        Http::assertSentCount(2);
     }
 
     public function test_excel_paste_rejects_ambiguous_duplicate_names_and_accepts_nip(): void

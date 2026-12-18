@@ -241,11 +241,11 @@ class TranslokScheduleAndReminderTest extends TestCase
         $incomplete = $reminderService->findIncompleteAllocations();
         $this->assertCount(1, $incomplete);
 
-        // Fase 2 pada H+6 (2026-12-07) -> belum masuk H+7
-        $this->assertCount(0, $reminderService->findUncollectedSchedules(Carbon::parse('2026-12-07')));
+        // Fase 2 pada H+2 (2026-12-03) -> belum masuk ambang H+3
+        $this->assertCount(0, $reminderService->findUncollectedSchedules(Carbon::parse('2026-12-03')));
 
-        // Fase 2 pada H+7 (2026-12-08) -> harus masuk
-        $due = $reminderService->findUncollectedSchedules(Carbon::parse('2026-12-08'));
+        // Fase 2 pada H+3 (2026-12-04) -> harus masuk
+        $due = $reminderService->findUncollectedSchedules(Carbon::parse('2026-12-04'));
         $this->assertCount(1, $due);
 
         // Otorisasi markCollected: pegawai biasa tidak boleh, PJ boleh

@@ -4,7 +4,7 @@
 > - **ID Modul**: `PLN-P006-006`
 > - **Fase**: [Fase 006](README.md)
 > - **Prioritas**: `P1`
-> - **Status**: `PROPOSED`
+> - **Status**: `COMPLETED`
 > - **Dependensi**: `PLN-P006-001`, `PLN-P006-002`
 
 ---
@@ -43,9 +43,9 @@ Ketika PJ mengejar target pencairan cepat, PJ harus membuka halaman matriks dan 
 
 ## 5. Kriteria Penerimaan (*Acceptance Criteria*)
 
-- [ ] PJ dengan beberapa kegiatan aktif menerima rekap akurat tanpa kegiatan yang sudah bersih 100%.
-- [ ] Klik "Ingatkan Sekarang" kedua kali dalam <24 jam ditolak dengan pesan sisa waktu cooldown.
-- [ ] Pegawai biasa yang mencoba memanggil endpoint remind milik orang lain menerima `403`.
+- [x] PJ dengan beberapa kegiatan aktif menerima rekap akurat tanpa kegiatan yang sudah bersih 100%.
+- [x] Klik "Ingatkan Sekarang" kedua kali dalam <24 jam ditolak dengan pesan sisa waktu cooldown.
+- [x] Pegawai biasa yang mencoba memanggil endpoint remind milik orang lain menerima `403`.
 
 ---
 

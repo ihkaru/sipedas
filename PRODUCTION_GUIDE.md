@@ -47,6 +47,15 @@ Ensure these Environment Variables are set in Coolify:
 - `DB_PASSWORD`: *(Your database password)*
 - `REDIS_HOST`: *(Your redis container/host name)*
 - `OCTANE_MAX_REQUESTS`: `1000`
+- `PWA_URL` & `CORS_ALLOWED_ORIGINS`: *(URL aplikasi PWA mobile terpisah)*
+- `REMINDER_H0_PAGI_TIME`, `REMINDER_DIGEST_PAGI_TIME`, `REMINDER_PJ_DIGEST_TIME`, `REMINDER_H0_SIANG_TIME`, `REMINDER_H1_SORE_TIME`: *(Opsional, default `07:00`, `08:00`, `08:30`, `14:00`, `15:30` WIB)*
+
+## 6. Laravel Scheduler (Pengingat WhatsApp Otomatis)
+Pastikan di Coolify ditambahkan **Scheduled Task** (atau cron host) yang berjalan setiap menit di dalam container `app` agar jadwal di `routes/console.php` dieksekusi:
+```bash
+php artisan schedule:run >> /dev/null 2>&1
+```
+Frekuensi: `* * * * *` (setiap menit). Jangan jalankan dua instance scheduler paralel untuk menghindari duplikasi pengiriman.
 
 ---
 *Maintained by Antigravity AI - September 2026*

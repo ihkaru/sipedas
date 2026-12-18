@@ -11,7 +11,7 @@
 flowchart LR
     P001["Fase 001: Fondasi Inti (COMPLETED)"] --> P002["Fase 002: Generalisasi Multi-Satker (IN_PROGRESS)"]
     P001 --> P005["Fase 005: Matriks Translok, SSOT Laporan, & API PWA (IN_PROGRESS)"]
-    P005 --> P006["Fase 006: Smart WA Reminder & Akselerasi PJ (PROPOSED)"]
+    P005 --> P006["Fase 006: Smart WA Reminder & Akselerasi PJ (IN_PROGRESS)"]
     P002 --> P003["Fase 003: Interoperabilitas BPS (PROPOSED)"]
     P003 --> P004["Fase 004: Cloud Multi-Tenant & SRE (PROPOSED)"]
 ```
@@ -29,7 +29,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **003** | `PLN-P003` | Interoperabilitas Ekosistem BPS (FASIH, SBR, Wilkerstat) | Jangka Menengah (`P2`) | 1 Master | `PROPOSED` | [phase-003/README.md](roadmap/phase-003/README.md) |
 | **004** | `PLN-P004` | Enterprise Cloud Multi-Tenant & Autonomous SRE | Jangka Panjang (`P3`) | 1 Master | `PROPOSED` | [phase-004/README.md](roadmap/phase-004/README.md) |
 | **005** | `PLN-P005` | Matriks Translok, SSOT Laporan Perjadin, & API PWA | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-005/README.md](roadmap/phase-005/README.md) |
-| **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | Berikutnya (`P0`) | 8 Modul | `PROPOSED` | [phase-006/README.md](roadmap/phase-006/README.md) |
+| **006** | `PLN-P006` | Smart WhatsApp Reminder & Akselerasi Pencairan PJ | Aktif (branch fitur) | 8 Modul | `IN_PROGRESS` | [phase-006/README.md](roadmap/phase-006/README.md) |
 
 ---
 
@@ -55,7 +55,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 - Matriks alokasi kuota translok per kegiatan, anti-dobel-translok Pegawai per tanggal, penghapusan foto ganda di `jadwal_transloks` ke `laporan_perjadins`, sinkronisasi status kumpul, serta fondasi REST API `/api/pwa/*` berbasis Sanctum & SSO *one-time code*.
 - Rujukan: [phase-005/README.md](roadmap/phase-005/README.md) (3 modul `001`–`003`), [WORKFLOW_TRANSLOK_PERJADIN.md](WORKFLOW_TRANSLOK_PERJADIN.md), [PWA_API.md](PWA_API.md).
 
-### Fase 006 — Smart WhatsApp Reminder & Akselerasi Pencairan PJ (`PROPOSED`)
+### Fase 006 — Smart WhatsApp Reminder & Akselerasi Pencairan PJ (`IN_PROGRESS`)
 - Pengingat pra-berangkat bawa lembar visum (`H-1 15:30`), ceklist hari-H (`07:00` & `14:00` sebelum kantor tutup), *digest* pagi gabungan (`08:00`) dengan percepatan `H+1`/`H+3`, target kumpul per kegiatan oleh PJ, notifikasi batch matriks, rekap PJ & tombol "Ingatkan Sekarang" (cooldown 24 jam), serta runner scheduler produksi.
 - Rujukan: [phase-006/README.md](roadmap/phase-006/README.md) (8 modul `001`–`008`).
 

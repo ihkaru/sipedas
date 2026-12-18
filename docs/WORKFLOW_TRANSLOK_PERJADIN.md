@@ -106,19 +106,21 @@ Berlaku seragam untuk **SPPD** maupun **`NON_SPPD`** (template `NON_SPPD` otomat
 
 ---
 
-## 5. Peta Pengingat WhatsApp
+## 5. Peta Pengingat WhatsApp (*Smart Reminders* — Fase 005 & Fase 006)
 
-### A. Aktif Saat Ini *(Fase 005 — `perjadin:remind-deadlines`, hari kerja `08:00`)*
-- **Fase 1 (Belum Lengkap)**: Pegawai dengan sisa kuota pada kegiatan aktif (*cooldown* 3 hari).
-- **Fase 2 (Belum Kumpul H+7+)**: Jadwal jatuh tempo (`<= hari ini`) yang belum dikumpulkan setelah `>= 7` hari sejak translok pertama (dikelompokkan 1 pesan per alokasi).
-- **Fase 3 (Batas 1 Bulan)**: Pengingat `H-7`, `H-3`, dan `H-1` sebelum batas 1 bulan berakhir (dedup per stage).
+Seluruh pengingat otomatis dijalankan melalui Laravel Scheduler pada hari kerja ([routes/console.php](../routes/console.php)) dengan jam kirim yang dapat dikonfigurasi di `config/dokter_v.php` dan toggle per kategori di **Pengaturan**:
 
-### B. Direncanakan *(Fase 006 — [phase-006/README.md](roadmap/phase-006/README.md))*
-- **`T1`**: Tombol batch "Kirim Notifikasi Matriks" oleh PJ.
-- **`T3` (`H-1 15:30`)**, **`T4a` (`H-0 07:00`)**, **`T4b` (`H-0 14:00`)**: Pengingat pra-berangkat bawa lembar visum & pengingat siang sebelum kantor desa/camat tutup untuk minta cap visum dan ambil foto GPS *(khusus SPPD; `NON_SPPD` tanpa wording visum)*.
-- **`T2` + `T5` (`H+1`) + `T6` (`H+3+` / lewat `target_pengumpulan_at`) + `T8`**: Digabung menjadi **1 *digest* pagi per Pegawai (`08:00`)** dengan ritme adaptif dan isi pesan sesuai status laporan aktual.
-- **`T7` (`08:30` Senin/Kamis & H-3/H-1 target PJ)**: Rekap PJ otomatis + tombol manual **"Ingatkan Sekarang"** ber-cooldown 24 jam.
-- **`T9`**: Notifikasi *event-driven* dispensasi PPK.
+- **`T1` (Notifikasi Batch Matriks Awal)**: tombol **"Kirim Notifikasi Matriks"** oleh PJ di tab Matriks Alokasi Translok (mendukung opsi hanya petugas yang belum pernah dinotifikasi).
+- **`T3` (`H-1 15:30`), `T4a` (`H-0 07:00`), `T4b` (`H-0 14:00`)** — `perjadin:remind-field-check`:
+  - `T3` mengingatkan pada hari kerja terakhir sebelum berangkat (Senin diingatkan Jumat sore, atau Kamis sore jika Jumat libur) untuk mencetak ST & membawa lembar visum.
+  - `T4a` ceklist pagi sebelum berangkat; `T4b` pengingat siang sebelum kantor desa/camat tutup untuk minta cap/TTD visum & mengambil foto GPS (otomatis dilewati jika `visum_dicap_at` sudah ditandai).
+  - Tugas `NON_SPPD` tidak pernah menyebut kata visum.
+- **`T2` + `T5` (`H+1`) + `T6` (`H+3+` / lewat `target_pengumpulan_at`) + `T8` (`H-7/H-3/H-1` batas 1 bulan)** — `perjadin:remind-deadlines` (`08:00` hari kerja):
+  - Digabung menjadi **1 *digest* pagi per Pegawai** dengan ritme adaptif (1 hari kerja saat `<= 3` hari menjelang `target_pengumpulan_at`/`tgl_akhir_perjadin`, normal 3 hari) dan pesan spesifik sesuai status `laporan_perjadins` (`belum ada` vs `draf` vs `selesai`).
+- **`T7` (`08:30` Senin/Kamis & H-3/H-1 target PJ)** — `perjadin:remind-pj-summary`:
+  - Mengirim 1 rekap tunggakan per PJ Kegiatan + menyediakan tombol manual **"Ingatkan"** (*cooldown* 24 jam) di Filament maupun `/api/pwa/*/remind`.
+- **`T9` (*Event-Driven* Dispensasi PPK)**:
+  - Mengirim notifikasi WA ke PPK saat pengajuan terlambat masuk status `MENUNGGU_PPK`, dan mengirim hasil (`DISETUJUI` / `DITOLAK`) ke Pegawai saat diputuskan PPK.
 
 ---
 

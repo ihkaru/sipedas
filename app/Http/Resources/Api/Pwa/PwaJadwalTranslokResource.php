@@ -5,7 +5,9 @@ namespace App\Http\Resources\Api\Pwa;
 use App\Models\JadwalTranslok;
 use App\Models\LaporanPerjadin;
 use App\Services\PerjadinDeadlineService;
+use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
+use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -65,6 +67,7 @@ class PwaJadwalTranslokResource extends JsonResource
             'dikumpulkan_at' => $this->dikumpulkan_at?->toIso8601String(),
             'dikumpulkan_by_nip' => $this->dikumpulkan_by_nip,
             'catatan_pengumpulan' => $this->catatan_pengumpulan,
+            'visum_dicap_at' => $this->visum_dicap_at?->toIso8601String(),
             'lama_hari_belum_kumpul' => $this->lama_hari_belum_kumpul,
             'is_overdue_deadline' => $this->isOverdueDeadline(),
             'penugasan' => $penugasan ? [
@@ -94,6 +97,11 @@ class PwaJadwalTranslokResource extends JsonResource
                 'can_reschedule' => $canRescheduleOrCancel,
                 'can_cancel' => $canRescheduleOrCancel,
                 'can_mark_collected' => ! $this->sudah_dikumpulkan && TranslokScheduleService::canMarkCollected($user, $this->resource),
+                'can_mark_visum_stamped' => ! $this->sudah_dikumpulkan
+                    && $this->visum_dicap_at === null
+                    && $canManage
+                    && TranslokDeepLinkService::requiresVisum($penugasan->jenis_surat_tugas ?? $kegiatan->jenis_surat_tugas_default ?? Constants::PERJALAN_DINAS_DALAM_KOTA),
+                'can_remind' => ! $this->sudah_dikumpulkan && TranslokReminderService::canNudge($user, $kegiatan),
                 'can_open_laporan' => $penugasan?->surat_tugas_id !== null,
             ],
         ];
