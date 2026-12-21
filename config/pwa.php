@@ -21,4 +21,8 @@ return [
 
     'sso_code_ttl_seconds' => (int) env('PWA_SSO_CODE_TTL_SECONDS', 120),
 
+    'field_photos_disk' => env('PWA_FIELD_PHOTOS_DISK', env('FIELD_PHOTOS_DISK', 'public')),
+
+    'field_photos_preview_ttl_minutes' => (int) env('PWA_FIELD_PHOTOS_PREVIEW_TTL_MINUTES', 120),
+
 ];

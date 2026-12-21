@@ -52,7 +52,7 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 | [AGENTS.md](AGENTS.md) | *Single Source of Truth* aturan arsitektur, kontrak API, larangan, dan perintah verifikasi untuk coding agent. |
 | [GEMINI.md](GEMINI.md) | Wrapper kompatibilitas tipis penunjuk ke `AGENTS.md`. |
 | [.agents/skills/dokterv-pwa-builder/SKILL.md](.agents/skills/dokterv-pwa-builder/SKILL.md) | Agent Skill standar terbuka (*progressive disclosure*) untuk membangun halaman & integrasi PWA. |
-| [contracts/openapi.yaml](contracts/openapi.yaml) | Kontrak mesin **OpenAPI 3.1.0** lengkap untuk seluruh 34 rute (31 path, 37 operasi) `/api/pwa/*` + 2 rute SSO (33 path). |
+| [contracts/openapi.yaml](contracts/openapi.yaml) | Kontrak mesin **OpenAPI 3.1.0** lengkap: 40+ operasi `/api/pwa/*` + SSO + suite **Phase 012** (`/api/pwa/field-photos*` untuk inbox S3 *Foto-First*). |
 | [contracts/design-tokens.json](contracts/design-tokens.json) | Token warna, tipografi, spasi, radius, dan ukuran target sentuh selaras tema Dokter V. |
 | [specs/00-boundaries-and-architecture.md](specs/00-boundaries-and-architecture.md) | Batas tegas peran Dokter V Backend vs PWA, role/capabilities, arsitektur, dan *deep link* WA. |
 | [specs/01-ux-flows-and-screens.md](specs/01-ux-flows-and-screens.md) | Arsitektur informasi 4 tab, *tap-count budget*, wireframe layar, state machine, dan aturan `NON_SPPD`. |
@@ -71,8 +71,13 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 
 ---
 
-## 4. Changelog Delta (Sinkron Fase 008–011)
+## 4. Changelog Delta (Sinkron Fase 008–012 Draft)
 
+- **Delta *Foto-First* Capture → S3 Inbox → Link ST (*Draft Phase 012*)**:
+  - Menambahkan alur lapangan *zero-friction*: **Quick Camera (`/kamera`)** dengan GPS + timestamp otomatis, **IndexedDB offline queue** (`client_uuid` idempoten, aman untuk iOS Safari & jaringan desa), dan unggah ke **S3 RustFS bucket `dokterv`** melalui backend relay (tanpa secret S3 di `VITE_*`).
+  - Menambahkan **Inbox Foto Belum Terkait (`/foto-lapangan`)** dan pemilih *"Ambil dari Galeri S3"* pada `/penugasan/:id/laporan?tab=foto` untuk menghubungkan foto ke Surat Tugas setelah pulang dengan saran otomatis tanggal & wilayah.
+  - Menambahkan spesifikasi **toggle tersembunyi 7-tap** untuk penyesuaian manual marker koordinat & timestamp (buka dengan 7× ketuk, tutup dengan 7× ketuk lagi) lengkap dengan **provenance audit trail** (`coord_source`, `time_source`, `is_manual_override`, `captured_at`, `device_latitude/longitude`).
+  - Menambahkan kontrak **Phase 012** pada `contracts/openapi.yaml` (`/api/pwa/field-photos*` + `/link-batch` + `field_photos_summary`) serta skenario uji `QA-13`–`QA-14` (sudah diimplementasikan di backend bersama adapter `league/flysystem-aws-s3-v3` dan preview signed URL `/media/field-photos/{id}/{filename}`).
 - **Delta Stack (`Framework7 Svelte`)**:
   - Menyelaraskan seluruh spesifikasi, arsitektur folder, pemetaan komponen, dan prompt `M0`–`M5` ke **Framework7 v9 + `framework7-svelte` v9 + Svelte 5** (*runes & snippets only*, tanpa React/Tailwind CSS), lengkap dengan `browserHistory` tanpa hash (`#!`), `<Link external>` untuk PDF/SSO, CSS vars `#0D9488`, serta `SKILL.md` `v1.3.0` (tanpa mengubah kontrak `openapi.yaml` maupun `design-tokens.json`).
 - **Delta Phase 011 (`requires_visum` vs `requires_spd` & Kelengkapan E2E/WA)**:

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Pwa\PwaAuthController;
+use App\Http\Controllers\Api\Pwa\PwaFieldPhotoController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
@@ -23,6 +24,12 @@ Route::match(['get', 'post'], '/saml/sls', [SamlController::class, 'sls'])->name
 // PWA SSO One-Time Code Handshake
 Route::get('/pwa/sso/start', [PwaAuthController::class, 'startSso'])->name('pwa.sso.start');
 Route::get('/pwa/sso/complete', [PwaAuthController::class, 'completeSso'])->middleware('auth')->name('pwa.sso.complete');
+
+// Signed private preview stream for Field Photos (works with private internal S3 s3-core:9000)
+Route::get('/media/field-photos/{fieldPhoto}/{filename}', [PwaFieldPhotoController::class, 'serveSignedPreview'])
+    ->middleware('signed')
+    ->whereNumber('fieldPhoto')
+    ->name('media.field-photo');
 
 Route::get('/run', [ArtisanController::class, 'run']);
 Route::get('/clear-all-cache', [ArtisanController::class, 'clearAllCache']);

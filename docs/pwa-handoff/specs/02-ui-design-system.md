@@ -36,7 +36,11 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 | `DeadlineBanner` | `<Card outline>` di `/penugasan/:id/laporan` yang menampilkan `batas_pengajuan_at`, `sisa_hari`, dan status `status_dispensasi`. |
 | `CalendarDatePicker` | `f7.calendar.create({ containerEl, multiple: true, disabled, minDate, maxDate })` (atau `<ListInput type="datepicker">`) dengan sel tanggal >=44×44px; tanggal di `disabled_dates` nonaktif dengan info (`"Libur"` vs `"Sudah ada ST/Translok"`). |
 | `LocationSelector` | `<List strong inset>` + `<ListItem smartSelect>` (atau `<ListInput type="select">`) mengikuti `kegiatan.level_lokasi_pegawai` (`KECAMATAN` sebagai default baru, `DESA_KELURAHAN`, `KABUPATEN_KOTA`, `NAMA_TEMPAT`, atau disembunyikan pada `TANPA_LOKASI`). |
-| `CameraGpsCapture` | `<Button>` pemicu `<input type="file" accept="image/*" capture="environment" class="display-none" />`, otomatis panggil Geolocation API, tampilkan koordinat + akurasi, kompres gambar sebelum `POST`, dan pratinjau lewat `<PhotoBrowser>` (opsional). |
+| `CameraGpsCapture` | `<Button>` / layar `/kamera` dengan `<input type="file" accept="image/*" capture="environment" class="display-none" />`, otomatis panggil Geolocation API + baca EXIF galeri, overlay watermark Canvas, kompres gambar `<1.5 MB`, masukkan ke IndexedDB queue (`client_uuid`), dan pratinjau lewat `<PhotoBrowser>`. |
+| `QuickCameraFab` | `<Fab position="right-bottom">` di atas `<Toolbar tabbar>` pada 4 tab utama (`<Icon f7="camera_fill" />`) — 1 tap ke `/kamera` tanpa memilih ST lebih dulu. |
+| `SyncStatusPill` | `<Chip>` ringkas status upload S3 per foto: `Menunggu Sinyal` (abu/kuning), `Mengunggah...` (`<Preloader>`), `Tersimpan S3` (teal/hijau), `Gagal — Coba Lagi` (merah). |
+| `ManualOverrideSheet` | `<Sheet>` tersembunyi (hanya terbuka/tertutup lewat utilitas `tapUnlock` **7× ketuk** pada pill GPS/waktu) berisi marker peta / input `lat, lng`, picker `datetime`, tombol reset ke GPS asli, dan indikator halus `Disesuaikan Manual` saat aktif. |
+| `OfflineQueueBanner` | `<Card outline>` non-blocking di `/` dan `/foto-lapangan` bila ada foto mengantre di IndexedDB (`"N foto menunggu sinyal"` + tombol **Kirim Ulang**). |
 | `AppTabbar` | `<Toolbar tabbar icons bottom>` dengan 4 item (`Beranda`, `Jadwal`, `Laporan`, `Profil`), ikon `framework7-icons` + label jelas. |
 | Konfirmasi, Toast, & Loading | `<Sheet>`, `<Actions>`, `f7.dialog.confirm(...)` untuk aksi destruktif/sensitif (**Batalkan Jadwal**, **Tandai Dikumpulkan**, **Putuskan Dispensasi**), `f7.toast.create(...)` untuk feedback, serta `<SkeletonBlock>` (`skeleton-text skeleton-effect-wave`) & `<Page ptr onPtrRefresh={...}>`. |
 
@@ -71,3 +75,7 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 | ST Bersama (Form Laporan) | *"ST Bersama (N orang) — laporan ini diisi terpisah untuk penugasan Anda pribadi."* |
 | Lokasi `TANPA_LOKASI` | *"Penugasan ini tidak memerlukan tujuan wilayah spesifik."* |
 | Filter Non-SPPD (`/laporan`) | *"Tampilkan Non-SPPD (rapat/Zoom tanpa translok)"* |
+| Foto tersimpan offline | *"Tersimpan di perangkat — otomatis terkirim ke S3 saat sinyal tersedia."* |
+| Foto tersinkron S3 | *"Foto tersimpan di S3. Hubungkan ke Surat Tugas kapan saja di menu Foto Lapangan."* |
+| 7-Tap Manual Unlock / Lock | *"Mode penyesuaian lokasi & waktu aktif."* / *"Mode penyesuaian ditutup."* |
+| Foto belum terkait di Beranda | *"{N} foto lapangan belum dihubungkan ke Surat Tugas."* |

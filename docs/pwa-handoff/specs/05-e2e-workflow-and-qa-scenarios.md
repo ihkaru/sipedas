@@ -1,4 +1,4 @@
-# Alur End-to-End Dokter V (Desktop ↔ PWA) & Skenario Uji (`QA-01`–`QA-12`)
+# Alur End-to-End Dokter V (Desktop ↔ PWA) & Skenario Uji (`QA-01`–`QA-14`)
 
 > [!NOTE] **Ringkasan Self-Contained untuk Pemeriksaan Alur & Tim Frontend**
 > Dokumen ini merangkum alur operasional menyeluruh **Dokter V Desktop (Filament)** dan **PWA Mobile (`dokterv.dvlpid.my.id`)** dari perencanaan kegiatan hingga pencairan — mencakup **2 pintu masuk** (Matriks Translok vs ST Bersama/Non-Matriks) serta **4 fase waktu** (Pra-Lapangan, Saat di Lapangan, Pasca Lapangan, Verifikasi & Pencairan).
@@ -48,8 +48,8 @@ flowchart TD
 
 | Fase di Lapangan | Kebutuhan Utama Pengguna | Layar & Fitur PWA yang Diprioritaskan |
 | :--- | :--- | :--- |
-| **Saat di Lapangan** *(sinyal terbatas, butuh cepat)* | Bukti kehadiran fisik & cap desa/instansi tidak tertinggal. | **Beranda (`/`)** kartu hari ini → **1-Tap Visum Dicap** (`/jadwal-translok/:id`, khusus `requires_visum=true`) dan **Kamera Foto GPS** (`/penugasan/:id/laporan?tab=foto`) dengan kompresi otomatis `<1.5 MB`. |
-| **Pasca Lapangan** *(di kantor/rumah, fokus kelengkapan)* | Menyusun narasi kegiatan, mencetak laporan, & memastikan pencairan sebelum batas 1 bulan. | **Tab Laporan (`/laporan`)** default `scope=mine&perjadin_only=true` → **Form Laporan** (Isi harian/periodik, AI *polish*, cetak PDF F4) → **Pencairan & SPTJM** → **PJ Collect** (`/jadwal?scope=pj`) → **PPK Dispensasi** (`/dispensasi`). |
+| **Saat di Lapangan** *(sinyal terbatas, butuh cepat)* | Bukti kehadiran fisik & cap desa/instansi tidak tertinggal tanpa beban administrasi. | **FAB Foto (`1 tap`) → `/kamera`** (foto ber-timestamp & GPS otomatis → antrean offline IndexedDB → S3 bucket `dokterv`; tanpa memilih ST dulu) & **1-Tap Visum Dicap** (`/jadwal-translok/:id`, khusus `requires_visum=true`). |
+| **Pasca Lapangan** *(di kantor/rumah, fokus kelengkapan)* | Menghubungkan foto ke ST, menyusun narasi kegiatan, mencetak laporan, & memastikan pencairan sebelum batas 1 bulan. | **Inbox Foto (`/foto-lapangan`)** (link foto S3 ke ST dengan saran tanggal/wilayah) → **Tab Laporan (`/laporan`)** → **Form Laporan** (harian/periodik, AI *polish*, PDF F4) → **Pencairan & SPTJM** → **PJ Collect** (`/jadwal?scope=pj`) → **PPK Dispensasi** (`/dispensasi`). |
 
 ---
 
@@ -151,7 +151,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
   3. `[QA] Pemeriksaan Lapangan Angkutan Laut Simoppel 2026 (Non-SPPD)` (`NON_SPPD`, level Nama Tempat)
   4. `[QA] Pendataan Survei Khusus Lembaga Non Profit (SKLNP) 2026` (SPPD Dalam Kota, periode >1 bulan lalu untuk uji SPTJM & PPK)
 
-### Checklist Skenario `QA-01` s.d. `QA-12`
+### Checklist Skenario `QA-01` s.d. `QA-14`
 
 | Kode | Aktor | Skenario & Endpoint Kunci | Hasil yang Diharapkan |
 | :--- | :--- | :--- | :--- |
@@ -167,5 +167,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
 | `QA-10` | PPK | Login `qa.ppk` → buka `/dispensasi` → lihat `sptjm_file_url` → putuskan **Setujui** / **Tolak** pada pengajuan SKLNP `MENUNGGU_PPK` | Antrean berkurang dari `Menunggu PPK` dan berpindah ke tab `Disetujui` / `Ditolak`. |
 | `QA-11` | Pegawai | Buat ST Bersama `Paket Meeting` / `Luar Kota` (`has_translok=Tidak`) di Desktop → buka PWA Beranda & Laporan | Tugas muncul di `upcoming_penugasans` Beranda (tanpa duplikasi di `upcoming_jadwals`), badge `ST Bersama (N org)` tampil, tombol cetak mengarah ke `url_cetak_efektif`, dan laporan diisi mandiri per Pegawai. |
 | `QA-12` | PJ | PJ mengajukan ST Bersama campuran (`Pegawai + Mitra`) di Desktop → buka tab `/laporan` (`scope=mine`) vs `/jadwal?scope=pj` | `scope=mine` hanya menampilkan baris milik PJ (`nip = PJ`) dan tidak membanjiri daftar dengan baris Mitra/Pegawai lain; `scope=pj` tetap menampilkan tim. |
+| `QA-13` | Pegawai | *(Target Phase 012)* Matikan jaringan → buka FAB **Foto** (`/kamera`) → jepret 2 foto → nyalakan jaringan → buka `/foto-lapangan` → hubungkan ke ST `#6695` | Saat offline foto tersimpan di IndexedDB (`Menunggu Sinyal`); saat online otomatis terkirim ke S3 (`client_uuid` mencegah duplikat); di `/foto-lapangan` saran ST `#6695` tampil dan batch link melampirkan keduanya ke laporan `/penugasan/6695/laporan`. |
+| `QA-14` | Pegawai | *(Target Phase 012)* Di `/kamera`, ketuk pill GPS/waktu **7×** → ubah marker & jam → ketuk **7×** lagi → jepret & cek payload | Panel `ManualOverrideSheet` terbuka tepat pada ketukan ke-7 dan tertutup pada ketukan ke-7 berikutnya (atau saat keluar halaman); request mengirim nilai asal (`device_latitude/longitude`, `captured_at`) **sekaligus** nilai efektif + `coord_source=MANUAL_ADJUSTED`, `time_source=MANUAL_ADJUSTED`, `is_manual_override=true`. |
 
 *Catatan Pemeliharaan Staging*: Admin staging dapat mereset seluruh data `[QA]` kapan saja dengan menjalankan ulang `StagingTranslokQaSeeder` di environment staging tanpa memengaruhi data pegawai atau kegiatan lain.

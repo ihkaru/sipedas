@@ -9,7 +9,7 @@
 
 ## 1. Tech Stack & Perintah Standar
 
-- **Stack Wajib**: **Framework7 v9** (`framework7/lite-bundle` + `framework7/css/bundle`) + **`framework7-svelte` v9** + **Svelte 5** (*runes & snippets only*) + Vite + TypeScript (`strict: true`, tanpa `any`) + `framework7-icons` + `vite-plugin-pwa` + `browser-image-compression` (state via Svelte 5 runes store `.svelte.ts`; tanpa React maupun Tailwind CSS).
+- **Stack Wajib**: **Framework7 v9** (`framework7/lite-bundle` + `framework7/css/bundle`) + **`framework7-svelte` v9** + **Svelte 5** (*runes & snippets only*) + Vite + TypeScript (`strict: true`, tanpa `any`) + `framework7-icons` + `vite-plugin-pwa` + `browser-image-compression` + IndexedDB offline queue (mis. `idb-keyval` / native IndexedDB) (state via Svelte 5 runes store `.svelte.ts`; tanpa React maupun Tailwind CSS).
 - **Kontrak API**: `contracts/openapi.yaml` (OpenAPI 3.1.0) → hasilkan tipe lewat `openapi-typescript` ke `src/types/api.generated.ts`.
 - **Perintah Wajib**:
   ```bash
@@ -29,7 +29,7 @@
 2. **Hanya Panggil `/api/pwa/*` & `/pwa/sso/*`**:
    - Dilarang keras memanggil `/api/v1/*` — token Sanctum ber-ability `["pwa"]` **selalu ditolak `403`** di `/api/v1/*`.
    - Autentikasi memakai `Authorization: Bearer <token>` (bukan session cookie Laravel), kecuali redirect browser ke `GET /pwa/sso/start?redirect_uri=...`.
-   - Jangan meminta atau menyimpan `DOKTER_V_API_KEY` atau secret backend pada variabel `VITE_*` — PWA adalah *public client* di browser.
+   - Jangan meminta atau menyimpan `DOKTER_V_API_KEY`, kredensial **S3 / RustFS** (`S3_*_ACCESS_KEY`, `S3_*_SECRET_KEY`), atau secret backend apa pun pada variabel `VITE_*` — PWA adalah *public client* di browser. Upload foto ke S3 bucket `dokterv` wajib melalui relay backend (`/api/pwa/field-photos`) atau *presigned PUT* ber-TTL pendek jika endpoint TLS publik S3 tersedia.
    - Jangan *hardcode* URL IdP/rIDM atau memanggil IdP langsung dari PWA — selalu gunakan `data.sso_start_url` dari `GET /api/pwa/auth/config` dengan navigasi browser penuh (`window.location.assign`).
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
    - **Jangan bangun di PWA**: CRUD Kegiatan, `Rangkaian` (`kegiatan_manmits`), Matriks Excel Paste/Impor Manmit, Pengajuan ST Bersama/Mitra, Approval ST Grup, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
@@ -46,20 +46,28 @@
    - `PERJALANAN_DINAS_LUAR_KOTA` dan `PERJALANAN_DINAS_PAKET_MEETING` *(memakai `PERJALANAN`)*.
    - Selalu ambil label tampilan dari backend (`*_label` atau `GET /api/pwa/master/options`).
 6. **Deep-Link WhatsApp Wajib Cocok Persis**:
-   Framework7 Router (`<View main url="/">` dengan `browserHistory: true`, `browserHistorySeparator: ''`, `browserHistoryInitialMatch: true`) **wajib** mendukung 6 route berikut karena dikirim otomatis oleh notifikasi WhatsApp Dokter V:
+   Framework7 Router (`<View main url="/">` dengan `browserHistory: true`, `browserHistorySeparator: ''`, `browserHistoryInitialMatch: true`) **wajib** mendukung 6 deep-link WhatsApp berikut ditambah 2 rute *Foto-First*:
    - `/auth/callback` *(menerima `?code=...` dari SSO SAML)*
    - `/alokasi-translok/:id` *(langsung ke form pilih tanggal & lokasi untuk alokasi `#id`)*
    - `/jadwal-translok/:id` *(detail jadwal `#id`: Visum Dicap, Reschedule/Batal, Collect, Ingatkan)*
    - `/penugasan/:id/laporan` *(laporan perjadin & SPTJM untuk penugasan `#id`)*
-   - `/penugasan/:id/laporan?tab=foto` *(langsung buka tab/aksi kamera Foto GPS)*
+   - `/penugasan/:id/laporan?tab=foto` *(langsung buka tab/aksi kamera Foto GPS & pemilih Galeri S3)*
    - `/dispensasi` *(antrean persetujuan PPK)*
+   - `/kamera` *(Foto Cepat lapangan tanpa perlu memilih ST terlebih dahulu; auto-GPS + timestamp + queue offline IndexedDB → S3)*
+   - `/foto-lapangan` *(Galeri / Inbox foto belum terkait → hubungkan ke Surat Tugas dengan saran otomatis)*
    Jika pengguna belum login saat membuka salah satu tautan di atas, simpan URL tujuan ke `sessionStorage`, arahkan ke `/login`, lalu kembalikan ke URL tujuan setelah login/SSO berhasil.
-7. **Tangani Error Kontrak Secara Konsisten**:
+   *(Khusus `/kamera`: jika token lokal sudah ada namun sedang offline, tetap izinkan ambil foto ke IndexedDB queue tanpa memblokir pengguna.)*
+7. **Aturan *Foto-First*, Penyesuaian Manual Tersembunyi (7-Tap), & Audit Trail**:
+   - Di lapangan, alur utama wajib *zero-friction*: **buka kamera → jepret → GPS & waktu otomatis → simpan antrean offline / unggah ke S3** tanpa memaksa pengguna memilih `Surat Tugas` lebih dulu.
+   - Fitur **penyesuaian manual marker koordinat & timestamp** disembunyikan secara default di balik gestur **ketuk 7 kali berturut-turut** (dalam jendela `2.5` detik) pada badge/pill GPS & waktu di `/kamera` atau sheet detail foto; ketuk 7 kali lagi (atau tinggalkan halaman) untuk menutup kembali.
+   - Gestur 7-tap adalah **pengaman UX agar tampilan tetap bersih dan bebas salah tekan — bukan mekanisme keamanan**. Saat nilai diubah manual, PWA **wajib tetap mengirim metadata asal** (`device_latitude`, `device_longitude`, `captured_at`, `coord_source`, `time_source`, `is_manual_override`) agar audit trail backend tetap utuh.
+   - Kontrak `/api/pwa/field-photos*` (**Phase 012**) kini **live** di backend (termasuk `POST /api/pwa/field-photos/link-batch` dan `field_photos_summary.unlinked_count` di dashboard). Preview foto privat memakai `preview_url` signed URL (`/media/field-photos/{id}/{filename}`).
+8. **Tangani Error Kontrak Secara Konsisten**:
    - `503`: Layanan PWA dinonaktifkan sementara → tampilkan layar pemeliharaan + tautan fallback ke `VITE_ADMIN_URL` (Filament Desktop).
    - `401`: Token kedaluwarsa/dicabut → hapus token lokal, simpan path saat ini, arahkan ke `/login`.
    - `403`: Hak akses tidak mencukupi (cek `user.capabilities` & `permissions.*` sebelum merender tombol aksi).
    - `422`: Tampilkan `errors` per field (mis. kuota habis, tanggal bentrok/libur, atau wajib isi `alasan_keterlambatan`).
-8. **Aturan Framework7-First & Svelte 5 Runes**:
+9. **Aturan Framework7-First & Svelte 5 Runes**:
    - Gunakan komponen bawaan `framework7-svelte` (`App`, `View`, `Page`, `Navbar`, `Toolbar`, `List`, `ListItem`, `ListInput`, `Card`, `Badge`, `Chip`, `Button`, `Sheet`, `Actions`, `SkeletonBlock`, `f7.dialog`, `f7.toast`, `f7.calendar`) serta CSS variables Framework7 dari `contracts/design-tokens.json`. Dilarang *hand-roll* `<dialog>`, `<button>` polos, `<table>` polos, `<input>` polos, modal, atau tab bar kustom.
    - Wajib sintaks **Svelte 5 only** (`$state`, `$derived`, `$effect`, `$props()`, `$bindable()`, `{#snippet name()}...{/snippet}`, dan event props camelCase `onClick`, `onChange`, `onSubmit`); dilarang sintaks Svelte 4 (`export let`, `slot="..."`, `on:click`).
    - Wajib tambahkan `external` (`<Link external target="_blank" rel="noopener">`) untuk semua tautan cetak PDF `/cetak/...`, `VITE_ADMIN_URL`, dan `/saml/logout`.

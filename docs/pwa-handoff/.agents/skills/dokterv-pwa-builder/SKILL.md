@@ -8,7 +8,7 @@ description: >-
   scheduling/visum/GPS photo/laporan/SPTJM/dispensasi screens, or configuring
   Coolify SPA deployment (do not use for backend Laravel edits or /api/v1/*).
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
   api_contract: "contracts/openapi.yaml"
 ---
 
@@ -51,10 +51,17 @@ Gunakan skill ini setiap kali menginisialisasi atau menambah fitur pada reposito
 - Hitung pratinjau pengelompokan ST di sisi klien (tanggal berurutan digabung 1 ST, tanggal terpisah dipecah menjadi beberapa ST) sebelum `POST /api/pwa/alokasi-translok/{id}/jadwal`.
 - Jangan tampilkan pemilih jenis ST (ikut `jenis_surat_tugas_label` kegiatan), dan sembunyikan transportasi bila `kegiatan.requires_transportasi === false` (pakai `kegiatan.default_transportasi` bila `true`).
 
-### C. Foto GPS Lapangan & Kompresi
-- Tangkap koordinat dengan `navigator.geolocation.getCurrentPosition(..., { enableHighAccuracy: true, timeout: 10000 })` — jika izin GPS ditolak, tetap izinkan upload foto disertai peringatan halus.
-- Kompres gambar di browser (`maxSizeMB: 1.5`, `maxWidthOrHeight: 1920`) agar cepat di jaringan 3G/4G desa dan aman di bawah batas `10240 KB` backend.
-- Gunakan `multipart/form-data` ke `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos`.
+### C. *Foto-First* Field Capture, S3 Inbox, Offline Queue, & 7-Tap Manual Override
+- **Pintu Cepat**: sediakan `<Fab>` **Foto** di pojok bawah untuk langsung masuk `/kamera` (1 tap dari semua tab utama) agar petugas di lapangan cukup **buka → jepret → selesai** tanpa mencari ST terlebih dahulu.
+- **GPS, EXIF, & Watermark**: tangkap koordinat dengan `navigator.geolocation.getCurrentPosition(..., { enableHighAccuracy: true, timeout: 10000 })`; bila memilih foto dari galeri, baca metadata EXIF terlebih dahulu untuk prefill `taken_at` / GPS. Kompres gambar (`maxSizeMB: 1.5`, `maxWidthOrHeight: 1920`) sebelum antre/upload.
+- **Offline Queue (IndexedDB)**: simpan blob foto + metadata + `client_uuid` (UUID v4 idempoten) ke IndexedDB saat offline atau upload gagal. Flush otomatis saat event `online` dan saat app dibuka kembali (*jangan mengandalkan Background Sync API saja karena tidak didukung iOS Safari*).
+- **Upload S3 Aman (Zero Secret di PWA)**:
+  - **Jangan** menyimpan access/secret key S3 RustFS di `VITE_*`.
+  - Endpoint utama (*Phase 012*): `POST /api/pwa/field-photos` (backend relay ke bucket `dokterv`, idempoten via `client_uuid`), lalu hubungkan ke ST di `/foto-lapangan` via `POST /api/pwa/field-photos/{id}/link` atau `POST /api/pwa/field-photos/link-batch`. Preview memakai `preview_url` signed URL (`/media/field-photos/{id}/{filename}`).
+- **Hidden 7-Tap Manual Override (UX Toggle + Audit Provenance)**:
+  - Secara default, tampilan koordinat dan timestamp bersifat **read-only**.
+  - Ketuk badge/pill GPS & waktu sebanyak **7 kali dalam 2.5 detik** untuk membuka `ManualOverrideSheet` (penyesuaian marker peta/koordinat + datetime), dan ketuk 7 kali lagi (atau tutup halaman) untuk menyembunyikan kembali.
+  - Simpan dan kirim **dua lapis metadata**: nilai asal perangkat/EXIF (`captured_at`, `device_latitude`, `device_longitude`) serta nilai efektif (`effective_taken_at`, `effective_latitude`, `effective_longitude`, `coord_source`, `time_source`, `is_manual_override`). Jangan pernah menghilangkan metadata asal!
 
 ### D. `NON_SPPD`, Tab Laporan, & ST Bersama
 - Gate label atau tombol terkait visum (`Visum Dicap`, pengingat cap desa) pada `requires_visum === true` (`SPPD` & `NON_SPPD` ber-translok), dan gate label atau field SPD (`Cetak SPD`, `nomor_spd`, `include_visum_sppd`) pada `requires_spd === true` (hanya `SPPD`).

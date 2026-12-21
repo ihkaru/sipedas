@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\FieldPhoto;
 use App\Models\LaporanPerjadin;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -203,7 +205,7 @@ class LaporanPerjadinService
         if ($submitPencairan && $deadlineEval['is_terlambat']) {
             $alasan = trim((string) ($payload['alasan_keterlambatan'] ?? $existing->alasan_keterlambatan ?? ''));
             if ($alasan === '') {
-                $errors[] = 'Pengajuan pencairan melewati batas 1 bulan (' . $deadlineEval['batas_pengajuan_at'] . '). Field alasan_keterlambatan wajib diisi untuk penerbitan SPTJM.';
+                $errors[] = 'Pengajuan pencairan melewati batas 1 bulan ('.$deadlineEval['batas_pengajuan_at'].'). Field alasan_keterlambatan wajib diisi untuk penerbitan SPTJM.';
             }
         }
 
@@ -698,6 +700,17 @@ class LaporanPerjadinService
         $isi = is_array($laporan->isi_kegiatan) ? $laporan->isi_kegiatan : [];
         if (isset($isi['foto_metadata']) && is_array($isi['foto_metadata'])) {
             unset($isi['foto_metadata'][$cleanPath]);
+        }
+
+        $linkedFieldPhoto = FieldPhoto::where('storage_key', $cleanPath)
+            ->where('penugasan_id', $penugasan->id)
+            ->first();
+
+        if ($linkedFieldPhoto !== null) {
+            app(FieldPhotoService::class)->unlink($linkedFieldPhoto);
+            $penugasan->setRelation('laporanPerjadin', $laporan->fresh() ?? $laporan);
+
+            return $this->serialize($penugasan, false);
         }
 
         DB::transaction(function () use ($laporan, $remaining, $isi): void {
@@ -1450,23 +1463,48 @@ class LaporanPerjadinService
             if ($metaCoord === '' && isset($meta['latitude'], $meta['longitude'])) {
                 $metaCoord = "{$meta['latitude']}, {$meta['longitude']}";
             }
-            $actualCoord = $metaCoord !== '' ? $metaCoord : ($spotCoordsByPhoto[$cleanPath] ?? null);
+            $itemCoord = trim((string) ($itemCtx['koordinat'] ?? ''));
+            $actualCoord = $metaCoord !== '' ? $metaCoord : ($spotCoordsByPhoto[$cleanPath] ?? ($itemCoord !== '' ? $itemCoord : null));
             $coordinate = $actualCoord ?: PresetRutePerjadin::getResolvedCoordinateForSpot($kecName, null, $spotTitle);
 
-            $src = asset('storage/'.$cleanPath);
-            if ($asPdfDataUri && Storage::disk('public')->exists($cleanPath)) {
-                $absPath = Storage::disk('public')->path($cleanPath);
-                $mime = mime_content_type($absPath) ?: 'image/jpeg';
-                $raw = file_get_contents($absPath);
-                if ($raw !== false) {
-                    $src = 'data:'.$mime.';base64,'.base64_encode($raw);
+            $photoDisk = (string) ($meta['storage_disk'] ?? 'public');
+            $fieldPhotoId = isset($meta['field_photo_id']) ? (int) $meta['field_photo_id'] : null;
+
+            $photoUrl = asset('storage/'.$cleanPath);
+            if ($fieldPhotoId !== null) {
+                $ttlMinutes = max((int) config('pwa.field_photos_preview_ttl_minutes', 120), 5);
+                $photoUrl = URL::temporarySignedRoute(
+                    'media.field-photo',
+                    now()->addMinutes($ttlMinutes),
+                    [
+                        'fieldPhoto' => $fieldPhotoId,
+                        'filename' => basename($cleanPath),
+                    ]
+                );
+            }
+
+            $src = $photoUrl;
+            if ($asPdfDataUri) {
+                try {
+                    $diskInstance = Storage::disk($photoDisk);
+                    if ($diskInstance->exists($cleanPath)) {
+                        $raw = $diskInstance->get($cleanPath);
+                        if (is_string($raw) && $raw !== '') {
+                            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+                            $mime = (string) ($finfo->buffer($raw) ?: 'image/jpeg');
+                            $src = 'data:'.$mime.';base64,'.base64_encode($raw);
+                        }
+                    }
+                } catch (\Throwable) {
+                    // Fallback to signed/public URL when disk read fails
                 }
             }
 
             $details[] = [
                 'index' => $idx + 1,
+                'field_photo_id' => $fieldPhotoId,
                 'path' => $cleanPath,
-                'url' => asset('storage/'.$cleanPath),
+                'url' => $photoUrl,
                 'src' => $src,
                 'caption' => $caption,
                 'address' => $address,
@@ -1477,6 +1515,9 @@ class LaporanPerjadinService
                 'longitude' => isset($meta['longitude']) ? (float) $meta['longitude'] : null,
                 'lokasi_label' => $meta['lokasi_label'] ?? null,
                 'catatan' => $meta['catatan'] ?? null,
+                'coord_source' => $meta['coord_source'] ?? null,
+                'time_source' => $meta['time_source'] ?? null,
+                'is_manual_override' => (bool) ($meta['is_manual_override'] ?? false),
             ];
         }
 

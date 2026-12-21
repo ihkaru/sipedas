@@ -18,7 +18,13 @@ VITE_ADMIN_URL=https://admin-stg.dvlpid.my.id
 
 # Nama aplikasi tampilan PWA
 VITE_APP_NAME="Dokter V Mobile"
+
+# Jumlah ketukan beruntun untuk toggle panel manual koordinat & timestamp (UX only, bukan secret)
+VITE_FIELD_PHOTO_MANUAL_TAP_COUNT=7
 ```
+
+> [!CAUTION] **Dilarang Menaruh Kredensial S3 di `.env` Frontend**
+> Jangan pernah menambahkan `VITE_S3_ACCESS_KEY`, `VITE_S3_SECRET_KEY`, atau `VITE_S3_ENDPOINT` (`http://s3-core:9000` hanya internal Docker). Seluruh kredensial RustFS S3 bucket `dokterv` wajib berada di **backend Dokter V** (diinjeksi lewat Infisical Vault).
 
 *Catatan*: Seluruh whitelist di backend staging (`https://admin-stg.dvlpid.my.id`) sudah mengizinkan `https://dokterv.dvlpid.my.id`, `https://dokterv-stg.dvlpid.my.id`, dan `http://localhost:5173` pada `CORS_ALLOWED_ORIGINS` maupun `PWA_ALLOWED_REDIRECT_URLS`.
 
@@ -39,6 +45,7 @@ VITE_APP_NAME="Dokter V Mobile"
 - **Aturan Service Worker (Wajib)**:
   - `registerType: "autoUpdate"` agar pembaruan rilis cepat diterima petugas.
   - **Jangan pernah** men-cache request `/api/*`, `/pwa/sso/*`, `/saml/*`, atau `/cetak/*` dengan strategi `CacheFirst` (gunakan `NetworkOnly` untuk seluruh rute API/auth agar token & data kuota tidak basi).
+  - Untuk foto offline dari `/kamera`, simpan blob terkompresi di **IndexedDB** (bukan Cache Storage Workbox) dan hindari caching URL presigned S3 kedaluwarsa.
 
 ---
 
@@ -119,3 +126,4 @@ HEALTHCHECK --interval=20s --timeout=3s --start-period=10s --retries=3 \
    - `PWA_URL=https://dokterv.dvlpid.my.id`
    - `PWA_ALLOWED_REDIRECT_URLS=https://dokterv.dvlpid.my.id`
    - `CORS_ALLOWED_ORIGINS=https://dokterv.dvlpid.my.id`
+   - **Untuk fitur *Phase 012* (`field-photos` S3 bucket `dokterv` di `s3-core`)**, injeksikan via Infisical di backend (bukan frontend): `S3_ENDPOINT=http://s3-core:9000`, `S3_REGION=id-mempawah-1`, `S3_DOKTERV_BUCKET=dokterv`, `S3_DOKTERV_ACCESS_KEY`, `S3_DOKTERV_SECRET_KEY` (lihat repo `s3-core` / `buckets.yaml`).

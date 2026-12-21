@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\PenugasanApiController;
 use App\Http\Controllers\Api\Pwa\PwaAlokasiTranslokController;
 use App\Http\Controllers\Api\Pwa\PwaAuthController;
 use App\Http\Controllers\Api\Pwa\PwaDashboardController;
+use App\Http\Controllers\Api\Pwa\PwaFieldPhotoController;
 use App\Http\Controllers\Api\Pwa\PwaJadwalTranslokController;
 use App\Http\Controllers\Api\Pwa\PwaMasterController;
 use App\Http\Controllers\Api\Pwa\PwaPenugasanController;
@@ -135,6 +136,14 @@ Route::prefix('pwa')->group(function () {
         Route::post('/penugasan/{id}/laporan-perjadin/dispensasi', [PwaPenugasanController::class, 'decideDispensasi'])->whereNumber('id');
 
         Route::get('/dispensasi', [PwaPenugasanController::class, 'indexDispensasi']);
+
+        Route::get('/field-photos', [PwaFieldPhotoController::class, 'index']);
+        Route::post('/field-photos', [PwaFieldPhotoController::class, 'store']);
+        Route::post('/field-photos/link-batch', [PwaFieldPhotoController::class, 'linkBatch']);
+        Route::patch('/field-photos/{id}', [PwaFieldPhotoController::class, 'update'])->whereNumber('id');
+        Route::delete('/field-photos/{id}', [PwaFieldPhotoController::class, 'destroy'])->whereNumber('id');
+        Route::post('/field-photos/{id}/link', [PwaFieldPhotoController::class, 'link'])->whereNumber('id');
+        Route::post('/field-photos/{id}/unlink', [PwaFieldPhotoController::class, 'unlink'])->whereNumber('id');
 
         Route::get('/master/options', [PwaMasterController::class, 'options']);
         Route::get('/master/wilayah', [PwaMasterController::class, 'wilayah']);

@@ -8,15 +8,18 @@ Prinsip utama: **sesingkat mungkin di lapangan, sejelas mungkin pasca lapangan**
 
 | Konteks Penggunaan | Tujuan Utama | Prioritas UI di PWA |
 | :--- | :--- | :--- |
-| **Saat di Lapangan** | Mencatat bukti kehadiran fisik agar tidak tertinggal. | Kartu tugas hari ini di Beranda (`/`), **1-Tap Visum Dicap** (`/jadwal-translok/:id`), dan **Kamera Foto GPS** (`/penugasan/:id/laporan?tab=foto`) dengan kompresi `<1.5 MB`. |
-| **Pasca Lapangan** | Menyusun laporan resmi & mengejar batas pencairan 1 bulan. | Tab **Laporan (`/laporan`)** (`perjadin_only=true`), **Form Laporan** (harian/periodik + AI *polish* + PDF F4), unggah **SPTJM**, **PJ Collect**, dan **PPK Dispensasi**. |
+| **Saat di Lapangan** | *Zero-friction*: cukup buka kamera, jepret foto ber-timestamp & GPS tanpa mencari ST dulu. | **FAB Foto (`1 tap` dari semua tab)** → `/kamera` (auto-GPS + watermark + antrean offline IndexedDB → S3), plus **1-Tap Visum Dicap** (`/jadwal-translok/:id`). |
+| **Pasca Lapangan** | Menghubungkan foto ke ST yang sesuai, menyusun laporan resmi, & mengejar batas pencairan 1 bulan. | **Inbox Foto (`/foto-lapangan`)** (link foto S3 ke ST dengan saran otomatis), tab **Laporan (`/laporan`)**, **Form Laporan** (harian/periodik + AI *polish* + PDF F4), **SPTJM**, **PJ Collect**, & **PPK Dispensasi**. |
 
 ```text
-Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen, Selalu Terjangkau Ibu Jari)
-├── [Beranda]   (/)          -> Kartu aksi mendesak + Tugas Hari Ini & Mendatang (Matriks & ST Bersama)
+Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen + FAB Foto Cepat)
+├── [Beranda]   (/)          -> Kartu aksi mendesak (termasuk "N Foto Belum Terkait") + Tugas Hari Ini
 ├── [Jadwal]    (/jadwal)    -> Filter: "Saya" | "Tim PJ" (is_pj_kegiatan) | "Semua" (is_global_monitor)
-├── [Laporan]   (/laporan)   -> Daftar perjadin (default scope=mine&perjadin_only=true) + akses Dispensasi PPK
+├── [Laporan]   (/laporan)   -> Daftar perjadin (default scope=mine&perjadin_only=true) + akses Galeri S3 & Dispensasi
 └── [Profil]    (/profil)    -> Info NIP/unit/satker, switch ke Desktop Admin, Keluar (perangkat ini / semua)
+
+Floating Action Button (QuickCameraFab — selalu 1 tap di atas tabbar pada 4 tab utama)
+└── [Foto]      (/kamera)    -> Jepret foto GPS + waktu otomatis -> IndexedDB queue -> S3 bucket dokterv
 ```
 
 ---
@@ -26,6 +29,8 @@ Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen, Selalu Terj
 | Tugas Lapangan | Target Tap | Alur Terpendek |
 | :--- | :---: | :--- |
 | **Login SSO BPS (rIDM)** | **1 tap** | Buka `/login` → tap **Masuk dengan SSO BPS** → callback otomatis. |
+| **Foto Cepat Lapangan (Tanpa Pilih ST)** | **1–2 tap** | Dari tab mana pun tap FAB **Foto** → `/kamera` → **Jepret** *(GPS & waktu otomatis, langsung antre offline / kirim ke S3)*. |
+| **Hubungkan Foto S3 ke ST (di Rumah)** | **2 tap** | Buka `/foto-lapangan` → pilih foto → tap saran ST yang cocok (**Hubungkan**). |
 | **Tandai Visum Dicap (H-0)** | **1 tap** | Tap kartu hari ini di `/` atau buka `/jadwal-translok/:id` → langsung tap **Tandai Visum Sudah Dicap**. |
 | **Upload Foto GPS di Lokasi** | **2 tap** | Tap link WA `/penugasan/:id/laporan?tab=foto` → tap **Ambil / Pilih Foto** → **Kirim** *(GPS otomatis)*. |
 | **Isi Tanggal & Lokasi Translok** | **3 tap** | Tap `/alokasi-translok/:id` → pilih tanggal di kalender → pilih lokasi/transport → **Ajukan Jadwal**. |
@@ -131,7 +136,7 @@ Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen, Selalu Terj
 - **Step Progress Bar** 3 langkah di bawah header: `1. Foto GPS` → `2. Isi Laporan` → `3. Ajukan Pencairan`.
 - Jika `is_surat_tugas_bersama === true`, tampilkan catatan info halus: *"ST Bersama (N orang) — laporan ini diisi terpisah untuk penugasan Anda pribadi."*
 - Mendukung query `?tab=foto` agar tautan `T4a`/`T4b` langsung membuka kamera.
-- **Tab `Foto GPS`**: tombol kamera/galeri + koordinat GPS otomatis (`latitude`, `longitude`, `lokasi_label`, `tanggal`, `catatan`) + galeri foto terunggah lengkap dengan tombol hapus.
+- **Tab `Foto GPS`**: tombol kamera/galeri + tombol **"Pilih dari Galeri Foto Lapangan (S3)"** *(memuat foto `UNLINKED` yang cocok rentang tanggal ST dari `/foto-lapangan`)* + koordinat GPS otomatis (`latitude`, `longitude`, `lokasi_label`, `tanggal`, `catatan`) + galeri foto terunggah lengkap dengan tombol lepas/hapus.
 - **Tab `Isi Laporan`**:
   - Mode `Harian` (per tanggal atau hari kerja saja via `workdays_only=true`) atau `Periodik`.
   - **Sticky Action Bar** di bawah layar untuk **Simpan Draf** (`is_draft: true`), **Simpan & Rapikan AI** (`use_ai: true`), serta tautan **Cetak Laporan PDF F4** dan **Cetak ST (`dokumen.surat_tugas.url_cetak_efektif`)**.
@@ -142,6 +147,58 @@ Bottom Navigation (<Toolbar tabbar icons bottom> — 4 Tab Permanen, Selalu Terj
 ### G. `/dispensasi` (Khusus `can_approve_dispensasi`)
 - Filter pill: `Menunggu PPK` | `Disetujui` | `Ditolak`.
 - Tiap kartu menampilkan nama pegawai, kegiatan, tanggal tugas, `alasan_keterlambatan`, link lihat `sptjm_file_url`, serta dua tombol aksi: **Setujui Dispensasi** dan **Tolak Dispensasi**.
+
+---
+
+### H. `/kamera` (*Foto-First Quick Capture* — Tanpa Pilih ST)
+Prinsip: **buka → jepret → selesai**. Tidak ada dropdown Surat Tugas, tidak ada form wajib.
+
+```text
++---------------------------------------+
+| <- Tutup     Foto Cepat    [S3 Sync]  |
++---------------------------------------+
+| [       Pratinjau Kamera / Foto     ] |
+| [                                   ] |
+| [  (Overlay Cap Preview di Bawah)   ] |
+| [  Lat 0.0663, Long 109.1992 (±8m)  ] |  <- Ketuk pill ini 7x (<=2.5s)
+| [  Sel, 21 Des 2026 • 14:25 WIB     ] |     untuk buka/tutup penyesuaian manual
++---------------------------------------+
+|  [Galeri (EXIF)]  ( O JEPRET )  [Inbox]|
++---------------------------------------+
+```
+- **Default (`Manual Mode` terkunci/tersembunyi)**:
+  - GPS dan jam berjalan otomatis (read-only). Jika sedang memilih gambar dari galeri, baca **EXIF** terlebih dahulu untuk mengisi koordinat & waktu asli.
+  - Setelah jepret, gambar dikompresi (`<1.5 MB`), diberi watermark kontras tinggi (opsional: simpan salinan bersih jika didukung backend), lalu masuk antrean **IndexedDB** dengan `client_uuid` dan langsung diunggah ke `POST /api/pwa/field-photos` bila online.
+  - Tampilkan toast singkat: *"Foto tersimpan & dikirim ke S3"* (atau *"Tersimpan offline — otomatis terkirim saat sinyal kembali"*).
+- **Hidden Manual Coordinate & Timestamp Override (`7-Tap Toggle`)**:
+  - **Cara membuka**: ketuk pill/badge **GPS & Timestamp** sebanyak **`7` kali berturut-turut** (jeda antar ketukan `<= 2.5` detik total). Opsional: getaran haptic singkat + toast halus *"Mode penyesuaian lokasi/waktu aktif"*.
+  - **Isi `ManualOverrideSheet`**:
+    - Peta interaktif ringan / marker geser (*pinpoint* `latitude, longitude`) + input angka manual.
+    - Pemilih tanggal & jam efektif (`effective_taken_at`).
+    - Tombol **Kembalikan ke GPS/Jam Asli** (reset ke `GPS_DEVICE` / `DEVICE_CLOCK`).
+  - **Cara menutup**: ketuk pill/badge yang sama **`7` kali lagi** (atau otomatis tertutup & reset saat pengguna meninggalkan halaman `/kamera`).
+  - **Provenance Audit**: PWA tetap mengirim nilai asli perangkat (`captured_at`, `device_latitude`, `device_longitude`) berdampingan dengan nilai efektif (`effective_taken_at`, `effective_latitude`, `effective_longitude`), `coord_source`, `time_source`, dan `is_manual_override: true`.
+
+### I. `/foto-lapangan` (Inbox Foto S3 & Penghubung ke Surat Tugas)
+Saat pulang ke rumah/kantor, pengguna membuka **Inbox Foto** (dari kartu Beranda `"N Foto Belum Terkait"`, tombol `[Inbox]` di `/kamera`, atau tab Laporan).
+```text
++---------------------------------------+
+| <- Kembali    Foto Lapangan           |
+| [ Belum Terkait (3) | Terkait | Semua ]
++---------------------------------------+
+| [!] 1 foto menunggu sinyal  [Kirim Ulang]
++---------------------------------------+
+| [Foto] 10 Des 2026 • 14:25 WIB        |
+|        Sei Nipah, Jongkat  [Tersimpan]|
+|        Saran: ST #6695 (SBR Pasca SE) |
+|        [Hubungkan ke ST] [Hapus]      |
++---------------------------------------+
+| [Pilih Banyak] -> Link sekaligus ke ST|
++---------------------------------------+
+```
+- **Smart Auto-Suggest**: urutkan kandidat `Surat Tugas` milik user yang rentang `[tgl_mulai_tugas, tgl_akhir_tugas]` mencakup `effective_taken_at` foto tersebut (dan cocok wilayah jika tersedia).
+- **Multi-Select Batch Link**: pengguna bisa mencentang 3 foto (mis. 10, 11, 14 Des) lalu tap **Hubungkan ke ST `#6695` → Lanjut Buat Laporan** (langsung diarahkan ke `/penugasan/6695/laporan`).
+- **7-Tap Override juga tersedia** pada sheet detail foto sebelum ditautkan (khusus jika perlu memperbaiki GPS indoor/EXIF sebelum masuk laporan), tetap mencatat provenance `MANUAL_ADJUSTED`.
 
 ---
 

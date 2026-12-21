@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Pwa;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Pwa\PwaJadwalTranslokResource;
 use App\Http\Resources\Api\Pwa\PwaPenugasanResource;
+use App\Models\FieldPhoto;
 use App\Models\JadwalTranslok;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
@@ -140,11 +141,19 @@ class PwaDashboardController extends Controller
             ? LaporanPerjadin::query()->where('status_dispensasi', LaporanPerjadin::DISPENSASI_MENUNGGU_PPK)->count()
             : 0;
 
+        $unlinkedFieldPhotosCount = FieldPhoto::query()
+            ->ownedBy($user)
+            ->where('status', FieldPhoto::STATUS_UNLINKED)
+            ->count();
+
         return response()->json([
             'success' => true,
             'data' => [
                 'translok_summary' => $translokSummary,
                 'laporan_summary' => $laporanSummary,
+                'field_photos_summary' => [
+                    'unlinked_count' => $unlinkedFieldPhotosCount,
+                ],
                 'approval_summary' => [
                     'pending_dispensasi_ppk' => $pendingDispensasiPpk,
                     'pending_collect_as_pj' => $pendingCollectAsPj,
