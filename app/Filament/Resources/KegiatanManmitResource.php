@@ -166,6 +166,12 @@ class KegiatanManmitResource extends Resource
                     ->addable(false)
                     ->deletable(true)
                     ->reorderable(false)
+                    ->required(fn(Get $get, string $operation): bool => $operation === 'create' && !in_array($get('frekuensi_kegiatan'), Constants::SINGLE_OCCURRENCE_FREQUENCIES, true))
+                    ->minItems(fn(Get $get, string $operation): int => ($operation === 'create' && !in_array($get('frekuensi_kegiatan'), Constants::SINGLE_OCCURRENCE_FREQUENCIES, true)) ? 1 : 0)
+                    ->validationMessages([
+                        'required' => 'Minimal satu periode kegiatan wajib diisi.',
+                        'min' => 'Minimal satu periode kegiatan wajib diisi.',
+                    ])
                     ->visible(fn(Get $get, string $operation) => $operation === 'create' && !in_array($get('frekuensi_kegiatan'), Constants::SINGLE_OCCURRENCE_FREQUENCIES))
                     ->default([]), // Start with empty array
 

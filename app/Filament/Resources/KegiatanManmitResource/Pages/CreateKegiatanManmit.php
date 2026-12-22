@@ -8,6 +8,7 @@ use App\Supports\Constants;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class CreateKegiatanManmit extends CreateRecord
 {
@@ -29,25 +30,16 @@ class CreateKegiatanManmit extends CreateRecord
             'frekuensi_kegiatan' => $frekuensi,
         ];
 
-        // Kasus 1: Frekuensi berulang (Bulanan, Triwulanan, Semesteran)
-        if (isset($data['periods'])) {
-            $periodOptions = [];
-            switch ($frekuensi) {
-                case Constants::FREKUENSI_TRIWULANAN:
-                    $periodOptions = Constants::TRIWULAN_OPTIONS;
-                    break;
-                case Constants::FREKUENSI_BULANAN:
-                    $periodOptions = Constants::BULAN_OPTIONS;
-                    break;
-                case Constants::FREKUENSI_SEMESTERAN:
-                    $periodOptions = Constants::SEMESTER_OPTIONS;
-                    break;
-                case Constants::FREKUENSI_SUBROUND:
-                    $periodOptions = Constants::SUBROUND_OPTIONS;
-                    break;
+        // Kasus 1: Frekuensi berulang (Bulanan, Triwulanan, Semesteran, Subround)
+        if (!in_array($frekuensi, Constants::SINGLE_OCCURRENCE_FREQUENCIES, true)) {
+            $periods = $data['periods'] ?? [];
+            if (!is_array($periods) || count($periods) === 0) {
+                throw ValidationException::withMessages([
+                    'data.periods' => 'Minimal satu periode kegiatan wajib diisi.',
+                ]);
             }
 
-            foreach ($data['periods'] as $periodData) {
+            foreach ($periods as $periodData) {
                 $periodKey = $periodData['period_key'];
                 $periodName = $periodData['period_name'];
                 $periodSlug = Str::slug($periodName);
@@ -82,7 +74,13 @@ class CreateKegiatanManmit extends CreateRecord
             );
         }
 
+        if (empty($createdOrUpdatedModels)) {
+            throw ValidationException::withMessages([
+                'data.periods' => 'Minimal satu periode kegiatan wajib diisi.',
+            ]);
+        }
+
         // Mengembalikan model pertama untuk redirect setelah create
-        return $createdOrUpdatedModels[0] ?? new ($this->getModel());
+        return $createdOrUpdatedModels[0];
     }
 }
