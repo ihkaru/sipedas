@@ -621,4 +621,96 @@ class PwaApiTest extends TestCase
         $this->pwa($tokenA)->postJson("/api/pwa/jadwal-translok/{$jadwalNonTanpaTranslok->id}/visum-stamped")
             ->assertStatus(422);
     }
+
+    public function test_pwa_offline_first_headers_etag_if_match_idempotency_and_delta_sync(): void
+    {
+        $token = $this->userA->createToken('pwa-etag', ['pwa'])->plainTextToken;
+
+        $kegiatan = Kegiatan::create([
+            'id' => 'KEG-PWA-ETAG',
+            'nama' => 'Survei ETag Offline',
+            'pj_kegiatan_id' => $this->pjPegawai->nip,
+            'has_translok' => true,
+            'enforce_kuota_translok' => false,
+            'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'level_lokasi_pegawai' => Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
+            'tgl_awal_perjadin' => '2026-10-01',
+            'tgl_akhir_perjadin' => '2027-06-30',
+        ]);
+
+        $penugasan = Penugasan::create([
+            'nip' => $this->pegawaiA->nip,
+            'nip_pengaju' => $this->pegawaiA->nip,
+            'plh_id' => $this->ppkPegawai->nip,
+            'kegiatan_id' => $kegiatan->id,
+            'tgl_pengajuan_tugas' => '2026-12-17',
+            'tgl_mulai_tugas' => '2026-12-18',
+            'tgl_akhir_tugas' => '2026-12-18',
+            'level_tujuan_penugasan' => Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
+            'nama_tempat_tujuan' => 'UPT BKN Pontianak',
+            'jenis_surat_tugas' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'jenis_peserta' => Constants::JENIS_PESERTA_SURAT_TUGAS_PEGAWAI,
+            'grup_id' => (string) \Illuminate\Support\Str::uuid(),
+            'transportasi' => 'Kendaraan Pribadi',
+        ]);
+
+        // 1. Correlation headers (X-Request-Id, X-Server-Time) & ETag + 304 If-None-Match
+        $getRes = $this->pwa($token)->withHeaders([
+            'X-Request-Id' => 'req-pwa-etag-001',
+        ])->getJson("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin")
+            ->assertOk()
+            ->assertHeader('X-Request-Id', 'req-pwa-etag-001');
+
+        $this->assertNotEmpty($getRes->headers->get('X-Server-Time'));
+        $initialEtag = (string) $getRes->headers->get('ETag');
+        $this->assertNotEmpty($initialEtag);
+        $this->assertSame($initialEtag, $getRes->json('data.version_etag'));
+
+        $this->pwa($token)->withHeaders([
+            'If-None-Match' => $initialEtag,
+        ])->getJson("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin")
+            ->assertStatus(304)
+            ->assertHeader('ETag', $initialEtag);
+
+        // 2. If-Match stale -> 412 Precondition Failed with RFC 9457 error metadata
+        $staleRes = $this->pwa($token)->withHeaders([
+            'If-Match' => '"lp-stale-etag"',
+        ])->postJson("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin", [
+            'uraian_kegiatan' => 'Harus ditolak 412',
+        ])->assertStatus(412)
+            ->assertJsonPath('code', 'PRECONDITION_FAILED')
+            ->assertJsonPath('problem_type', 'urn:sipedas:error:precondition-failed')
+            ->assertJsonPath('retryable', false);
+        $this->assertSame($initialEtag, $staleRes->json('current_etag'));
+
+        // 3. If-Match valid + Idempotency-Key -> 201, replay -> 200 with X-Idempotency-Replayed: true
+        $createRes = $this->pwa($token)->withHeaders([
+            'If-Match' => $initialEtag,
+            'Idempotency-Key' => 'idem-pwa-001',
+        ])->postJson("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin", [
+            'uraian_kegiatan' => 'Laporan awal valid',
+        ])->assertStatus(201);
+
+        $newEtag = (string) $createRes->headers->get('ETag');
+        $this->assertNotSame($initialEtag, $newEtag);
+
+        $this->pwa($token)->withHeaders([
+            'Idempotency-Key' => 'idem-pwa-001',
+        ])->postJson("/api/pwa/penugasan/{$penugasan->id}/laporan-perjadin", [
+            'uraian_kegiatan' => 'Laporan awal valid',
+        ])->assertOk()
+            ->assertHeader('X-Idempotency-Replayed', 'true')
+            ->assertHeader('ETag', $newEtag);
+
+        // 4. Delta sync updated_since
+        $futureIso = urlencode(now()->addMinute()->toIso8601String());
+        $this->pwa($token)->getJson("/api/pwa/penugasan?scope=mine&updated_since={$futureIso}")
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $pastIso = urlencode(now()->subMinute()->toIso8601String());
+        $this->pwa($token)->getJson("/api/pwa/penugasan?scope=mine&updated_since={$pastIso}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
 }

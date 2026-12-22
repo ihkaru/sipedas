@@ -98,7 +98,7 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
 });
 
 // Mobile Companion PWA REST API (Sanctum user-scoped, isolated from /api/v1)
-Route::prefix('pwa')->group(function () {
+Route::prefix('pwa')->middleware('pwa.headers')->group(function () {
     Route::get('/auth/config', [PwaAuthController::class, 'config']);
     Route::post('/auth/login', [PwaAuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/auth/exchange', [PwaAuthController::class, 'exchange'])->middleware('throttle:20,1');

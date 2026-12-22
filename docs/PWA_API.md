@@ -94,11 +94,11 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 - `POST /api/pwa/jadwal-translok/{id}/visum-stamped` — tandai lembar visum sudah dicap di lokasi (khusus tugas SPPD).
 
 ### Penugasan, Laporan Perjadin, Foto Lapangan, & SPTJM
-- `GET /api/pwa/penugasan?scope=mine|pj|all&status=&jenis_surat_tugas=&perjadin_only=1&has_laporan=&kegiatan_id=&tahun=&bulan=&q=&per_page=20`
+- `GET /api/pwa/penugasan?scope=mine|pj|all&status=&jenis_surat_tugas=&perjadin_only=1&has_laporan=&kegiatan_id=&tahun=&bulan=&q=&updated_since=&per_page=20` *(opsional `updated_since=<ISO-8601>` untuk delta sync)*
 - `GET /api/pwa/penugasan/{id}`
-- `GET /api/pwa/penugasan/{id}/laporan-perjadin?workdays_only=0`
+- `GET /api/pwa/penugasan/{id}/laporan-perjadin?workdays_only=0` *(mengembalikan header `ETag` & `data.version_etag`; mendukung `If-None-Match` -> `304 Not Modified`)*
 - `POST /api/pwa/penugasan/{id}/laporan-perjadin/check` (mendukung `is_draft=true`)
-- `POST|PUT|PATCH /api/pwa/penugasan/{id}/laporan-perjadin` (mendukung `Idempotency-Key`, `is_draft`, `foto_files[]`, `foto_base64[]`, `sptjm_file`, `use_ai`).
+- `POST|PUT|PATCH /api/pwa/penugasan/{id}/laporan-perjadin` (mendukung `Idempotency-Key` dengan header `X-Idempotency-Replayed: true` saat replay, `If-Match` -> `412 Precondition Failed` saat konflik versi, `is_draft`, `foto_files[]`, `foto_base64[]`, `sptjm_file`, `use_ai`).
   - **Fallback Manual & Re-AI**: Jika `use_ai=true` dan layanan AI gagal/mati, data manual (`harian`, `periodik`, atau `tabel_kegiatan`) tetap tersimpan aman (`200/201`) dengan `ai_used=false` dan pesan di `ai_error`. Jika pegawai sudah mengisi sebagian/seluruh laporan secara manual, kirim ulang `use_ai=true` (dengan payload manual ataupun `{ "use_ai": true }` terhadap draf tersimpan) untuk merapikannya kembali via AI tanpa kehilangan `foto_metadata`.
 - `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos` — unggah 1 foto lapangan (multipart `foto` + opsional `taken_at`, `latitude`, `longitude`, `koordinat`, `lokasi_label`, `tanggal`, `catatan`).
 - `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` — hapus foto (`{ "path": "laporan-perjadin/..." }`).
@@ -118,3 +118,9 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 - `GET /api/pwa/penugasan?scope=mine` kini ketat memfilter `nip = user` (opsional `include_submitted=true` bila ingin menyertakan pengajuan yang dibuat untuk orang lain).
 - `PwaAlokasiTranslokResource` menyertakan `rangkaian_nama`, `requires_visum` (`true` untuk SPPD & `NON_SPPD` ber-translok; `false` untuk `NON_SPPD` tanpa translok), `requires_spd` (`true` hanya untuk SPPD), `requires_transportasi`, dan `default_transportasi` (fallback level lokasi: `LEVEL_PENUGASAN_KECAMATAN`).
 - `PwaPenugasanResource` dan `PwaJadwalTranslokResource` menyertakan metadata tim (`grup_member_count`, `is_surat_tugas_bersama`, `requires_visum`, `requires_spd`, dan `url_cetak_efektif` / `url_cetak` yang otomatis memilih `/cetak/penugasan-bersama/{id}` bila anggota > 1).
+
+### Standar Transport & Offline-First PWA (Desember 2026)
+- **Correlation & Clock Skew**: Seluruh respons `/api/pwa/*` menyertakan header `X-Request-Id` dan `X-Server-Time` (ISO-8601).
+- **Optimistic Concurrency Control (`ETag` / `If-Match`)**: `GET` & `POST|PUT|PATCH` `/api/pwa/penugasan/{id}/laporan-perjadin` mengembalikan header `ETag` (`data.version_etag`). Kirim `If-Match: <etag>` saat sync offline untuk mencegah *silent overwrite* (server merespons `412 Precondition Failed` dengan `current_etag` & `server_data` untuk UI resolusi konflik).
+- **Error Metadata (RFC 9457 Compatible)**: Respons error `4xx`/`5xx` dari `/api/pwa/*` menyertakan `request_id`, `problem_type` (`urn:sipedas:error:*`), dan `retryable` (`boolean`) agar antrean outbox PWA tahu apakah request aman di-retry otomatis atau perlu intervensi user.
+- **Delta Sync (`updated_since`)**: `GET /api/pwa/penugasan` dan `GET /api/pwa/field-photos` mendukung query `?updated_since=<ISO-8601>` untuk sinkronisasi inkremental hemat kuota.

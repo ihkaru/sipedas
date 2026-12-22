@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'api.key' => \App\Http\Middleware\ApiKeyMiddleware::class,
             'pwa.token' => \App\Http\Middleware\EnsurePwaToken::class,
+            'pwa.headers' => \App\Http\Middleware\PwaApiHeadersMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

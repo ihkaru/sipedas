@@ -39,6 +39,18 @@ class PwaFieldPhotoController extends Controller
             }
         }
 
+        if ($request->filled('updated_since')) {
+            try {
+                $since = Carbon::parse((string) $request->input('updated_since'));
+                $query->where('updated_at', '>=', $since);
+            } catch (\Throwable) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Format updated_since tidak valid. Gunakan format ISO-8601.',
+                ], 422);
+            }
+        }
+
         if ($request->filled('suggested_for_penugasan_id')) {
             $targetPenugasan = Penugasan::find((int) $request->input('suggested_for_penugasan_id'));
             if ($targetPenugasan && $targetPenugasan->tgl_mulai_tugas) {

@@ -112,6 +112,21 @@ class PwaPenugasanController extends Controller
             $query->whereMonth('tgl_mulai_tugas', (int) $request->query('bulan'));
         }
 
+        if ($request->filled('updated_since')) {
+            try {
+                $since = \Illuminate\Support\Carbon::parse((string) $request->query('updated_since'));
+                $query->where(function (Builder $dq) use ($since): void {
+                    $dq->where('updated_at', '>=', $since)
+                        ->orWhereHas('laporanPerjadin', fn (Builder $lq) => $lq->where('updated_at', '>=', $since));
+                });
+            } catch (\Throwable) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Format updated_since tidak valid. Gunakan format ISO-8601.',
+                ], 422);
+            }
+        }
+
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
             $query->where(function (Builder $q) use ($search): void {
@@ -195,12 +210,21 @@ class PwaPenugasanController extends Controller
             ], 403);
         }
 
+        $penugasan->loadMissing('laporanPerjadin');
+        $etag = $this->computeLaporanEtag($penugasan->laporanPerjadin, $penugasan);
+        $ifNoneMatch = trim((string) ($request->header('If-None-Match') ?? ''));
+        if ($ifNoneMatch !== '' && trim($ifNoneMatch, '"') === trim($etag, '"')) {
+            return response()->json(null, 304)->header('ETag', $etag);
+        }
+
         $serialized = $this->laporanService->serialize($penugasan, true, $request->boolean('workdays_only', false));
+        $data = $this->decorateSerializedForPwa($serialized, $user, $penugasan);
+        $data['version_etag'] = $etag;
 
         return response()->json([
             'success' => true,
-            'data' => $this->decorateSerializedForPwa($serialized, $user, $penugasan),
-        ]);
+            'data' => $data,
+        ])->header('ETag', $etag);
     }
 
     public function checkLaporan(Request $request, int $id): JsonResponse
@@ -257,8 +281,34 @@ class PwaPenugasanController extends Controller
             $cacheKey = "idempotency_pwa_laporan_{$user->id}_{$id}_{$idempotencyKey}";
             $cached = Cache::get($cacheKey);
             if ($cached) {
-                return response()->json($cached, 200);
+                $replayRes = response()->json($cached, 200)->header('X-Idempotency-Replayed', 'true');
+                if (! empty($cached['data']['version_etag'])) {
+                    $replayRes->header('ETag', (string) $cached['data']['version_etag']);
+                }
+
+                return $replayRes;
             }
+        }
+
+        $penugasan->loadMissing('laporanPerjadin');
+        $currentEtag = $this->computeLaporanEtag($penugasan->laporanPerjadin, $penugasan);
+        $ifMatch = trim((string) ($request->header('If-Match') ?? ''));
+        if ($ifMatch !== '' && $ifMatch !== '*' && trim($ifMatch, '"') !== trim($currentEtag, '"')) {
+            $serverSerialized = $this->decorateSerializedForPwa(
+                $this->laporanService->serialize($penugasan, false),
+                $user,
+                $penugasan
+            );
+            $serverSerialized['version_etag'] = $currentEtag;
+
+            return response()->json([
+                'success' => false,
+                'code' => 'PRECONDITION_FAILED',
+                'message' => 'Laporan telah diperbarui dari perangkat lain. Silakan muat ulang atau gabungkan perubahan.',
+                'current_etag' => $currentEtag,
+                'current_updated_at' => $penugasan->laporanPerjadin?->updated_at?->toIso8601String(),
+                'server_data' => $serverSerialized,
+            ], 412)->header('ETag', $currentEtag);
         }
 
         if ($request->hasFile('sptjm_file') || $request->hasFile('foto_files') || $request->hasFile('foto')) {
@@ -302,6 +352,10 @@ class PwaPenugasanController extends Controller
             true
         );
 
+        $newEtag = $this->computeLaporanEtag($laporan, $penugasan);
+        $decorated = $this->decorateSerializedForPwa($result['serialized'], $user, $penugasan);
+        $decorated['version_etag'] = $newEtag;
+
         $responsePayload = [
             'success' => true,
             'message' => $isCreate
@@ -310,14 +364,32 @@ class PwaPenugasanController extends Controller
             'audit_log_id' => $auditLog->id,
             'ai_used' => $result['ai_used'],
             'ai_error' => $result['ai_error'],
-            'data' => $this->decorateSerializedForPwa($result['serialized'], $user, $penugasan),
+            'data' => $decorated,
         ];
 
         if ($idempotencyKey) {
             Cache::put("idempotency_pwa_laporan_{$user->id}_{$id}_{$idempotencyKey}", $responsePayload, now()->addHours(24));
         }
 
-        return response()->json($responsePayload, $statusCode);
+        return response()->json($responsePayload, $statusCode)->header('ETag', $newEtag);
+    }
+
+    protected function computeLaporanEtag(?LaporanPerjadin $laporan, Penugasan $penugasan): string
+    {
+        if ($laporan === null) {
+            return "\"lp-{$penugasan->id}-none\"";
+        }
+
+        $fingerprint = substr(sha1((string) json_encode([
+            $laporan->tanggal_laporan?->toDateString(),
+            $laporan->isi_kegiatan,
+            $laporan->hasil_kegiatan,
+            $laporan->foto_dokumentasi,
+            $laporan->status_dispensasi,
+            $laporan->sptjm_file_path,
+        ])), 0, 12);
+
+        return "\"lp-{$penugasan->id}-{$laporan->id}-{$fingerprint}\"";
     }
 
     public function uploadPhoto(Request $request, int $id): JsonResponse
