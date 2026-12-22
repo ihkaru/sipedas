@@ -617,13 +617,20 @@ class LaporanPerjadinPage extends Page
                 ];
             } else {
                 $this->modeLaporan = 'harian';
-                $rawItems = isset($isiKegiatan['items']) ? $isiKegiatan['items'] : (is_array($isiKegiatan) ? $isiKegiatan : []);
-                
+                if (isset($isiKegiatan['items']) && is_array($isiKegiatan['items'])) {
+                    $rawItems = $isiKegiatan['items'];
+                } elseif (is_array($isiKegiatan) && !isset($isiKegiatan['mode_laporan']) && !isset($isiKegiatan['foto_metadata']) && !isset($isiKegiatan['data'])) {
+                    $rawItems = $isiKegiatan;
+                } else {
+                    $rawItems = [];
+                }
+                $rawItems = array_values(array_filter($rawItems, 'is_array'));
+
                 // Ensure backward compatibility with titik_kegiatan
                 $this->harian = array_map(function ($item) {
                     if (!isset($item['titik_kegiatan']) || !is_array($item['titik_kegiatan'])) {
                         $spots = [];
-                        if (!empty($item['koordinat_list'])) {
+                        if (!empty($item['koordinat_list']) && is_array($item['koordinat_list'])) {
                             foreach ($item['koordinat_list'] as $s) {
                                 $spots[] = [
                                     'kategori' => 'lapangan',
@@ -637,7 +644,7 @@ class LaporanPerjadinPage extends Page
                         } else {
                             $presetModel = PresetRutePerjadin::getPresetForKecamatan($this->daerahDikunjungi);
                             $camatName = $presetModel ? $presetModel->kantor_camat_nama : 'Kantor Camat (Visum SPPD & Koordinasi)';
-                            $camatCoord = $item['koordinat'] ?: ($presetModel ? $presetModel->kantor_camat_koordinat : '');
+                            $camatCoord = !empty($item['koordinat']) ? $item['koordinat'] : ($presetModel ? $presetModel->kantor_camat_koordinat : '');
 
                             $spots[] = [
                                 'kategori' => 'kantor_camat',
@@ -660,6 +667,21 @@ class LaporanPerjadinPage extends Page
                     }
                     return $item;
                 }, $rawItems);
+
+                if (empty($this->harian)) {
+                    $diffDays = Carbon::parse($this->minDate)->diffInDays(Carbon::parse($this->maxDate)) + 1;
+                    if ($diffDays <= 5) {
+                        $dates = Penugasan::generateDateRange(
+                            Carbon::parse($this->minDate),
+                            Carbon::parse($this->maxDate)
+                        );
+                        foreach ($dates as $date) {
+                            $this->addHarian($date);
+                        }
+                    } else {
+                        $this->addHarian($this->minDate);
+                    }
+                }
             }
 
             $this->reportData = $laporan->hasil_kegiatan ?? [
@@ -744,6 +766,11 @@ class LaporanPerjadinPage extends Page
                     }
                 }
             }
+        }
+
+        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
+            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
         }
 
         LaporanPerjadin::updateOrCreate(
@@ -1026,6 +1053,11 @@ class LaporanPerjadinPage extends Page
                     }
                 }
             }
+        }
+
+        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
+            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
         }
 
         LaporanPerjadin::updateOrCreate(
