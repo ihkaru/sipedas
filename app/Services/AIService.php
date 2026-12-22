@@ -209,10 +209,11 @@ class AIService
     /**
      * Send a chat completion request expecting a structured JSON response, with automatic failover.
      *
+     * @param  array<string, mixed>|null  $jsonSchema
      * @return array<string, mixed>
      * @throws Exception
      */
-    protected function requestJsonCompletion(string $systemPrompt, string $userPrompt, string $contextLabel): array
+    protected function requestJsonCompletion(string $systemPrompt, string $userPrompt, string $contextLabel, ?array $jsonSchema = null): array
     {
         $timeout = $this->prepareExecutionEnvironment();
         $targets = $this->resolveProviderTargets();
@@ -228,26 +229,17 @@ class AIService
             try {
                 Log::info("AIService ({$contextLabel}): Sending request to {$target['name']} ({$target['base_url']}) using model {$target['model']} (timeout: {$timeout}s)...");
 
-                $response = Http::withHeaders([
-                    'Authorization' => "Bearer {$target['api_key']}",
-                    'Content-Type' => 'application/json',
-                ])
-                ->timeout($timeout)
-                ->post("{$target['base_url']}/chat/completions", [
-                    'model' => $target['model'],
-                    'stream' => false,
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => $systemPrompt,
-                        ],
-                        [
-                            'role' => 'user',
-                            'content' => $userPrompt,
-                        ],
-                    ],
-                    'response_format' => ['type' => 'json_object'],
-                ]);
+                $responseFormat = $jsonSchema !== null
+                    ? ['type' => 'json_schema', 'json_schema' => $jsonSchema]
+                    : ['type' => 'json_object'];
+
+                $response = $this->dispatchChatCompletion($target, $systemPrompt, $userPrompt, $responseFormat, $timeout);
+
+                // Fallback to loose json_object if upstream provider rejects strict json_schema (HTTP 400/422)
+                if ($response->failed() && $jsonSchema !== null && $this->shouldFallbackFromStrictJsonSchema($response->status(), $response->body())) {
+                    Log::info("AIService ({$contextLabel}): {$target['name']} rejected strict json_schema (HTTP {$response->status()}), retrying with json_object.");
+                    $response = $this->dispatchChatCompletion($target, $systemPrompt, $userPrompt, ['type' => 'json_object'], $timeout);
+                }
 
                 if ($response->failed()) {
                     $status = $response->status();
@@ -271,7 +263,13 @@ class AIService
                 }
 
                 $result = $this->decodeApiResponseBody($response->body());
-                $content = is_array($result) ? (string) ($result['choices'][0]['message']['content'] ?? '') : '';
+                $message = is_array($result) ? ($result['choices'][0]['message'] ?? null) : null;
+
+                if (is_array($message) && !empty($message['refusal'])) {
+                    throw new Exception('LLM refused request: ' . (string) $message['refusal']);
+                }
+
+                $content = is_array($message) ? (string) ($message['content'] ?? '') : '';
 
                 Log::info("AIService ({$contextLabel}): Received response from {$target['name']}.", [
                     'model' => $target['model'],
@@ -348,6 +346,246 @@ class AIService
     }
 
     /**
+     * Dispatch a single non-streaming chat completion HTTP request.
+     *
+     * @param  array{name: string, base_url: string, api_key: string, model: string}  $target
+     * @param  array<string, mixed>  $responseFormat
+     */
+    protected function dispatchChatCompletion(
+        array $target,
+        string $systemPrompt,
+        string $userPrompt,
+        array $responseFormat,
+        int $timeout
+    ): \Illuminate\Http\Client\Response {
+        return Http::withHeaders([
+            'Authorization' => "Bearer {$target['api_key']}",
+            'Content-Type' => 'application/json',
+        ])
+        ->timeout($timeout)
+        ->post("{$target['base_url']}/chat/completions", [
+            'model' => $target['model'],
+            'stream' => false,
+            'messages' => [
+                [
+                    'role' => 'system',
+                    'content' => $systemPrompt,
+                ],
+                [
+                    'role' => 'user',
+                    'content' => $userPrompt,
+                ],
+            ],
+            'response_format' => $responseFormat,
+        ]);
+    }
+
+    protected function shouldFallbackFromStrictJsonSchema(int $status, string $body): bool
+    {
+        if (!in_array($status, [400, 422], true)) {
+            return false;
+        }
+
+        $lower = strtolower($body);
+
+        return str_contains($lower, 'json_schema')
+            || str_contains($lower, 'response_format')
+            || str_contains($lower, 'schema')
+            || str_contains($lower, 'unsupported');
+    }
+
+    /**
+     * Strict JSON Schema definition for official 5-column BPS daily travel report.
+     *
+     * @return array<string, mixed>
+     */
+    protected function harianReportJsonSchema(): array
+    {
+        return [
+            'name' => 'bps_laporan_perjadin_harian',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => [
+                    'dasar_pelaksanaan',
+                    'moda_transportasi',
+                    'daerah_dikunjungi',
+                    'tabel_kegiatan',
+                    'ringkasan',
+                    'kesimpulan',
+                    'tindak_lanjut',
+                ],
+                'properties' => [
+                    'dasar_pelaksanaan' => ['type' => 'string'],
+                    'moda_transportasi' => ['type' => 'string'],
+                    'daerah_dikunjungi' => ['type' => 'string'],
+                    'tabel_kegiatan' => [
+                        'type' => 'array',
+                        'items' => [
+                            'type' => 'object',
+                            'additionalProperties' => false,
+                            'required' => [
+                                'tanggal',
+                                'waktu',
+                                'uraian_kegiatan',
+                                'permasalahan_pemecahan',
+                                'keterangan',
+                            ],
+                            'properties' => [
+                                'tanggal' => ['type' => 'string'],
+                                'waktu' => ['type' => 'string'],
+                                'uraian_kegiatan' => ['type' => 'string'],
+                                'permasalahan_pemecahan' => ['type' => 'string'],
+                                'keterangan' => ['type' => 'string'],
+                            ],
+                        ],
+                    ],
+                    'ringkasan' => ['type' => 'string'],
+                    'kesimpulan' => ['type' => 'string'],
+                    'tindak_lanjut' => ['type' => 'string'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Strict JSON Schema definition for periodic BPS travel report.
+     *
+     * @return array<string, mixed>
+     */
+    protected function periodicReportJsonSchema(): array
+    {
+        return [
+            'name' => 'bps_laporan_perjadin_periodik',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => [
+                    'dasar_pelaksanaan',
+                    'moda_transportasi',
+                    'daerah_dikunjungi',
+                    'ringkasan',
+                    'cakupan_wilayah',
+                    'uraian_kegiatan_polished',
+                    'kendala_polished',
+                    'solusi_polished',
+                    'kesimpulan',
+                    'tindak_lanjut',
+                ],
+                'properties' => [
+                    'dasar_pelaksanaan' => ['type' => 'string'],
+                    'moda_transportasi' => ['type' => 'string'],
+                    'daerah_dikunjungi' => ['type' => 'string'],
+                    'ringkasan' => ['type' => 'string'],
+                    'cakupan_wilayah' => ['type' => 'string'],
+                    'uraian_kegiatan_polished' => ['type' => 'string'],
+                    'kendala_polished' => ['type' => 'string'],
+                    'solusi_polished' => ['type' => 'string'],
+                    'kesimpulan' => ['type' => 'string'],
+                    'tindak_lanjut' => ['type' => 'string'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Coerce a scalar/mixed LLM value strictly to string.
+     */
+    protected function coerceString(mixed $value, string $fallback = ''): string
+    {
+        if (is_string($value)) {
+            return trim($value) !== '' ? $value : $fallback;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+        if (is_array($value)) {
+            $flat = array_values(array_filter(array_map(
+                static fn ($v): string => is_scalar($v) ? trim((string) $v) : '',
+                $value
+            ), static fn (string $s): bool => $s !== ''));
+            return $flat !== [] ? implode("\n", $flat) : $fallback;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Enforce strict types and structure on a daily/revised travel report payload.
+     *
+     * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $metaContext
+     * @return array<string, mixed>
+     * @throws Exception
+     */
+    protected function enforceHarianReportTypes(array $raw, array $metaContext = []): array
+    {
+        if (!array_key_exists('tabel_kegiatan', $raw) || !is_array($raw['tabel_kegiatan'])) {
+            throw new Exception('Output AI tidak memiliki struktur array tabel_kegiatan yang valid.');
+        }
+
+        $rows = [];
+        foreach ($raw['tabel_kegiatan'] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $uraian = $this->coerceString($row['uraian_kegiatan'] ?? $row['uraian'] ?? null);
+            if ($uraian === '') {
+                continue;
+            }
+            $rows[] = [
+                'tanggal' => $this->coerceString($row['tanggal'] ?? null),
+                'waktu' => $this->coerceString($row['waktu'] ?? null, '08.00 - 15.00'),
+                'uraian_kegiatan' => $uraian,
+                'permasalahan_pemecahan' => $this->coerceString($row['permasalahan_pemecahan'] ?? $row['kendala'] ?? null, '-'),
+                'keterangan' => $this->coerceString($row['keterangan'] ?? null, '-'),
+            ];
+        }
+
+        return [
+            'dasar_pelaksanaan' => $this->coerceString($raw['dasar_pelaksanaan'] ?? null, (string) ($metaContext['nomor_surat_tugas'] ?? '')),
+            'moda_transportasi' => $this->coerceString($raw['moda_transportasi'] ?? null, (string) ($metaContext['moda_transportasi'] ?? 'Kendaraan Pribadi')),
+            'daerah_dikunjungi' => $this->coerceString($raw['daerah_dikunjungi'] ?? null, (string) ($metaContext['daerah_dikunjungi'] ?? '')),
+            'tabel_kegiatan' => $rows,
+            'ringkasan' => $this->coerceString($raw['ringkasan'] ?? null),
+            'kesimpulan' => $this->coerceString($raw['kesimpulan'] ?? null),
+            'tindak_lanjut' => $this->coerceString($raw['tindak_lanjut'] ?? null),
+        ];
+    }
+
+    /**
+     * Enforce strict types and structure on a periodic travel report payload.
+     *
+     * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $metaContext
+     * @return array<string, mixed>
+     * @throws Exception
+     */
+    protected function enforcePeriodicReportTypes(array $raw, array $metaContext = []): array
+    {
+        $uraianPolished = $this->coerceString($raw['uraian_kegiatan_polished'] ?? null);
+        $ringkasan = $this->coerceString($raw['ringkasan'] ?? null);
+        if ($uraianPolished === '' && $ringkasan === '') {
+            throw new Exception('Output AI laporan periodik tidak memiliki uraian atau ringkasan yang valid.');
+        }
+
+        return [
+            'dasar_pelaksanaan' => $this->coerceString($raw['dasar_pelaksanaan'] ?? null, (string) ($metaContext['nomor_surat_tugas'] ?? '')),
+            'moda_transportasi' => $this->coerceString($raw['moda_transportasi'] ?? null, (string) ($metaContext['moda_transportasi'] ?? 'Kendaraan Pribadi')),
+            'daerah_dikunjungi' => $this->coerceString($raw['daerah_dikunjungi'] ?? null, (string) ($metaContext['daerah_dikunjungi'] ?? '')),
+            'ringkasan' => $ringkasan,
+            'cakupan_wilayah' => $this->coerceString($raw['cakupan_wilayah'] ?? null, (string) ($metaContext['daerah_dikunjungi'] ?? '')),
+            'uraian_kegiatan_polished' => $uraianPolished,
+            'kendala_polished' => $this->coerceString($raw['kendala_polished'] ?? null, 'Tidak ada kendala berarti dalam pelaksanaan kegiatan.'),
+            'solusi_polished' => $this->coerceString($raw['solusi_polished'] ?? null, '-'),
+            'kesimpulan' => $this->coerceString($raw['kesimpulan'] ?? null),
+            'tindak_lanjut' => $this->coerceString($raw['tindak_lanjut'] ?? null),
+        ];
+    }
+
+    /**
      * Generate structured travel report (5-column official BPS timeline format) from raw user inputs.
      *
      * @param array $rawInput Daily logs from user input with preset steps
@@ -359,11 +597,14 @@ class AIService
     {
         $prompt = $this->buildPrompt($rawInput, $metaContext);
 
-        return $this->requestJsonCompletion(
+        $raw = $this->requestJsonCompletion(
             'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
             $prompt,
-            'Harian'
+            'Harian',
+            $this->harianReportJsonSchema()
         );
+
+        return $this->enforceHarianReportTypes($raw, $metaContext);
     }
 
     /**
@@ -394,7 +635,7 @@ Input Data Pegawai & Preset Rute Waktu:
 {$inputStr}
 
 Ketentuan Khusus Pembagian Slot Waktu & Auto-Timing (Kronologis Standar BPS):
-Untuk setiap tanggal kegiatan, baca daftar `titik_kegiatan` secara berurutan dan susun tabel kronologis jam-per-jam yang saling berkesinambungan:
+Untuk setiap tanggal kegiatan, baca daftar `titik_kegiatan` (atau jika `tabel_kegiatan_draft` tersedia dari isian manual pegawai, rapikan dan sempurnakan baris-baris pada `tabel_kegiatan_draft` tersebut agar sesuai format baku BPS) secara berurutan dan susun tabel kronologis jam-per-jam yang saling berkesinambungan:
 
 1. Slot Keberangkatan & Koordinasi (Kantor Camat / Desa):
    - Waktu: Sesuai preset keberangkatan kecamatan (contoh: 08.00 - 08.30).
@@ -494,11 +735,14 @@ PROMPT;
     {
         $prompt = $this->buildPeriodicPrompt($periodikData, $metaContext);
 
-        return $this->requestJsonCompletion(
+        $raw = $this->requestJsonCompletion(
             'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi Badan Pusat Statistik (BPS). Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk tanpa penjelasan tambahan di luar JSON.',
             $prompt,
-            'Periodik'
+            'Periodik',
+            $this->periodicReportJsonSchema()
         );
+
+        return $this->enforcePeriodicReportTypes($raw, $metaContext);
     }
 
     /**
@@ -600,10 +844,13 @@ Keluarkan HANYA JSON valid dengan struktur yang sama seperti tabel saat ini:
 }
 PROMPT;
 
-        return $this->requestJsonCompletion(
+        $raw = $this->requestJsonCompletion(
             'Anda adalah asisten AI profesional untuk penulisan Laporan Perjalanan Dinas resmi BPS. Anda selalu membalas dengan struktur JSON yang valid sesuai petunjuk revisi.',
             $prompt,
-            'Revisi'
+            'Revisi',
+            $this->harianReportJsonSchema()
         );
+
+        return $this->enforceHarianReportTypes($raw, $metaContext);
     }
 }

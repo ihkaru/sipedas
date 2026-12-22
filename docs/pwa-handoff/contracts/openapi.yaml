@@ -1665,7 +1665,9 @@ components:
         identitas: { type: object }
         dokumen: { type: object }
         kepatuhan_tenggat: { $ref: "#/components/schemas/KepatuhanTenggat" }
-        isi_kegiatan: { type: object }
+        isi_kegiatan:
+          type: object
+          description: "Skema kanonik: mode harian selalu menyertakan items: [] (array of objects) dan optional foto_metadata; mode periodik menyertakan data: {}."
         hasil_kegiatan:
           type: object
           properties:
@@ -1691,7 +1693,7 @@ components:
       type: object
       properties:
         is_draft: { type: boolean }
-        use_ai: { type: boolean }
+        use_ai: { type: boolean, description: "Jika true, server merapikan draf harian/periodik/tabel_kegiatan manual ke format baku BPS via AIService. Jika AI gagal, data manual tetap tersimpan dan respons mengembalikan ai_used=false + ai_error." }
         mode_laporan: { type: string, enum: [harian, periodik] }
         tanggal_laporan: { type: string, format: date }
         uraian_kegiatan: { type: string }

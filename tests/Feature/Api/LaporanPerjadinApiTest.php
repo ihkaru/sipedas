@@ -371,4 +371,79 @@ class LaporanPerjadinApiTest extends TestCase
             (string) $workdaysRes->json('data.agent_discovery.ready_template.tabel_kegiatan.0.uraian_kegiatan')
         );
     }
+
+    public function test_manual_fallback_when_ai_fails_and_re_ai_polish_after_manual_fill(): void
+    {
+        $headers = ['X-API-KEY' => $this->apiKeyPlain];
+
+        // 1. Call 1: AI mati (503) -> fallback manual tetap tersimpan
+        // 2. Call 2: AI pulih (200) -> laporan manual dapat di-AI-kan ulang (re-AI)
+        $aiCall = 0;
+        \Illuminate\Support\Facades\Http::fake(function () use (&$aiCall) {
+            $aiCall++;
+            if ($aiCall === 1) {
+                return \Illuminate\Support\Facades\Http::response(['error' => 'gateway down'], 503);
+            }
+
+            return \Illuminate\Support\Facades\Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'dasar_pelaksanaan' => '123/ST/2026',
+                            'moda_transportasi' => 'Kendaraan Pribadi',
+                            'daerah_dikunjungi' => 'Kecamatan Mempawah Timur',
+                            'tabel_kegiatan' => [
+                                [
+                                    'tanggal' => '2026-10-04',
+                                    'waktu' => '08.00 - 12.00',
+                                    'uraian_kegiatan' => 'Narasi resmi BPS hasil penyempurnaan AI dari draf manual.',
+                                    'permasalahan_pemecahan' => '-',
+                                    'keterangan' => '1. Terlaksana sesuai SOP',
+                                ],
+                            ],
+                            'ringkasan' => 'Ringkasan resmi hasil AI.',
+                            'kesimpulan' => 'Kesimpulan resmi.',
+                            'tindak_lanjut' => '-',
+                        ]),
+                    ],
+                ]],
+            ], 200);
+        });
+
+        $manualRows = [
+            [
+                'tanggal' => '2026-10-04',
+                'waktu' => '08.00 - 12.00',
+                'uraian_kegiatan' => 'Input manual sementara saat AI mati',
+                'permasalahan_pemecahan' => '-',
+                'keterangan' => '-',
+            ],
+        ];
+
+        $fallbackRes = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", [
+            'use_ai' => true,
+            'tabel_kegiatan' => $manualRows,
+        ], $headers)->assertStatus(201);
+
+        $this->assertFalse($fallbackRes->json('ai_used'));
+        $this->assertNotEmpty($fallbackRes->json('ai_error'));
+        $this->assertSame('Input manual sementara saat AI mati', $fallbackRes->json('data.hasil_kegiatan.tabel_kegiatan.0.uraian_kegiatan'));
+
+        $reAiRes = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", [
+            'use_ai' => true,
+            'tabel_kegiatan' => $manualRows,
+        ], $headers)->assertOk();
+
+        $this->assertTrue($reAiRes->json('ai_used'));
+        $this->assertNull($reAiRes->json('ai_error'));
+        $this->assertSame(
+            'Narasi resmi BPS hasil penyempurnaan AI dari draf manual.',
+            $reAiRes->json('data.hasil_kegiatan.tabel_kegiatan.0.uraian_kegiatan')
+        );
+
+        // 3. Enforce type check: payload tabel_kegiatan string ditolak 422
+        $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", [
+            'tabel_kegiatan' => 'invalid-string',
+        ], $headers)->assertStatus(422);
+    }
 }

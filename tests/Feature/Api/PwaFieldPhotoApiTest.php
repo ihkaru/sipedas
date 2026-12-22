@@ -291,4 +291,26 @@ class PwaFieldPhotoApiTest extends TestCase
             'penugasan_id' => $this->penugasan->id,
         ])->assertStatus(403);
     }
+
+    public function test_linking_field_photo_initializes_canonical_isi_kegiatan_with_items_array(): void
+    {
+        $headers = ['Authorization' => "Bearer {$this->token}"];
+
+        $photoId = $this->withHeaders($headers)->post('/api/pwa/field-photos', [
+            'foto' => UploadedFile::fake()->image('canonical.jpg', 640, 480),
+            'client_uuid' => (string) Str::uuid(),
+            'effective_taken_at' => '2026-12-10T10:00:00+07:00',
+            'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
+            'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
+        ])->assertStatus(201)->json('data.id');
+
+        $this->withHeaders($headers)->postJson("/api/pwa/field-photos/{$photoId}/link", [
+            'penugasan_id' => $this->penugasan->id,
+        ])->assertOk();
+
+        $laporan = LaporanPerjadin::where('penugasan_id', $this->penugasan->id)->firstOrFail();
+        $this->assertSame('harian', $laporan->isi_kegiatan['mode_laporan'] ?? null);
+        $this->assertSame([], $laporan->isi_kegiatan['items'] ?? null);
+        $this->assertNotEmpty($laporan->isi_kegiatan['foto_metadata'] ?? []);
+    }
 }

@@ -166,7 +166,10 @@ class FieldPhotoService
                 $fotos[] = $photo->storage_key;
             }
 
-            $isi = is_array($existingLaporan?->isi_kegiatan) ? $existingLaporan->isi_kegiatan : ['mode_laporan' => 'harian'];
+            $isi = is_array($existingLaporan?->isi_kegiatan) ? $existingLaporan->isi_kegiatan : ['mode_laporan' => 'harian', 'items' => []];
+            if (($isi['mode_laporan'] ?? 'harian') === 'harian' && (! isset($isi['items']) || ! is_array($isi['items']))) {
+                $isi['items'] = [];
+            }
             if (! isset($isi['foto_metadata']) || ! is_array($isi['foto_metadata'])) {
                 $isi['foto_metadata'] = [];
             }

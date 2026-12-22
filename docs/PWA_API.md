@@ -98,7 +98,8 @@ Semua endpoint di bawah ini wajib menyertakan header `Authorization: Bearer <tok
 - `GET /api/pwa/penugasan/{id}`
 - `GET /api/pwa/penugasan/{id}/laporan-perjadin?workdays_only=0`
 - `POST /api/pwa/penugasan/{id}/laporan-perjadin/check` (mendukung `is_draft=true`)
-- `POST|PUT|PATCH /api/pwa/penugasan/{id}/laporan-perjadin` (mendukung `Idempotency-Key`, `is_draft`, `foto_files[]`, `foto_base64[]`, `sptjm_file`, `use_ai`)
+- `POST|PUT|PATCH /api/pwa/penugasan/{id}/laporan-perjadin` (mendukung `Idempotency-Key`, `is_draft`, `foto_files[]`, `foto_base64[]`, `sptjm_file`, `use_ai`).
+  - **Fallback Manual & Re-AI**: Jika `use_ai=true` dan layanan AI gagal/mati, data manual (`harian`, `periodik`, atau `tabel_kegiatan`) tetap tersimpan aman (`200/201`) dengan `ai_used=false` dan pesan di `ai_error`. Jika pegawai sudah mengisi sebagian/seluruh laporan secara manual, kirim ulang `use_ai=true` (dengan payload manual ataupun `{ "use_ai": true }` terhadap draf tersimpan) untuk merapikannya kembali via AI tanpa kehilangan `foto_metadata`.
 - `POST /api/pwa/penugasan/{id}/laporan-perjadin/photos` — unggah 1 foto lapangan (multipart `foto` + opsional `taken_at`, `latitude`, `longitude`, `koordinat`, `lokasi_label`, `tanggal`, `catatan`).
 - `DELETE /api/pwa/penugasan/{id}/laporan-perjadin/photos` — hapus foto (`{ "path": "laporan-perjadin/..." }`).
 - `POST /api/pwa/penugasan/{id}/laporan-perjadin/sptjm` — simpan alasan & scan SPTJM keterlambatan (`multipart` `sptjm_file`).

@@ -140,6 +140,7 @@ Floating Action Button (QuickCameraFab — selalu 1 tap di atas tabbar pada 4 ta
 - **Tab `Isi Laporan`**:
   - Mode `Harian` (per tanggal atau hari kerja saja via `workdays_only=true`) atau `Periodik`.
   - **Sticky Action Bar** di bawah layar untuk **Simpan Draf** (`is_draft: true`), **Simpan & Rapikan AI** (`use_ai: true`), serta tautan **Cetak Laporan PDF F4** dan **Cetak ST (`dokumen.surat_tugas.url_cetak_efektif`)**.
+  - **Fallback Manual & Re-AI**: Jika `use_ai: true` mengembalikan `ai_used: false` (`ai_error != null`), tampilkan banner non-blocking agar pegawai tetap bisa melanjutkan/melengkapi isian tabel manual (draf sudah tersimpan di server). Saat pegawai sudah mengisi sebagian atau seluruh laporan secara manual, tetap sediakan tombol **Rapikan Ulang dengan AI** (`use_ai: true` ke endpoint yang sama) agar struktur tabel & narasi disesuaikan ke format baku BPS.
 - **Tab `Pencairan & SPTJM`**:
   - Banner `DeadlineBanner` mengikuti `kepatuhan_tenggat.status_tenggat` (`AMAN`, `MENDEKATI_BATAS`, `TERLAMBAT`, `SELESAI_DIAJUKAN`).
   - Jika `is_terlambat === true` dan belum diajukan: wajib input `alasan_keterlambatan`, tampilkan tombol **Cetak Template SPTJM** (PDF F4), dan input upload scan `sptjm_file` (PDF/JPG/PNG max 5 MB), lalu **Ajukan Pencairan**.

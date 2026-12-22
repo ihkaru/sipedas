@@ -185,6 +185,30 @@ class LaporanPerjadinService
             }
         }
 
+        if (array_key_exists('tabel_kegiatan', $payload) && $payload['tabel_kegiatan'] !== null && ! is_array($payload['tabel_kegiatan'])) {
+            $errors[] = 'Field tabel_kegiatan harus berupa array of objects.';
+        } elseif (is_array($payload['tabel_kegiatan'] ?? null)) {
+            foreach ($payload['tabel_kegiatan'] as $idx => $row) {
+                if (! is_array($row)) {
+                    $errors[] = "tabel_kegiatan[{$idx}] harus berupa object, bukan " . gettype($row) . '.';
+                    break;
+                }
+            }
+        }
+
+        foreach (['harian', 'items'] as $harianKey) {
+            if (array_key_exists($harianKey, $payload) && $payload[$harianKey] !== null && ! is_array($payload[$harianKey])) {
+                $errors[] = "Field {$harianKey} harus berupa array of objects.";
+            } elseif (is_array($payload[$harianKey] ?? null)) {
+                foreach ($payload[$harianKey] as $idx => $dayItem) {
+                    if (! is_array($dayItem)) {
+                        $errors[] = "{$harianKey}[{$idx}] harus berupa object, bukan " . gettype($dayItem) . '.';
+                        break;
+                    }
+                }
+            }
+        }
+
         $hasTabel = ! empty($payload['tabel_kegiatan']) && is_array($payload['tabel_kegiatan']);
         $hasSingleUraian = ! empty($payload['uraian_kegiatan']) || ! empty($payload['uraian']);
         $hasHarian = ! empty($payload['harian']) || ! empty($payload['items']);
@@ -265,14 +289,18 @@ class LaporanPerjadinService
 
         $normalized = $this->normalizePayloadWithoutSideEffects($penugasan, $identitas, $payload);
 
-        if ($useAi && empty($payload['tabel_kegiatan'])) {
+        if ($useAi) {
             [$aiResult, $aiUsed, $aiError] = $this->tryAiPolish(
                 $identitas,
                 $normalized['isi_kegiatan'],
                 $normalized['hasil_kegiatan']
             );
             if ($aiResult !== null) {
+                $existingManualRows = $normalized['hasil_kegiatan']['tabel_kegiatan'] ?? [];
                 $normalized['hasil_kegiatan'] = array_merge($normalized['hasil_kegiatan'], $aiResult);
+                if (empty($normalized['hasil_kegiatan']['tabel_kegiatan']) && ! empty($existingManualRows)) {
+                    $normalized['hasil_kegiatan']['tabel_kegiatan'] = $existingManualRows;
+                }
             }
         }
 
@@ -634,7 +662,10 @@ class LaporanPerjadinService
                 $fotos[] = $storedPath;
             }
 
-            $isi = is_array($existing?->isi_kegiatan) ? $existing->isi_kegiatan : ['mode_laporan' => 'harian'];
+            $isi = is_array($existing?->isi_kegiatan) ? $existing->isi_kegiatan : ['mode_laporan' => 'harian', 'items' => []];
+            if (($isi['mode_laporan'] ?? 'harian') === 'harian' && (! isset($isi['items']) || ! is_array($isi['items']))) {
+                $isi['items'] = [];
+            }
             if (! isset($isi['foto_metadata']) || ! is_array($isi['foto_metadata'])) {
                 $isi['foto_metadata'] = [];
             }
@@ -1264,9 +1295,14 @@ class LaporanPerjadinService
         try {
             if (($isi['mode_laporan'] ?? 'harian') === 'periodik') {
                 $pData = is_array($isi['data'] ?? null) ? $isi['data'] : [];
+                $uraianDraft = trim((string) ($pData['uraian_draft'] ?? $pData['summary'] ?? $hasil['uraian_kegiatan_polished'] ?? $hasil['ringkasan'] ?? ''));
+                if ($uraianDraft === '') {
+                    return [null, false, 'Isi draf uraian terlebih dahulu sebelum merapikan laporan dengan AI.'];
+                }
+
                 $aiResponse = $this->aiService->generatePeriodicStructuredReport([
                     'cakupan_wilayah' => $pData['cakupan_wilayah'] ?? $hasil['daerah_dikunjungi'],
-                    'uraian_draft' => $pData['uraian_draft'] ?? $pData['summary'] ?? '',
+                    'uraian_draft' => $uraianDraft,
                     'kendala' => $pData['kendala'] ?? $pData['masalah'] ?? '',
                     'koordinat' => $pData['koordinat'] ?? '-',
                 ], $metaContext);
@@ -1274,9 +1310,16 @@ class LaporanPerjadinService
                 return [$aiResponse, true, null];
             }
 
+            $items = is_array($isi['items'] ?? null) ? $isi['items'] : [];
+            $tabelDraft = is_array($hasil['tabel_kegiatan'] ?? null) ? $hasil['tabel_kegiatan'] : [];
+            if ($items === [] && $tabelDraft === []) {
+                return [null, false, 'Isi catatan kegiatan atau tabel manual terlebih dahulu sebelum merapikan laporan dengan AI.'];
+            }
+
             $aiResponse = $this->aiService->generateStructuredReport([
-                'items' => $isi['items'] ?? [],
-                'tabel_kegiatan_draft' => $hasil['tabel_kegiatan'] ?? [],
+                'items' => $items,
+                'tabel_kegiatan_draft' => $tabelDraft,
+                'ringkasan_draft' => $hasil['ringkasan'] ?? '',
             ], $metaContext);
 
             return [$aiResponse, true, null];
