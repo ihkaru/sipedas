@@ -627,8 +627,8 @@ class LaporanPerjadinPage extends Page
                             foreach ($item['koordinat_list'] as $s) {
                                 $spots[] = [
                                     'kategori' => 'lapangan',
-                                    'nama_titik' => $s['label'] ?? 'Lokasi Sampel',
-                                    'koordinat' => $s['coords'] ?? '',
+                                    'nama_titik' => is_array($s) ? ($s['label'] ?? 'Lokasi Sampel') : 'Lokasi Sampel',
+                                    'koordinat' => is_array($s) ? ($s['coords'] ?? '') : (string) $s,
                                     'uraian' => $item['uraian_draft'] ?? '',
                                     'kendala' => $item['kendala'] ?? '',
                                     'foto' => $item['foto'] ?? [],
