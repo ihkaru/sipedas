@@ -3,20 +3,24 @@
 namespace App\Filament\Pages;
 
 use App\Models\ApiKey;
+use App\Models\BackofficePokItem;
+use App\Models\BackofficePokSnapshot;
+use App\Models\BackofficePokSyncRun;
 use App\Models\KegiatanManmit;
 use App\Models\ManmitKegiatan;
 use App\Models\ManmitSyncRun;
+use App\Services\BackofficePokSyncService;
 use App\Services\ManmitSyncService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 
 class IntegrasiManmit extends Page
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-puzzle-piece';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-arrow-path-rounded-square';
 
-    protected static ?string $navigationLabel = 'Sinkronisasi Manmit';
+    protected static ?string $navigationLabel = 'Sinkronisasi Data BPS';
 
-    protected static ?string $title = 'Sinkronisasi Kegiatan dari Manajemen Mitra';
+    protected static ?string $title = 'Sinkronisasi Data BPS';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Integrasi & API';
 
@@ -24,11 +28,39 @@ class IntegrasiManmit extends Page
 
     protected string $view = 'filament.pages.integrasi-manmit';
 
+    public string $activeTab = 'manmit';
+
     public ?string $generatedApiKey = null;
 
     public array $selectedLegacyLinks = [];
 
     public ?array $selectedPesertaReport = null;
+
+    // Filter tab POK Backoffice
+    public string $pokSearch = '';
+
+    public string $pokAkunFilter = '';
+
+    public string $pokIbFilter = '';
+
+    public bool $pokOnlyWithSisa = false;
+
+    public ?int $pokTahunFilter = null;
+
+    public function mount(): void
+    {
+        $tab = request()->query('tab');
+        if (in_array($tab, ['manmit', 'pok', 'setup'], true)) {
+            $this->activeTab = $tab;
+        }
+    }
+
+    public function setTab(string $tab): void
+    {
+        if (in_array($tab, ['manmit', 'pok', 'setup'], true)) {
+            $this->activeTab = $tab;
+        }
+    }
 
     public static function canAccess(): bool
     {
@@ -43,6 +75,76 @@ class IntegrasiManmit extends Page
     public function getSummaryProperty(): array
     {
         return app(ManmitSyncService::class)->getStatusSummary();
+    }
+
+    public function getPokSummaryProperty(): array
+    {
+        return app(BackofficePokSyncService::class)->getStatusSummary();
+    }
+
+    public function getPokSnapshotProperty(): ?BackofficePokSnapshot
+    {
+        $query = BackofficePokSnapshot::where('is_latest', true);
+        if ($this->pokTahunFilter) {
+            $query->where('tahun', $this->pokTahunFilter);
+        }
+
+        return $query->orderByDesc('tahun')->orderByDesc('synced_at')->first();
+    }
+
+    public function getPokItemsProperty()
+    {
+        $snapshot = $this->pokSnapshot;
+        if (! $snapshot) {
+            return collect();
+        }
+
+        $query = BackofficePokItem::where('snapshot_id', $snapshot->id);
+
+        if (trim($this->pokSearch) !== '') {
+            $q = trim($this->pokSearch);
+            $query->where(function ($sub) use ($q) {
+                $sub->where('kode_pok', 'like', "%{$q}%")
+                    ->orWhere('uraian', 'like', "%{$q}%")
+                    ->orWhere('uraian_ro', 'like', "%{$q}%")
+                    ->orWhere('kode_akun', 'like', "%{$q}%");
+            });
+        }
+        if (trim($this->pokAkunFilter) !== '') {
+            $query->where('kode_akun', trim($this->pokAkunFilter));
+        }
+        if (trim($this->pokIbFilter) !== '') {
+            $query->where('kode_ib', trim($this->pokIbFilter));
+        }
+        if ($this->pokOnlyWithSisa) {
+            $query->where('sisa', '>', 0);
+        }
+
+        return $query->orderBy('kode_pok')->limit(150)->get();
+    }
+
+    public function getPokAkunOptionsProperty(): array
+    {
+        $snapshot = $this->pokSnapshot;
+        if (! $snapshot) {
+            return [];
+        }
+
+        return BackofficePokItem::where('snapshot_id', $snapshot->id)
+            ->whereNotNull('kode_akun')
+            ->distinct()
+            ->orderBy('kode_akun')
+            ->pluck('kode_akun')
+            ->all();
+    }
+
+    public function getPokRecentRunsProperty()
+    {
+        return BackofficePokSyncRun::query()
+            ->with(['user:id,name', 'apiKey:id,name'])
+            ->latest()
+            ->limit(10)
+            ->get();
     }
 
     public function getManmitKegiatansProperty()
@@ -91,16 +193,17 @@ class IntegrasiManmit extends Page
         $key = ApiKey::generateSecureKey();
         ApiKey::create([
             'user_id' => auth()->id(),
-            'name' => 'Manmit Sync Extension - '.(auth()->user()->name ?? 'Operator').' ('.now()->format('Y-m-d').')',
+            'name' => 'Dokter-V BPS Sync - '.(auth()->user()->name ?? 'Operator').' ('.now()->format('Y-m-d').')',
             'key' => $key,
             'is_active' => true,
         ]);
 
         $this->generatedApiKey = $key;
+        $this->activeTab = 'setup';
 
         Notification::make()
-            ->title('API Key Extension berhasil dibuat')
-            ->body('Salin token sekarang dan simpan di popup Chrome Extension.')
+            ->title('Kunci Akses Ekstensi berhasil dibuat')
+            ->body('Salin token sekarang dan simpan di pengaturan popup Dokter-V BPS Sync.')
             ->success()
             ->send();
     }

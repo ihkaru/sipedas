@@ -396,6 +396,8 @@ class ManmitSyncApiTest extends TestCase
         $manifest = json_decode($zip->getFromName('dokterv-manmit-sync/manifest.json'), true);
         $this->assertContains('https://admin.dvlpid.my.id/*', $manifest['host_permissions']);
         $this->assertContains('https://admin-stg.dvlpid.my.id/*', $manifest['host_permissions']);
+        $this->assertContains('https://backoffice.bps.go.id/*', $manifest['host_permissions']);
+        $this->assertNotFalse($zip->locateName('dokterv-manmit-sync/pok-proto.js'));
         $zip->close();
     }
 
