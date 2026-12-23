@@ -5,6 +5,7 @@ use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
 use App\Http\Controllers\ExcelExportController;
 use App\Http\Controllers\HonorTemplateController;
+use App\Http\Controllers\ManmitExtensionController;
 use App\Http\Controllers\MitraTemplateController;
 use App\Http\Controllers\PdfController;
 use App\Http\Controllers\SamlController;
@@ -48,6 +49,8 @@ Route::middleware('auth')->group(function () {
         ->name('download.template.mitra');
     Route::get('/download/template/alokasi-honor', [ExcelExportController::class, 'downloadAlokasiHonorTemplate'])
         ->name('download.template.alokasi-honor');
+    Route::get('/download/manmit-extension', [ManmitExtensionController::class, 'download'])
+        ->name('download.manmit-extension');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');

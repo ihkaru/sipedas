@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DokumenApiController;
 use App\Http\Controllers\Api\HonorApiController;
 use App\Http\Controllers\Api\KegiatanManmitApiController;
 use App\Http\Controllers\Api\LaporanPerjadinApiController;
+use App\Http\Controllers\Api\ManmitSyncApiController;
 use App\Http\Controllers\Api\MicrositeController;
 use App\Http\Controllers\Api\MitraApiController;
 use App\Http\Controllers\Api\PegawaiApiController;
@@ -81,4 +82,10 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
     Route::post('/penugasan/{id}/laporan-perjadin/check', [LaporanPerjadinApiController::class, 'check']);
     Route::match(['post', 'put', 'patch'], '/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'upsert']);
     Route::delete('/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'destroy']);
+
+    // 7. Integrasi Manajemen Mitra (Browser Extension Relay)
+    Route::get('/integrations/manmit/status', [ManmitSyncApiController::class, 'status']);
+    Route::post('/integrations/manmit/preview', [ManmitSyncApiController::class, 'preview']);
+    Route::post('/integrations/manmit/sync', [ManmitSyncApiController::class, 'sync']);
+    Route::get('/integrations/manmit/kegiatan/{id}/peserta-status', [ManmitSyncApiController::class, 'pesertaStatus']);
 });

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Dokter-V Manmit Sync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>Dokter-V Manmit Sync</h1>
+    <span class="ver">v1.0.0</span>
+  </header>
+
+  <section class="status-grid">
+    <div id="badge-manmit" class="badge badge-muted">Manmit: memeriksa...</div>
+    <div id="badge-dokterv" class="badge badge-muted">Dokter-V: belum dites</div>
+  </section>
+
+  <details id="settings-box">
+    <summary>Pengaturan Koneksi</summary>
+    <div class="field">
+      <label for="dokterv-url">URL Dokter-V</label>
+      <input id="dokterv-url" type="url" placeholder="https://admin.dvlpid.my.id" />
+    </div>
+    <div class="field">
+      <label for="api-key">API Key Dokter-V (<code>spk_...</code>)</label>
+      <input id="api-key" type="password" placeholder="Tempel API Key dari menu Integrasi Manmit" />
+    </div>
+    <div class="row-2">
+      <div class="field">
+        <label for="kd-prov">Kode Prov</label>
+        <input id="kd-prov" type="text" maxlength="2" placeholder="61" />
+      </div>
+      <div class="field">
+        <label for="kd-kab">Kode Kab</label>
+        <input id="kd-kab" type="text" maxlength="2" placeholder="04" />
+      </div>
+    </div>
+    <div class="row-2">
+      <button id="btn-save" class="btn-secondary">Simpan</button>
+      <button id="btn-test" class="btn-secondary">Tes Koneksi</button>
+    </div>
+  </details>
+
+  <section class="scope">
+    <div class="section-title">Cakupan Sinkronisasi</div>
+    <label class="check"><input id="opt-aktif" type="checkbox" checked /> Kegiatan Aktif (<code>kegiatan-aktif</code>)</label>
+    <label class="check"><input id="opt-rangkaian" type="checkbox" /> Rangkaian per Survei (<code>keg/list/ks</code>)</label>
+    <label class="check"><input id="opt-peserta" type="checkbox" /> Roster Peserta Mitra (non-PII, <em>tidak</em> auto-alokasi honor)</label>
+    <label class="check warn"><input id="opt-create-new" type="checkbox" /> Buat <code>kegiatan_manmits</code> baru (khusus data non-legacy)</label>
+  </section>
+
+  <section class="actions">
+    <button id="btn-preview" class="btn-secondary">Preview Diff</button>
+    <button id="btn-sync" class="btn-primary">Sync ke Dokter-V</button>
+  </section>
+
+  <section id="result" class="result hidden"></section>
+
+  <footer>
+    JWT BPS tetap di browser · Record legacy terlindungi · Kegiatan ST independen
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
