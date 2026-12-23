@@ -64,7 +64,7 @@ RUN install-php-extensions \
     intl \
     opcache \
     pcntl \
-    redis
+    redis-6.3.0
 
 # Load OPcache config and customized Octane Caddyfile
 COPY docker/php/conf.d/opcache.ini /usr/local/etc/php/conf.d/zz-opcache.ini
