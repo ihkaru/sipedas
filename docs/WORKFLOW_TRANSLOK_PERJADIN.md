@@ -144,6 +144,7 @@ Seluruh pengingat otomatis dijalankan melalui Laravel Scheduler pada hari kerja 
 ## 7. Rujukan Dokumen Terkait
 
 - [Dokumentasi REST API PWA](PWA_API.md)
+- [Alur End-to-End Pembayaran (AS-IS vs TO-BE): Honor Mitra, Translok, & Perjadin](ALUR_PEMBAYARAN_END_TO_END.md)
 - [Fase 005: Matriks Translok, SSOT Laporan Perjadin, & API PWA](roadmap/phase-005/README.md)
 - [Fase 006: Smart WhatsApp Reminder & Akselerasi PJ](roadmap/phase-006/README.md)
 - [Fase 007: Pengaman Transisi & Default Aman Pra-PWA](roadmap/phase-007/README.md)
