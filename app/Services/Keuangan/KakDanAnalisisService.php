@@ -5,9 +5,9 @@ namespace App\Services\Keuangan;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Services\AI\AiJsonClient;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\Log;
  */
 class KakDanAnalisisService
 {
+    public function __construct(
+        private readonly AiJsonClient $aiClient = new AiJsonClient,
+    ) {}
+
     /**
      * Dapatkan atau buat draf KAK Induk 1x per KegiatanManmit (dengan AI opsional + fallback deterministik).
      *
@@ -116,39 +120,21 @@ class KakDanAnalisisService
      */
     private function requestAiKak(KegiatanManmit $manmit): ?array
     {
-        $apiKey = (string) config('services.ai.api_key', '');
-        if ($apiKey === '') {
+        if (trim((string) config('services.ai.api_key', '')) === '') {
             return null;
         }
 
-        $baseUrl = rtrim((string) config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
-        $model = (string) config('services.ai.model', 'default-low');
-        $timeout = max(10, (int) config('services.ai.timeout', 30));
-
         try {
-            $response = Http::withToken($apiKey)->acceptJson()->timeout($timeout)->post("{$baseUrl}/chat/completions", [
-                'model' => $model,
-                'temperature' => 0.2,
-                'response_format' => ['type' => 'json_object'],
-                'messages' => [
-                    [
-                        'role' => 'system',
-                        'content' => 'Susun draf KAK Induk ringkas bahasa dinas BPS dalam JSON dengan kunci: latar_belakang, maksud_tujuan, sasaran, ruang_lingkup, keluaran, jadwal_pelaksanaan.',
-                    ],
-                    [
-                        'role' => 'user',
-                        'content' => "Rangkaian: {$manmit->nama}; Jenis: ".($manmit->jenis_kegiatan ?? 'SURVEI')."; Periode: {$manmit->tgl_mulai_pelaksanaan} s.d. {$manmit->tgl_akhir_pelaksanaan}.",
-                    ],
+            return $this->aiClient->requestJson([
+                [
+                    'role' => 'system',
+                    'content' => 'Susun draf KAK Induk ringkas bahasa dinas BPS. Balas HANYA objek JSON valid tanpa blok markdown dengan kunci: latar_belakang, maksud_tujuan, sasaran, ruang_lingkup, keluaran, jadwal_pelaksanaan.',
                 ],
-            ]);
-
-            if ($response->failed()) {
-                return null;
-            }
-
-            $decoded = json_decode((string) $response->json('choices.0.message.content', ''), true);
-
-            return is_array($decoded) ? $decoded : null;
+                [
+                    'role' => 'user',
+                    'content' => "Rangkaian: {$manmit->nama}; Jenis: ".($manmit->jenis_kegiatan ?? 'SURVEI')."; Periode: {$manmit->tgl_mulai_pelaksanaan} s.d. {$manmit->tgl_akhir_pelaksanaan}.",
+                ],
+            ], 'KakDanAnalisis', null, 0.2);
         } catch (\Throwable $e) {
             Log::warning('KakDanAnalisisService fallback to deterministic draft: '.$e->getMessage());
 

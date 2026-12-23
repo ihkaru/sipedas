@@ -116,7 +116,9 @@ class AIService
 
         $lower = strtolower($body);
 
-        return str_contains($lower, 'pool_cooldown')
+        return str_contains($lower, 'unknown model')
+            || str_contains($lower, 'model not found')
+            || str_contains($lower, 'pool_cooldown')
             || str_contains($lower, 'rate_limit')
             || str_contains($lower, 'quota reached')
             || str_contains($lower, 'overload');

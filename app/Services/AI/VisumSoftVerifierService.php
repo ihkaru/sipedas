@@ -2,7 +2,6 @@
 
 namespace App\Services\AI;
 
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -14,6 +13,10 @@ use Illuminate\Support\Facades\Log;
  */
 class VisumSoftVerifierService
 {
+    public function __construct(
+        private readonly AiJsonClient $aiClient = new AiJsonClient,
+    ) {}
+
     /**
      * @return array{
      *     checked: bool,
@@ -27,49 +30,26 @@ class VisumSoftVerifierService
      */
     public function inspectImageBytes(string $imageBytes, string $mimeType = 'image/jpeg'): array
     {
-        $apiKey = (string) config('services.ai.api_key', '');
-        if ($apiKey === '' || $imageBytes === '') {
+        if (trim((string) config('services.ai.api_key', '')) === '' || $imageBytes === '') {
             return $this->uncheckedResult('Pemeriksaan otomatis Visum dilewati (layanan AI belum dikonfigurasi).');
         }
 
-        $baseUrl = rtrim((string) config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
-        $model = (string) config('services.ai.vision_model', config('services.ai.model', 'gemini-3.8-flash'));
-        $timeout = max(10, (int) config('services.ai.timeout', 30));
         $b64 = base64_encode($imageBytes);
 
         try {
-            $response = Http::withToken($apiKey)
-                ->acceptJson()
-                ->timeout($timeout)
-                ->post("{$baseUrl}/chat/completions", [
-                    'model' => $model,
-                    'temperature' => 0,
-                    'response_format' => ['type' => 'json_object'],
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'Periksa foto lembar Visum BPS. Balas HANYA JSON: {has_signature: bool, has_stamp: bool, has_official_title: bool, has_respondent_name: bool, warnings: string[]}.',
-                        ],
-                        [
-                            'role' => 'user',
-                            'content' => [
-                                ['type' => 'text', 'text' => 'Apakah foto visum ini memuat tanda tangan, cap, jabatan, dan nama responden?'],
-                                ['type' => 'image_url', 'image_url' => ['url' => "data:{$mimeType};base64,{$b64}"]],
-                            ],
-                        ],
+            $raw = $this->aiClient->requestJson([
+                [
+                    'role' => 'system',
+                    'content' => 'Anda API validator foto lembar Visum BPS. Balas HANYA SATU objek JSON mentah tanpa penjelasan, tanpa bullet, dan tanpa markdown. Format persis: {"has_signature":true,"has_stamp":false,"has_official_title":true,"has_respondent_name":false,"warnings":[]}',
+                ],
+                [
+                    'role' => 'user',
+                    'content' => [
+                        ['type' => 'text', 'text' => 'Evaluasi foto visum ini dan kembalikan HANYA JSON sesuai skema.'],
+                        ['type' => 'image_url', 'image_url' => ['url' => "data:{$mimeType};base64,{$b64}"]],
                     ],
-                ]);
-
-            if ($response->failed()) {
-                Log::warning('VisumSoftVerifierService upstream failed', ['status' => $response->status()]);
-
-                return $this->uncheckedResult('Pemeriksaan foto Visum sementara tidak tersedia — Anda tetap dapat melanjutkan submit.');
-            }
-
-            $raw = json_decode((string) $response->json('choices.0.message.content', ''), true);
-            if (! is_array($raw)) {
-                return $this->uncheckedResult('Hasil pembacaan foto Visum tidak terbaca — Anda tetap dapat melanjutkan submit.');
-            }
+                ],
+            ], 'VisumSoftVerifier', 'vision_model', 0.0);
 
             $hasSig = isset($raw['has_signature']) ? (bool) $raw['has_signature'] : null;
             $hasStamp = isset($raw['has_stamp']) ? (bool) $raw['has_stamp'] : null;

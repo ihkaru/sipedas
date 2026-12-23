@@ -2,7 +2,7 @@
 
 namespace App\Services\Sipancong;
 
-use Illuminate\Support\Facades\Http;
+use App\Services\AI\AiJsonClient;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -16,6 +16,10 @@ use RuntimeException;
  */
 class FpBosParserService
 {
+    public function __construct(
+        private readonly AiJsonClient $aiClient = new AiJsonClient,
+    ) {}
+
     /**
      * Parse PDF FP BOS dari path sementara dan kembalikan array terstruktur.
      *
@@ -62,81 +66,46 @@ class FpBosParserService
             throw new RuntimeException('Format berkas tidak valid: unggah file PDF Form Permintaan (FP) BOS.');
         }
 
-        $baseUrl = rtrim((string) config('services.ai.base_url', 'https://ai.dvlpid.my.id/v1'), '/');
-        $apiKey = (string) config('services.ai.api_key', '');
-        $model = (string) config('services.ai.fp_parser_model', config('services.ai.model', 'gemini-3.8-flash'));
-        $timeout = max(15, (int) config('services.ai.timeout', 60));
-
-        if ($apiKey === '') {
+        if (trim((string) config('services.ai.api_key', '')) === '') {
             throw new RuntimeException('AI_API_KEY belum dikonfigurasi. Anda tetap dapat mengisi form secara manual.');
         }
 
         $base64 = base64_encode($pdfBytes);
         $systemPrompt = 'Anda adalah ekstraktor dokumen Form Permintaan (FP) Backoffice Selindo (BOS) BPS. '
-            .'Balas HANYA JSON valid dengan kunci: nomor_form_pembayaran (hanya angka belakang tanpa awalan nol berlebih, '
-            .'gabung dengan ", " bila multi-FP), nomor_detail_fa (hanya angka, gabung dengan ", " bila multi-FA), '
+            .'Balas HANYA objek JSON valid tanpa teks pengantar dan tanpa blok markdown dengan kunci: '
+            .'nomor_form_pembayaran (hanya angka belakang tanpa awalan nol berlebih, gabung dengan ", " bila multi-FP), '
+            .'nomor_detail_fa (hanya angka, gabung dengan ", " bila multi-FA), '
             .'uraian_pengajuan (string ringkas), nominal_pengajuan (integer Rupiah penuh), '
             .'tanggal_surat (YYYY-MM-DD atau null), confidence (float 0..1), warnings (array string).';
 
-        $payload = [
-            'model' => $model,
-            'temperature' => 0,
-            'response_format' => ['type' => 'json_object'],
-            'messages' => [
-                ['role' => 'system', 'content' => $systemPrompt],
-                [
-                    'role' => 'user',
-                    'content' => [
-                        [
-                            'type' => 'text',
-                            'text' => "Ekstrak field Form Permintaan (FP) BOS dari dokumen {$filename}.",
-                        ],
-                        [
-                            'type' => 'image_url',
-                            'image_url' => [
-                                'url' => "data:application/pdf;base64,{$base64}",
-                            ],
+        $messages = [
+            ['role' => 'system', 'content' => $systemPrompt],
+            [
+                'role' => 'user',
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => "Ekstrak field Form Permintaan (FP) BOS dari dokumen {$filename}.",
+                    ],
+                    [
+                        'type' => 'image_url',
+                        'image_url' => [
+                            'url' => "data:application/pdf;base64,{$base64}",
                         ],
                     ],
                 ],
             ],
         ];
 
-        $response = Http::withToken($apiKey)
-            ->acceptJson()
-            ->timeout($timeout)
-            ->post("{$baseUrl}/chat/completions", $payload);
+        try {
+            $decoded = $this->aiClient->requestJson($messages, 'FpBosParser', 'fp_parser_model', 0.0);
+        } catch (\Throwable $e) {
+            Log::warning('FpBosParserService failed after failover: '.$e->getMessage());
 
-        if ($response->failed()) {
-            Log::warning('FpBosParserService failed', [
-                'status' => $response->status(),
-                'body_preview' => substr($response->body(), 0, 300),
-            ]);
-
-            throw new RuntimeException("Gagal membaca PDF FP BOS via AI (HTTP {$response->status()}). Silakan isi manual.");
+            throw new RuntimeException('Gagal membaca PDF FP BOS via AI. Silakan isi manual.', 0, $e);
         }
-
-        $content = (string) ($response->json('choices.0.message.content') ?? '');
-        $decoded = $this->decodeJsonObject($content);
 
         return $this->normalizeResult($decoded);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function decodeJsonObject(string $raw): array
-    {
-        $clean = trim($raw);
-        $clean = (string) preg_replace('/^```(?:json)?\s*|\s*```$/is', '', $clean);
-        $clean = (string) preg_replace('/\s*data:\s*\[DONE\]\s*$/i', '', $clean);
-
-        $decoded = json_decode(trim($clean), true);
-        if (! is_array($decoded)) {
-            throw new RuntimeException('Respons AI untuk FP BOS tidak berformat JSON valid. Silakan isi manual.');
-        }
-
-        return $decoded;
     }
 
     /**
