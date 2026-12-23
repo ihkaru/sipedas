@@ -2,10 +2,13 @@
 
 > [!NOTE] **Metadata Modul**
 > - **Kode Rencana**: `PLN-P002-008`
-> - **Status**: `PROPOSED`
+> - **Status**: `DEPRECATED` *(Digantikan oleh [`PLN-P014-001`](../phase-014/001_aturan_12_jenis_belanja_zero_pok.md) — Opsi B: Zero POK Table)*
 > - **Fase**: 2 (Generalisasi Framework Multi-Satker)
 > - **Tingkat Prioritas**: P2 (Menengah)
 > - **Induk**: [02. Rencana Pelaksanaan Fase 2](README.md)
+
+> [!WARNING] **Digantikan oleh Keputusan Opsi B (*Zero POK Table*)**
+> Modul ini **tidak akan diimplementasikan** karena menduplikasi tabel pagu/saldo POK di Dokter-V (`pagu_anggaran`, `realisasi_anggaran`) memicu *split-brain* setiap kali ada revisi POK di BOS/SAKTI. Gunakan tabel aturan statis 12 Jenis Belanja pada [PLN-P014-001](../phase-014/001_aturan_12_jenis_belanja_zero_pok.md) dan ekstraksi FP BOS pada [PLN-P013-002](../phase-013/002_drop_pdf_fp_bos_ai_parser.md).
 
 ---
 

@@ -17,6 +17,11 @@ flowchart LR
     P008 --> P009["Fase 009: Akselerasi UX ST Bersama & Approval Grup (IN_PROGRESS)"]
     P009 --> P010["Fase 010: Sinkronisasi API PWA & Handoff E2E (IN_PROGRESS)"]
     P010 --> P011["Fase 011: Visum vs SPD & Kelengkapan E2E/WA Handoff (IN_PROGRESS)"]
+    P011 --> P012["Fase 012: Foto-First S3 Inbox PWA (IN_PROGRESS)"]
+    P012 --> P013["Fase 013: Sipancong Lean, Hulu-Hilir & Drop-PDF FP BOS (PROPOSED)"]
+    P013 --> P014["Fase 014: Aturan 12 Jenis Belanja Zero POK & Artefak Inti (PROPOSED)"]
+    P014 --> P015["Fase 015: Pusat Kendali Progres Survei E2E (PROPOSED)"]
+    P014 --> P016["Fase 016: Field Capture 4-Titik JLN & Soft Guardrails AI (PROPOSED)"]
     P002 --> P003["Fase 003: Interoperabilitas BPS (PROPOSED)"]
     P003 --> P004["Fase 004: Cloud Multi-Tenant & SRE (PROPOSED)"]
 ```
@@ -40,6 +45,11 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **009** | `PLN-P009` | Akselerasi UX ST Bersama, Pengajuan Massal & Approval Grup | Aktif (branch fitur) | 3 Modul | `IN_PROGRESS` | [phase-009/README.md](roadmap/phase-009/README.md) |
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-010/README.md](roadmap/phase-010/README.md) |
 | **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-011/README.md](roadmap/phase-011/README.md) |
+| **012** | `PLN-P012` | *(Dicadangkan)* Foto-First S3 Inbox PWA (`/api/pwa/field-photos*`) | Backend live | Handoff | `IN_PROGRESS` | [pwa-handoff/README.md](pwa-handoff/README.md) |
+| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | Tahap 1 (`P0`, Awal Jan 2027) | 3 Modul | `PROPOSED` | [phase-013/README.md](roadmap/phase-013/README.md) |
+| **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | Tahap 2 (`P1`, Akhir Jan 2027) | 3 Modul | `PROPOSED` | [phase-014/README.md](roadmap/phase-014/README.md) |
+| **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | Setelah 013–014 (`P1`, Feb 2027) | 2 Modul | `PROPOSED` | [phase-015/README.md](roadmap/phase-015/README.md) |
+| **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | Tahap 3 (`P2`, Feb 2027+) | 2 Modul | `PROPOSED` | [phase-016/README.md](roadmap/phase-016/README.md) |
 
 ---
 
@@ -88,6 +98,22 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 ### Fase 011 — Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA (`IN_PROGRESS`)
 - Pemisahan `requires_visum` (bernilai `true` untuk `SPPD` & `NON_SPPD` ber-translok; `false` hanya untuk `NON_SPPD` tanpa translok) dari `requires_spd` (`true` hanya untuk `SPPD`), perbaikan `cetakStUrl()` untuk ST Bersama, audit parity 100% rute `/api/pwa/*` vs `openapi.yaml`, serta pelengkapan peta WA (Event ST real-time + `T1`–`T9` + fallback Desktop) di `docs/pwa-handoff/`.
 - Rujukan: [phase-011/README.md](roadmap/phase-011/README.md) (2 modul `001`–`002`).
+
+### Fase 013 — Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS (`PROPOSED`, `P0`)
+- Relasi FK opsional `sp_pengajuan` → `kegiatan_manmit_id` / `kegiatan_id` / `jenis_belanja_kode`, pruning *dead fields* berbasis audit DB 2025–2026 (`jenis_dokumen_id`, `nomor_dokumen`, `nominal_dibayarkan`/`dikembalikan`, `tanggapan_*`, `MediaLibrary`, 7→3 `status_pembayaran_id` + validasi tanggal ≤ hari ini + sync Cair Massal ke hulu), **Drop-PDF AI khusus 1 PDF (`FP BOS`)**, serta generator **Daftar Nominatif bersih**, **Kuitansi**, dan **Non-Randis**.
+- Rujukan: [phase-013/README.md](roadmap/phase-013/README.md) (3 modul `001`–`003`).
+
+### Fase 014 — Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti (`PROPOSED`, `P1`)
+- Tabel statis aturan 12 kasus (*Opsi B — Zero POK Table*, menggantikan `PLN-P002-008` yang ditandai `DEPRECATED`), guardrail `Blok Presensi`, ambang PBJ, banner `521811`/`53xxxx`, generator **1× KAK Induk (AI)**, **AK ringkas 1 hal.**, **SK KPA dinamis** (*khusus Honor Mitra massal*), **Perincian Biaya**, **DPR**, serta standar **1 Link Google Drive**.
+- Rujukan: [phase-014/README.md](roadmap/phase-014/README.md) (3 modul `001`–`003`).
+
+### Fase 015 — Pusat Kendali Progres Survei End-to-End (`PROPOSED`, `P1`)
+- Agregasi progres lintas `kegiatan_manmits` → `honors`/`alokasi_honors` + sub-`kegiatans` → `penugasans` + `sp_pengajuan` (plus *backfill helper* bagi `kegiatans` legacy yang belum bertaut) dan **1 halaman `Progress End-to-End`** di `KegiatanManmitResource` dengan tombol aksi 1-klik.
+- Rujukan: [phase-015/README.md](roadmap/phase-015/README.md) (2 modul `001`–`002`).
+
+### Fase 016 — Field Capture Berjenjang & *Soft Guardrails* AI (`PROPOSED`, `P2`)
+- **Geotagging 4 titik (PMK 119/2023) khusus `JLN`/`524111`** (`TRANSLOK [Biasa]` cukup 1 foto GPS `s3-core` `Phase 012` + Visum), **Vision Verifier *soft warning*** foto Visum (tanpa blokir keras & tanpa OCR struk SPBU), dan **Pre-Flight Auditor 6/6** sebelum PPSPM.
+- Rujukan: [phase-016/README.md](roadmap/phase-016/README.md) (2 modul `001`–`002`).
 
 ---
 
