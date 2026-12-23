@@ -4,6 +4,7 @@ namespace App\Services\Keuangan;
 
 use App\Models\Kegiatan;
 use App\Models\Pegawai;
+use App\Models\Sipancong\Pengajuan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 
@@ -49,11 +50,20 @@ class KuitansiDocumentService
         ];
     }
 
-    public function renderFromKegiatan(Kegiatan $kegiatan, float $nominal, ?string $tanggal = null): Response
+    public function renderFromKegiatan(Kegiatan $kegiatan, float $nominal, ?string $tanggal = null, ?string $nomorBukti = null): Response
     {
         $kegiatan->loadMissing(['penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
         $tgl = TanggalIndonesiaHelper::isoDate($tanggal ?? $kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
         $first = $kegiatan->penugasans->first();
+
+        if ($nominal <= 0) {
+            $linkedSum = (float) Pengajuan::query()
+                ->where('kegiatan_id', $kegiatan->id)
+                ->sum('nominal_pengajuan');
+            if ($linkedSum > 0) {
+                $nominal = $linkedSum;
+            }
+        }
 
         $namaPenerima = null;
         $identitasPenerima = null;
@@ -76,7 +86,7 @@ class KuitansiDocumentService
             tanggal: $tgl,
             namaPenerima: $namaPenerima,
             identitasPenerima: $identitasPenerima,
-            nomorBukti: $kegiatan->nomor_surat_referensi ?? '-',
+            nomorBukti: $nomorBukti ?? '-',
             nomorSt: $first->suratTugas->nomor_surat_tugas ?? $kegiatan->nomor_surat_referensi ?? '-',
             tanggalSt: $first->tgl_pengajuan_tugas ?? $kegiatan->tgl_awal_perjadin,
             lokasiTugas: $lokasi !== '' ? $lokasi : null,

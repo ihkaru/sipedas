@@ -227,7 +227,8 @@ class NominatifExportService
     private function extractPokMeta(?array $kakJson, string $defaultAkun, string $defaultAkunLabel, string $periode, int $tahun): array
     {
         $items = is_array($kakJson['pok_items'] ?? null) ? $kakJson['pok_items'] : [];
-        $first = is_array($items[0] ?? null) ? $items[0] : [];
+        $matched = (new KakPokContextService)->findBestItemForAkun($items, [$defaultAkun]);
+        $first = is_array($matched) ? $matched : [];
 
         $prog = trim((string) ($first['uraian_program'] ?? ''));
         $keg = trim(implode(' ', array_filter([$first['uraian_kegiatan'] ?? '', ! empty($first['kode_kegiatan']) ? "({$first['kode_kegiatan']})" : ''])));

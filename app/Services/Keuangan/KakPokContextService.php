@@ -430,18 +430,47 @@ class KakPokContextService
     }
 
     /**
+     * Pilih baris POK yang paling sesuai dengan daftar kode akun target (mis. 524113 untuk Translok, 521213 untuk Honor).
+     *
+     * @param  list<array<string, mixed>>  $pokItems
+     * @param  list<string>  $preferredAkuns
+     * @return array<string, mixed>|null
+     */
+    public function findBestItemForAkun(array $pokItems, array $preferredAkuns): ?array
+    {
+        foreach ($preferredAkuns as $akun) {
+            $needle = trim($akun);
+            foreach ($pokItems as $item) {
+                if (trim((string) ($item['kode_akun'] ?? '')) === $needle) {
+                    return $item;
+                }
+            }
+        }
+
+        return is_array($pokItems[0] ?? null) ? $pokItems[0] : null;
+    }
+
+    /**
      * Susun konteks ringkas & terverifikasi untuk prompt AI penyusun narasi KAK.
+     * Sengaja TIDAK mendump rincian nominal/baris POK mentah agar AI tidak mengulang tabel G di bagian E/F.
      *
      * @param  array<string, mixed>  $pokSummary
      */
-    public function buildPromptContext(KegiatanManmit $manmit, string $dasarHukum, array $pokSummary): string
-    {
+    public function buildPromptContext(
+        KegiatanManmit $manmit,
+        string $dasarHukum,
+        array $pokSummary,
+        string $konteksTambahan = '',
+        string $lokasiKegiatan = '',
+    ): string {
         $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $lokasi = trim($lokasiKegiatan) !== '' ? trim($lokasiKegiatan) : (string) config('satker.kabkot', 'Kabupaten Mempawah');
         $lines = [
             "Satker: {$satker}",
             "Rangkaian Kegiatan: {$manmit->nama}",
             'Jenis/Frekuensi: '.($manmit->jenis_kegiatan ?? 'SURVEI').' / '.($manmit->frekuensi_kegiatan ?? '-'),
             'Periode: '.TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan),
+            "Lokasi: {$lokasi}",
         ];
 
         if (trim($dasarHukum) !== '') {
@@ -450,24 +479,39 @@ class KakPokContextService
 
         $hierarchy = $pokSummary['pok_hierarchy'] ?? [];
         if (is_array($hierarchy) && $hierarchy !== []) {
-            $hierText = array_map(
-                static fn (array $h): string => "{$h['kode']} ({$h['label']})",
+            $labels = array_values(array_unique(array_filter(array_map(
+                static fn (array $h): string => trim((string) ($h['label'] ?? $h['kode'] ?? '')),
                 $hierarchy
-            );
-            $lines[] = 'Kode RO/Komponen POK: '.implode('; ', $hierText);
+            ))));
+            if ($labels !== []) {
+                $lines[] = 'Output/Komponen POK: '.implode('; ', $labels);
+            }
         }
 
         $items = $pokSummary['pok_items'] ?? [];
         if (is_array($items) && $items !== []) {
-            $lines[] = 'Rincian Item Anggaran POK Resmi (jangan mengarang angka di luar daftar ini):';
-            foreach ($items as $item) {
-                $vol = trim((string) ($item['volume_label'] ?? ''));
-                $pagu = number_format((float) ($item['pagu'] ?? 0), 0, ',', '.');
-                $lines[] = "- [{$item['kode_akun']}] {$item['uraian']} | {$vol} | Pagu Rp {$pagu}";
+            $akuns = array_values(array_unique(array_filter(array_map(
+                static fn (array $item): string => trim(implode(' ', array_filter([
+                    $item['kode_akun'] ?? '',
+                    $item['uraian_akun'] ?? '',
+                ]))),
+                $items
+            ))));
+            if ($akuns !== []) {
+                $lines[] = 'Jenis Belanja Tercakup (sudah otomatis masuk tabel G, JANGAN ulangi angkanya): '.implode(', ', $akuns);
             }
-            $totalPagu = number_format((float) ($pokSummary['total_pagu'] ?? 0), 0, ',', '.');
-            $totalSisa = number_format((float) ($pokSummary['total_sisa'] ?? 0), 0, ',', '.');
-            $lines[] = "Total Pagu Terpilih: Rp {$totalPagu} | Total Sisa: Rp {$totalSisa}";
+
+            $totalVolSummary = array_values(array_filter(array_map(
+                static fn (array $item): string => trim((string) ($item['volume_label'] ?? '')),
+                array_slice($items, 0, 4)
+            )));
+            if ($totalVolSummary !== []) {
+                $lines[] = 'Ringkasan Volume Target (referensi singkat bagian D): '.implode(', ', $totalVolSummary).(count($items) > 4 ? ', dll.' : '');
+            }
+        }
+
+        if (trim($konteksTambahan) !== '') {
+            $lines[] = "Konteks Tambahan dari Ketua Kegiatan (prioritaskan fakta ini tanpa mengarang):\n".trim($konteksTambahan);
         }
 
         return implode("\n", $lines);

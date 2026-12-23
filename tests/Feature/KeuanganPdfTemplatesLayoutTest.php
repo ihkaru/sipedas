@@ -13,6 +13,7 @@ use App\Models\NomorSurat;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Services\Keuangan\KakDanAnalisisService;
+use App\Services\Keuangan\KakPokContextService;
 use App\Services\Keuangan\KuitansiDocumentService;
 use App\Services\Keuangan\NominatifExportService;
 use App\Services\Keuangan\NonRandisDocumentService;
@@ -224,6 +225,37 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
         $this->assertStringContainsString('PERHITUNGAN SPD RAMPUNG', $prHtml);
         $this->assertStringContainsString('Telah dibayar sejumlah', $prHtml);
         $this->assertStringContainsString('Telah menerima uang sebesar', $prHtml);
+
+        // Verify account-aware POK lookup picks 524113 for Translok/Perjadin instead of 521213[0]
+        $pokCtx = app(KakPokContextService::class);
+        $kakItems = $manmit->fresh()->kak_induk_json['pok_items'];
+        $pickedTranslok = $pokCtx->findBestItemForAkun($kakItems, ['524113']);
+        $this->assertSame('524113', $pickedTranslok['kode_akun'] ?? null);
+
+        // Verify DPR without input does NOT fabricate Rp 150.000
+        $emptyDprHtml = view('pdf.keuangan.dpr', [
+            'satker' => 'BPS Kabupaten Mempawah',
+            'ibukota' => 'Mempawah',
+            'is_mitra' => false,
+            'nama' => 'Pelaksana Uji',
+            'identitas_label' => 'NIP',
+            'identitas' => '123',
+            'jabatan' => 'Statistisi',
+            'nomor_spd' => '001/2026',
+            'dasar_label' => 'Berdasarkan Surat Tugas (ST)',
+            'tanggal_st' => '1 Oktober 2026',
+            'pengeluaran' => [],
+            'has_pengeluaran' => false,
+            'total' => 0,
+            'terbilang' => '........',
+            'tanggal' => '6 Oktober 2026',
+            'ppk' => $ppk,
+        ])->render();
+        $this->assertStringNotContainsString('150.000', $emptyDprHtml);
+        $this->assertStringContainsString('Rp. ..............', $emptyDprHtml);
+
+        // Verify SK KPA includes sk_kpa_pusat from config
+        $this->assertStringContainsString('252/PA/2023', $skHtml);
 
         // Render ALL 8 PDFs and verify %PDF header + zero 00:00:00
         $pdfs = [

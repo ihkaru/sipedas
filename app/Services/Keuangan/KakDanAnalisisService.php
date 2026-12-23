@@ -5,6 +5,7 @@ namespace App\Services\Keuangan;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Models\Sipancong\Pengajuan;
 use App\Services\AI\AiJsonClient;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
@@ -27,7 +28,7 @@ class KakDanAnalisisService
     /**
      * Dapatkan atau buat draf KAK Induk 1x per KegiatanManmit (dengan AI opsional + POK deterministik).
      *
-     * @param  array{dasar_hukum?: string, pok_item_keys?: list<string>}  $context
+     * @param  array{dasar_hukum?: string, pok_item_keys?: list<string>, konteks_tambahan?: string, lokasi_kegiatan?: string, tanggal_pengesahan?: string, pj_nip?: string}  $context
      * @return array<string, mixed>
      */
     public function ensureKakInduk(
@@ -40,12 +41,19 @@ class KakDanAnalisisService
             return $this->normalizeKakPayload($manmit->kak_induk_json, (bool) ($manmit->kak_induk_json['sumber_ai'] ?? false));
         }
 
-        $dasarHukum = trim((string) ($context['dasar_hukum'] ?? ($manmit->kak_induk_json['dasar_hukum'] ?? '')));
+        $existing = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        $dasarHukum = trim((string) ($context['dasar_hukum'] ?? ($existing['dasar_hukum'] ?? '')));
+        $konteksTambahan = trim((string) ($context['konteks_tambahan'] ?? ($existing['konteks_tambahan'] ?? '')));
+        $lokasiKegiatan = trim((string) ($context['lokasi_kegiatan'] ?? ($existing['lokasi_kegiatan'] ?? '')));
+        $tanggalPengesahan = trim((string) ($context['tanggal_pengesahan'] ?? ($existing['tanggal_pengesahan'] ?? '')));
+        $pjNip = trim((string) ($context['pj_nip'] ?? ($existing['pj_nip'] ?? '')));
         $itemKeys = isset($context['pok_item_keys']) && is_array($context['pok_item_keys'])
             ? $context['pok_item_keys']
-            : (is_array($manmit->kak_induk_json['pok_item_keys'] ?? null) ? $manmit->kak_induk_json['pok_item_keys'] : []);
+            : (is_array($existing['pok_item_keys'] ?? null) ? $existing['pok_item_keys'] : []);
 
-        $draft = $this->generateDraft($manmit, $dasarHukum, $itemKeys, $useAi);
+        $draft = $this->generateDraft($manmit, $dasarHukum, $itemKeys, $useAi, $konteksTambahan, $lokasiKegiatan);
+        $draft['tanggal_pengesahan'] = $tanggalPengesahan;
+        $draft['pj_nip'] = $pjNip;
 
         $manmit->forceFill([
             'kak_induk_json' => $draft,
@@ -65,17 +73,19 @@ class KakDanAnalisisService
         KegiatanManmit $manmit,
         string $dasarHukum = '',
         array $pokItemKeys = [],
-        bool $useAi = true
+        bool $useAi = true,
+        string $konteksTambahan = '',
+        string $lokasiKegiatan = '',
     ): array {
         $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
         $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
 
-        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary);
+        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary, $lokasiKegiatan);
         $narrative = $fallback;
         $fromAi = false;
 
         if ($useAi) {
-            $aiDraft = $this->requestAiKak($manmit, $dasarHukum, $pokSummary);
+            $aiDraft = $this->requestAiKak($manmit, $dasarHukum, $pokSummary, $konteksTambahan, $lokasiKegiatan);
             if ($aiDraft !== null) {
                 $narrative = $aiDraft;
                 $fromAi = true;
@@ -86,6 +96,8 @@ class KakDanAnalisisService
             $this->normalizeKakPayload($narrative, $fromAi, $fallback),
             [
                 'dasar_hukum' => trim($dasarHukum),
+                'konteks_tambahan' => trim($konteksTambahan),
+                'lokasi_kegiatan' => trim($lokasiKegiatan) !== '' ? trim($lokasiKegiatan) : (string) config('satker.kabkot', 'Kabupaten Mempawah'),
                 'pok_snapshot' => $pokSummary['pok_snapshot'],
                 'pok_item_keys' => $pokSummary['pok_item_keys'],
                 'pok_hierarchy' => $pokSummary['pok_hierarchy'],
@@ -106,17 +118,25 @@ class KakDanAnalisisService
     public function saveManualKak(KegiatanManmit $manmit, array $data): array
     {
         $dasarHukum = trim((string) ($data['dasar_hukum'] ?? ''));
+        $konteksTambahan = trim((string) ($data['konteks_tambahan'] ?? ''));
+        $lokasiKegiatan = trim((string) ($data['lokasi_kegiatan'] ?? ''));
+        $tanggalPengesahan = trim((string) (TanggalIndonesiaHelper::isoDate($data['tanggal_pengesahan'] ?? null, '') ?? ''));
+        $pjNip = trim((string) ($data['pj_nip'] ?? ''));
         $pokItemKeys = is_array($data['pok_item_keys'] ?? null) ? $data['pok_item_keys'] : [];
         $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
         $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
 
         $wasAi = (bool) ($data['sumber_ai'] ?? ($manmit->kak_induk_json['sumber_ai'] ?? false));
-        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary);
+        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary, $lokasiKegiatan);
 
         $payload = array_merge(
             $this->normalizeKakPayload($data, $wasAi, $fallback),
             [
                 'dasar_hukum' => $dasarHukum,
+                'konteks_tambahan' => $konteksTambahan,
+                'lokasi_kegiatan' => $lokasiKegiatan !== '' ? $lokasiKegiatan : (string) config('satker.kabkot', 'Kabupaten Mempawah'),
+                'tanggal_pengesahan' => $tanggalPengesahan,
+                'pj_nip' => $pjNip,
                 'pok_snapshot' => $pokSummary['pok_snapshot'],
                 'pok_item_keys' => $pokSummary['pok_item_keys'],
                 'pok_hierarchy' => $pokSummary['pok_hierarchy'],
@@ -139,7 +159,11 @@ class KakDanAnalisisService
     {
         $manmit->loadMissing(['kegiatans.pj']);
         $kak = $this->ensureKakInduk($manmit, false, false);
-        $isoTanggal = TanggalIndonesiaHelper::isoDate($manmit->tgl_mulai_pelaksanaan, now()->toDateString()) ?? now()->toDateString();
+        // Gunakan tanggal_pengesahan yang dipilih Ketua Kegiatan (fallback hari ini agar PPK sesuai pejabat aktif)
+        $isoTanggal = TanggalIndonesiaHelper::isoDate(
+            ($kak['tanggal_pengesahan'] ?? '') !== '' ? $kak['tanggal_pengesahan'] : now()->toDateString(),
+            now()->toDateString()
+        ) ?? now()->toDateString();
         $pokItems = is_array($kak['pok_items'] ?? null) ? $kak['pok_items'] : [];
         $pokSnap = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : null;
 
@@ -160,11 +184,18 @@ class KakDanAnalisisService
         }
 
         $coverMeta = $this->pokContext->buildKakCoverMeta($pokItems, $pokSnap, $this->pokContext->yearFromManmit($manmit));
+        $lokasi = trim((string) ($kak['lokasi_kegiatan'] ?? ''));
+        if ($lokasi !== '') {
+            $coverMeta['lokasi'] = strtoupper($lokasi);
+        }
         $groupedPok = $this->pokContext->groupItemsByKomponenAkun($pokItems);
 
         $kepalaNip = config('satker.pejabat.nip_kepala');
         $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
-        $ketuaTim = $manmit->kegiatans->first(static fn (Kegiatan $k): bool => $k->pj !== null)?->pj;
+        $pjNip = trim((string) ($kak['pj_nip'] ?? ''));
+        $ketuaTim = $pjNip !== ''
+            ? Pegawai::where('nip', $pjNip)->first()
+            : $manmit->kegiatans->first(static fn (Kegiatan $k): bool => $k->pj !== null)?->pj;
 
         $tahun = $coverMeta['tahun'];
         $dasarHukumList = $this->buildDasarHukumList((string) ($kak['dasar_hukum'] ?? ''), $tahun);
@@ -179,7 +210,7 @@ class KakDanAnalisisService
             'satker' => $satkerNama,
             'satker_lengkap' => $satkerLengkap,
             'ibukota' => config('satker.ibukota', 'Mempawah'),
-            'kabkot' => config('satker.kabkot', 'Kabupaten Mempawah'),
+            'kabkot' => $lokasi !== '' ? $lokasi : config('satker.kabkot', 'Kabupaten Mempawah'),
             'dipa_nomor' => config('satker.dipa_nomor', "SP DIPA-054.01.2.428403/{$tahun}"),
             'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
             'manmit' => $manmit,
@@ -222,6 +253,20 @@ class KakDanAnalisisService
 
         $isPerjadin = (bool) $kegiatan->has_translok || $jumlahSt > 0 || ! empty($kegiatan->tgl_awal_perjadin);
         $judulSub = $isPerjadin ? 'PERJALANAN DINAS BIASA/DALAM KOTA' : 'PELAKSANAAN KEGIATAN';
+        $matchedPok = $this->pokContext->findBestItemForAkun(
+            $pokItems,
+            $isPerjadin ? ['524113', '524111', '524119'] : ['521213', '521211']
+        );
+
+        // Fallback nominal otomatis dari total pengajuan Sipancong tertaut bila tidak dikirim lewat query
+        if ($estimasiNominal <= 0) {
+            $linkedSum = (float) Pengajuan::query()
+                ->where('kegiatan_id', $kegiatan->id)
+                ->sum('nominal_pengajuan');
+            if ($linkedSum > 0) {
+                $estimasiNominal = $linkedSum;
+            }
+        }
 
         return Pdf::loadView('pdf.keuangan.analisis_kebutuhan', [
             'satker' => $satker,
@@ -231,6 +276,7 @@ class KakDanAnalisisService
             'kegiatan' => $kegiatan,
             'manmit' => $kegiatan->kegiatanManmit,
             'pelaksana' => $pelaksana,
+            'pok_item' => $matchedPok,
             'pok_items' => $pokItems,
             'periode' => TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin),
             'estimasi_nominal' => $estimasiNominal,
@@ -292,25 +338,39 @@ class KakDanAnalisisService
      * @param  array<string, mixed>  $pokSummary
      * @return array<string, mixed>
      */
-    private function deterministicKak(KegiatanManmit $manmit, string $dasarHukum = '', array $pokSummary = []): array
-    {
+    private function deterministicKak(
+        KegiatanManmit $manmit,
+        string $dasarHukum = '',
+        array $pokSummary = [],
+        string $lokasiKegiatan = '',
+    ): array {
         $periode = TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan);
         $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $lokasi = trim($lokasiKegiatan) !== '' ? trim($lokasiKegiatan) : (string) config('satker.kabkot', 'Kabupaten Mempawah');
         $items = $pokSummary['pok_items'] ?? [];
-        $itemCount = is_array($items) ? count($items) : 0;
+        $hasItems = is_array($items) && $items !== [];
+        $hasHonor = $hasItems && collect($items)->contains(static fn ($i): bool => trim((string) ($i['kode_akun'] ?? '')) === '521213');
+        $hasPerjadin = $hasItems && collect($items)->contains(static fn ($i): bool => str_starts_with(trim((string) ($i['kode_akun'] ?? '')), '524'));
 
-        $ruangLingkup = $itemCount > 0
-            ? 'Pelaksanaan kegiatan mencakup '.$itemCount.' rincian komponen anggaran sebagaimana tercantum pada tabel Sumber Pembiayaan (POK), mulai dari persiapan, pelaksanaan/pengawasan lapangan, pemeriksaan data, hingga pelaporan dan pembayaran.'
-            : 'Persiapan & pelatihan petugas, pelaksanaan lapangan/supervisi, pengolahan/validasi data, hingga pemberkasan administrasi dan pembayaran.';
+        $tujuanLines = [];
+        if ($hasHonor) {
+            $tujuanLines[] = "Tersedianya dukungan anggaran untuk honorarium petugas pada kegiatan {$manmit->nama}.";
+        }
+        if ($hasPerjadin) {
+            $tujuanLines[] = "Tersedianya dukungan anggaran untuk pengawasan dan pemeriksaan lapangan {$manmit->nama}.";
+        }
+        if ($tujuanLines === []) {
+            $tujuanLines[] = "Menjamin pelaksanaan kegiatan {$manmit->nama} sesuai pedoman teknis dan standar kualitas BPS.";
+        }
 
         return [
-            'latar_belakang' => "Dalam rangka memenuhi kebutuhan data statistik resmi yang akurat dan tepat waktu, {$satker} melaksanakan rangkaian kegiatan {$manmit->nama}.",
+            'latar_belakang' => "Dalam rangka memenuhi kebutuhan data statistik resmi yang akurat dan tepat waktu, {$satker} melaksanakan rangkaian kegiatan {$manmit->nama}. Pelaksanaan kegiatan yang terencana dan didukung sumber daya memadai diperlukan agar setiap tahapan pengumpulan, pemeriksaan, dan pengolahan data berjalan optimal.",
             'dasar_hukum' => $dasarHukum,
-            'maksud_tujuan' => "Menjamin pelaksanaan pengumpulan, pemeriksaan, pengolahan, serta dukungan operasional {$manmit->nama} sesuai pedoman teknis dan standar kualitas BPS.",
-            'sasaran' => "Seluruh petugas lapangan, pengawas, instruktur, serta responden/sampel terpilih dalam cakupan {$manmit->nama}.",
-            'ruang_lingkup' => $ruangLingkup,
-            'keluaran' => "Data dan dokumen hasil {$manmit->nama} yang lengkap, terverifikasi, dan siap dimanfaatkan.",
-            'jadwal_pelaksanaan' => "Periode {$periode}.",
+            'maksud_tujuan' => implode("\n", $tujuanLines),
+            'sasaran' => "Petugas kegiatan adalah pegawai organik BPS dan Mitra Statistik {$lokasi}.",
+            'ruang_lingkup' => '',
+            'keluaran' => "Laporan dan dokumen hasil {$manmit->nama}",
+            'jadwal_pelaksanaan' => $periode,
             'sumber_ai' => false,
         ];
     }
@@ -319,20 +379,35 @@ class KakDanAnalisisService
      * @param  array<string, mixed>  $pokSummary
      * @return array<string, mixed>|null
      */
-    private function requestAiKak(KegiatanManmit $manmit, string $dasarHukum, array $pokSummary): ?array
-    {
+    private function requestAiKak(
+        KegiatanManmit $manmit,
+        string $dasarHukum,
+        array $pokSummary,
+        string $konteksTambahan = '',
+        string $lokasiKegiatan = '',
+    ): ?array {
         if (trim((string) config('services.ai.api_key', '')) === '') {
             return null;
         }
 
-        $userContext = $this->pokContext->buildPromptContext($manmit, $dasarHukum, $pokSummary);
+        $userContext = $this->pokContext->buildPromptContext($manmit, $dasarHukum, $pokSummary, $konteksTambahan, $lokasiKegiatan);
 
         try {
             return $this->aiClient->requestJson(
                 [
                     [
                         'role' => 'system',
-                        'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, tanggal Indonesia (tanpa jam 00:00:00), dan pagu yang diberikan; dilarang mengarang angka atau nomor surat. Balas HANYA SATU objek JSON valid tanpa teks pengantar dan tanpa blok markdown dengan kunci persis: {"latar_belakang":"...","maksud_tujuan":"...","sasaran":"...","ruang_lingkup":"...","keluaran":"...","jadwal_pelaksanaan":"..."}',
+                        'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). '.
+                            'ATURAN WAJIB: (1) JANGAN mengarang angka, kode surat, atau fakta di luar konteks. '.
+                            '(2) JANGAN menyalin ulang daftar baris POK, kode akun [521213]/[524113], atau nominal pagu rupiah ke bagian mana pun — semua angka anggaran sudah ditampilkan otomatis di tabel G. Sumber Pembiayaan. '.
+                            '(3) Petakan tiap kunci persis ke format KAK BPS A-H: '.
+                            'latar_belakang = B. Latar Belakang (1-2 paragraf substansi mengapa kegiatan penting, tanpa pagu rupiah); '.
+                            'maksud_tujuan = C. Tujuan (2-3 poin singkat dipisah baris baru, mis. "Tersedianya dukungan anggaran untuk ..."); '.
+                            'keluaran = D. Target/Keluaran (1 frasa SANGAT singkat untuk sel tabel, maks 10 kata, contoh: "122 Dokumen Survei IMK"); '.
+                            'sasaran = E. Petugas Kegiatan (1 kalimat siapa petugasnya, contoh: "Pegawai organik BPS dan Mitra Statistik Kabupaten Mempawah.", BUKAN volume dokumen!); '.
+                            'ruang_lingkup = F. Catatan singkat tahapan/lokasi pelaksanaan (1 kalimat singkat atau string kosong "", TANPA nominal pagu atau daftar item POK); '.
+                            'jadwal_pelaksanaan = kolom Jadwal di tabel F (ringkas saja, contoh: "Januari s.d. Desember 2026", TANPA jam 00:00:00). '.
+                            'Balas HANYA SATU objek JSON valid tanpa teks pengantar dan tanpa blok markdown dengan kunci persis: {"latar_belakang":"...","maksud_tujuan":"...","sasaran":"...","ruang_lingkup":"...","keluaran":"...","jadwal_pelaksanaan":"..."}',
                     ],
                     [
                         'role' => 'user',
@@ -387,29 +462,32 @@ class KakDanAnalisisService
     }
 
     /**
-     * Validasi semantik PHP: pastikan seluruh 6 bagian KAK terisi string valid & bersihkan timestamp 00:00:00.
+     * Validasi semantik PHP: pastikan bagian wajib KAK terisi string valid & bersihkan timestamp 00:00:00.
+     * `ruang_lingkup` boleh string kosong karena tabel F sudah memuat jadwal & lokasi.
      *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
     private function validateKakDraft(array $raw): array
     {
-        $fields = [
+        $required = [
             'latar_belakang',
             'maksud_tujuan',
             'sasaran',
-            'ruang_lingkup',
             'keluaran',
             'jadwal_pelaksanaan',
         ];
 
         $validated = [];
-        foreach ($fields as $field) {
+        foreach ($required as $field) {
             if (! array_key_exists($field, $raw) || ! is_string($raw[$field]) || trim($raw[$field]) === '') {
                 throw new \RuntimeException("Validasi skema KAK gagal: bagian {$field} kosong atau bukan string.");
             }
             $validated[$field] = $this->stripRawMidnightTimestamps(trim($raw[$field]));
         }
+
+        $rl = $raw['ruang_lingkup'] ?? '';
+        $validated['ruang_lingkup'] = is_string($rl) ? $this->stripRawMidnightTimestamps(trim($rl)) : '';
 
         return $validated;
     }
@@ -433,6 +511,10 @@ class KakDanAnalisisService
         return [
             'latar_belakang' => (string) ($raw['latar_belakang'] ?? $fallback['latar_belakang'] ?? ''),
             'dasar_hukum' => (string) ($raw['dasar_hukum'] ?? $fallback['dasar_hukum'] ?? ''),
+            'konteks_tambahan' => (string) ($raw['konteks_tambahan'] ?? $fallback['konteks_tambahan'] ?? ''),
+            'lokasi_kegiatan' => (string) ($raw['lokasi_kegiatan'] ?? $fallback['lokasi_kegiatan'] ?? ''),
+            'tanggal_pengesahan' => (string) ($raw['tanggal_pengesahan'] ?? $fallback['tanggal_pengesahan'] ?? ''),
+            'pj_nip' => (string) ($raw['pj_nip'] ?? $fallback['pj_nip'] ?? ''),
             'maksud_tujuan' => (string) ($raw['maksud_tujuan'] ?? $fallback['maksud_tujuan'] ?? ''),
             'sasaran' => (string) ($raw['sasaran'] ?? $fallback['sasaran'] ?? ''),
             'ruang_lingkup' => (string) ($raw['ruang_lingkup'] ?? $fallback['ruang_lingkup'] ?? ''),

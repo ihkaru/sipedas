@@ -173,7 +173,9 @@
   <p class="body">{{ $kak['sasaran'] }}</p>
 
   <h4 class="sec">F. <span class="up">JADWAL DAN LOKASI KEGIATAN</span></h4>
-  <p class="body">{{ $kak['ruang_lingkup'] }}</p>
+  @if(trim((string) ($kak['ruang_lingkup'] ?? '')) !== '')
+    <p class="body">{{ $kak['ruang_lingkup'] }}</p>
+  @endif
   <table class="grid">
     <thead>
       <tr>

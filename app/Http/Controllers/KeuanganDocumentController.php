@@ -46,7 +46,12 @@ class KeuanganDocumentController extends Controller
     {
         $nominal = (float) $request->query('nominal', 0);
 
-        return $service->renderFromKegiatan($kegiatan, $nominal, $request->query('tanggal'));
+        return $service->renderFromKegiatan(
+            $kegiatan,
+            $nominal,
+            $request->query('tanggal'),
+            $request->query('nomor_bukti'),
+        );
     }
 
     public function nonRandisPenugasan(Penugasan $penugasan, NonRandisDocumentService $service): Response
@@ -76,20 +81,31 @@ class KeuanganDocumentController extends Controller
     {
         return $service->renderPdf(
             $honor,
-            (string) $request->query('nomor_sk', 'B-.../61040/KP.000/'.now()->year),
+            (string) $request->query('nomor_sk', '.../KPA/'.now()->year),
             (string) $request->query('diktum', 'KESATU'),
+            $request->query('tanggal'),
+            $request->query('tanggal_berlaku'),
         );
     }
 
     public function perincianPenugasan(Request $request, Penugasan $penugasan, PerincianDanDprService $service): Response
     {
         return $service->renderPerincianPdf($penugasan, $request->only([
-            'uang_harian', 'hari', 'transport_riil', 'jarak_km_pp', 'harga_bbm', 'hotel_riil', 'tarif_hotel_sbm', 'malam_lumpsum',
+            'uang_harian', 'hari', 'transport_riil', 'jarak_km_pp', 'harga_bbm', 'hotel_riil', 'tarif_hotel_sbm', 'malam_lumpsum', 'dibayar_semula',
         ]));
     }
 
-    public function dprPenugasan(Penugasan $penugasan, PerincianDanDprService $service): Response
+    public function dprPenugasan(Request $request, Penugasan $penugasan, PerincianDanDprService $service): Response
     {
-        return $service->renderDprPdf($penugasan);
+        $pengeluaran = [];
+        if ($request->filled('uraian') || $request->filled('jumlah')) {
+            $pengeluaran[] = [
+                'uraian' => (string) $request->query('uraian', 'Transportasi Lokal'),
+                'jumlah' => (float) $request->query('jumlah', 0),
+                'keterangan' => (string) $request->query('keterangan', ''),
+            ];
+        }
+
+        return $service->renderDprPdf($penugasan, $pengeluaran);
     }
 }

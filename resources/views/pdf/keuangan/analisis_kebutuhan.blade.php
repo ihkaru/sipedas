@@ -23,7 +23,7 @@
     $kpaNip = $kpa->nip ?? ($ppk->nip ?? '..............................');
     $jabatanTtd = $kpa !== null ? 'Kepala '.$satker : 'Pejabat Pembuat Komitmen';
     $pokItems = is_array($pok_items ?? null) ? $pok_items : [];
-    $firstPok = is_array($pokItems[0] ?? null) ? $pokItems[0] : null;
+    $firstPok = is_array($pok_item ?? null) ? $pok_item : (is_array($pokItems[0] ?? null) ? $pokItems[0] : null);
     $kodeRingkas = $firstPok
         ? trim(implode('.', array_filter([
             $firstPok['kode_program'] ?? '',

@@ -66,17 +66,24 @@
           <tr class="colnum">
             <td>(1)</td><td>(2)</td><td>(3)</td><td>(4)</td>
           </tr>
-          @foreach($pengeluaran as $i => $row)
+          @forelse($pengeluaran as $i => $row)
           <tr>
             <td class="ctr">{{ $i + 1 }}.</td>
             <td>{{ $row['uraian'] }}</td>
             <td class="num">Rp. {{ number_format((float) $row['jumlah'], 0, ',', '.') }}</td>
             <td>{{ $row['keterangan'] ?? '' }}</td>
           </tr>
-          @endforeach
+          @empty
+          <tr>
+            <td class="ctr">1.</td>
+            <td style="color:#64748b;"><em>....................................................</em></td>
+            <td class="num" style="color:#64748b;">Rp. ..............</td>
+            <td></td>
+          </tr>
+          @endforelse
           <tr class="total">
             <td colspan="2" style="text-align:center;">JUMLAH</td>
-            <td class="num">Rp. {{ number_format((float) $total, 0, ',', '.') }}</td>
+            <td class="num">{{ ($has_pengeluaran ?? count($pengeluaran) > 0) ? 'Rp. '.number_format((float) $total, 0, ',', '.') : 'Rp. ..............' }}</td>
             <td></td>
           </tr>
           <tr class="terbilang">

@@ -81,7 +81,10 @@
           <li>Peraturan Menteri Keuangan tentang Tata Cara Pembayaran dalam rangka Pelaksanaan Anggaran Pendapatan dan Belanja Negara yang berlaku;</li>
           <li>Peraturan Menteri Keuangan tentang Standar Biaya Masukan Tahun Anggaran {{ $tahunAnggaran }};</li>
           <li>Peraturan Badan Pusat Statistik Nomor 7 Tahun 2020 tentang Organisasi dan Tata Kerja Badan Pusat Statistik;</li>
-          <li>Peraturan Badan Pusat Statistik Nomor 5 Tahun 2023 tentang Organisasi dan Tata Kerja BPS Provinsi dan BPS Kabupaten/Kota.</li>
+          <li>Peraturan Badan Pusat Statistik Nomor 5 Tahun 2023 tentang Organisasi dan Tata Kerja BPS Provinsi dan BPS Kabupaten/Kota{{ ! empty($sk_kpa_pusat) ? ';' : '.' }}</li>
+          @if(! empty($sk_kpa_pusat))
+          <li>{{ rtrim((string) $sk_kpa_pusat, '.;') }}.</li>
+          @endif
         </ol>
       </td>
     </tr>
@@ -113,7 +116,7 @@
     <tr>
       <td class="lbl"><strong>KETIGA</strong></td>
       <td class="sep">:</td>
-      <td>Keputusan ini mulai berlaku sejak tanggal ditetapkan, dengan ketentuan apabila di kemudian hari terdapat kekeliruan akan diadakan perbaikan sebagaimana mestinya.</td>
+      <td>Keputusan ini mulai berlaku mulai tanggal {{ $tanggal_berlaku ?? $tanggal }}, dengan ketentuan apabila di kemudian hari terdapat kekeliruan akan diadakan perbaikan sebagaimana mestinya.</td>
     </tr>
   </table>
 

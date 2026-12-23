@@ -130,18 +130,13 @@ class PerincianDanDprService
     public function renderDprPdf(Penugasan $penugasan, array $pengeluaran = []): Response
     {
         $penugasan->loadMissing(['pegawai', 'mitra', 'kegiatan', 'suratTugas', 'suratPerjadin', 'tujuanSuratTugas']);
-        if (empty($pengeluaran)) {
-            $tujuanList = $penugasan->tujuanSuratTugas
-                ->pluck('nama_tempat_tujuan')
-                ->filter()
-                ->implode(', ');
-            $tujuan = $tujuanList !== '' ? $tujuanList : (string) ($penugasan->nama_tempat_tujuan ?? 'lokasi tugas');
-            $pengeluaran = [
-                ['uraian' => "Transportasi Lokal ke {$tujuan}", 'jumlah' => 150_000.0, 'keterangan' => ''],
-            ];
-        }
+        $cleanRows = array_values(array_filter(
+            $pengeluaran,
+            static fn (array $r): bool => trim((string) ($r['uraian'] ?? '')) !== '' || (float) ($r['jumlah'] ?? 0) > 0
+        ));
 
-        $total = (float) array_sum(array_column($pengeluaran, 'jumlah'));
+        $hasData = $cleanRows !== [];
+        $total = $hasData ? (float) array_sum(array_column($cleanRows, 'jumlah')) : 0.0;
         $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
         $isMitra = $penugasan->mitra !== null;
 
@@ -157,9 +152,10 @@ class PerincianDanDprService
             'nomor_spd' => (string) ($penugasan->suratPerjadin->nomor_surat_perjadin ?? $penugasan->suratTugas->nomor_surat_tugas ?? '-'),
             'dasar_label' => $penugasan->suratPerjadin?->nomor_surat_perjadin ? 'Berdasarkan Surat Perjalanan Dinas (SPD)' : 'Berdasarkan Surat Tugas (ST)',
             'tanggal_st' => TanggalIndonesiaHelper::format($penugasan->tgl_pengajuan_tugas ?? $penugasan->tgl_mulai_tugas ?? $isoTanggal),
-            'pengeluaran' => $pengeluaran,
+            'pengeluaran' => $cleanRows,
+            'has_pengeluaran' => $hasData,
             'total' => $total,
-            'terbilang' => TerbilangHelper::rupiah($total),
+            'terbilang' => $hasData ? TerbilangHelper::rupiah($total) : '........................................................',
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ])->setPaper('a4', 'portrait')->stream("dpr_{$penugasan->id}.pdf");

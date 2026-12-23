@@ -19,10 +19,16 @@ class SkKpaHonorService
     /**
      * @return array<string, mixed>
      */
-    public function buildPayload(Honor $honor, string $nomorSk = 'B-.../61040/KP.000/2026', string $diktumLampiran = 'KESATU'): array
-    {
+    public function buildPayload(
+        Honor $honor,
+        string $nomorSk = 'B-.../61040/KP.000/2026',
+        string $diktumLampiran = 'KESATU',
+        ?string $tanggalDitetapkan = null,
+        ?string $tanggalBerlaku = null,
+    ): array {
         $honor->loadMissing(['kegiatanManmit', 'alokasiHonors.mitra']);
-        $isoTanggal = TanggalIndonesiaHelper::isoDate($honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($tanggalDitetapkan ?? $honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
+        $isoBerlaku = TanggalIndonesiaHelper::isoDate($tanggalBerlaku ?? $isoTanggal, $isoTanggal) ?? $isoTanggal;
         $kepalaNip = config('satker.pejabat.nip_kepala');
         $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
 
@@ -54,6 +60,7 @@ class SkKpaHonorService
             'tahun' => $tahun,
             'dipa_nomor' => config('satker.dipa_nomor', "SP DIPA-054.01.2.428403/{$tahun}"),
             'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
+            'sk_kpa_pusat' => (string) config('satker.sk_kpa_pusat', ''),
             'nomor_sk' => $nomorSk,
             'diktum_lampiran' => strtoupper(trim($diktumLampiran)),
             'kegiatan_nama' => (string) ($honor->kegiatanManmit->nama ?? $honor->id),
@@ -62,14 +69,20 @@ class SkKpaHonorService
             'harga_per_satuan' => (float) ($honor->harga_per_satuan ?? 0),
             'satuan_honor' => (string) ($honor->satuan_honor ?? 'Dokumen'),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'tanggal_berlaku' => TanggalIndonesiaHelper::format($isoBerlaku),
             'kpa' => $kpa,
             'lampiran' => $lampiran,
         ];
     }
 
-    public function renderPdf(Honor $honor, string $nomorSk = 'B-.../61040/KP.000/2026', string $diktumLampiran = 'KESATU'): Response
-    {
-        $payload = $this->buildPayload($honor, $nomorSk, $diktumLampiran);
+    public function renderPdf(
+        Honor $honor,
+        string $nomorSk = 'B-.../61040/KP.000/2026',
+        string $diktumLampiran = 'KESATU',
+        ?string $tanggalDitetapkan = null,
+        ?string $tanggalBerlaku = null,
+    ): Response {
+        $payload = $this->buildPayload($honor, $nomorSk, $diktumLampiran, $tanggalDitetapkan, $tanggalBerlaku);
 
         return Pdf::loadView('pdf.keuangan.sk_kpa', $payload)
             ->setPaper('a4', 'portrait')

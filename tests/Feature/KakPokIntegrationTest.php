@@ -146,6 +146,9 @@ class KakPokIntegrationTest extends TestCase
 
         $saved = $kakSvc->ensureKakInduk($manmit, true, true, [
             'dasar_hukum' => 'Surat BPS RI Nomor B-123/2026',
+            'konteks_tambahan' => 'Pendataan industri mikro di 9 kecamatan Mempawah.',
+            'lokasi_kegiatan' => 'Kecamatan Mempawah Hilir',
+            'tanggal_pengesahan' => '2026-12-23',
             'pok_item_keys' => [$key],
         ]);
 
@@ -153,8 +156,11 @@ class KakPokIntegrationTest extends TestCase
         $this->assertStringContainsString('1 Januari 2026 s.d. 31 Desember 2026', $capturedUserPrompt);
         $this->assertStringNotContainsString('00:00:00', $capturedUserPrompt);
         $this->assertStringContainsString('521213', $capturedUserPrompt);
-        $this->assertStringContainsString('6.466.000', $capturedUserPrompt);
+        $this->assertStringContainsString('Pendataan industri mikro di 9 kecamatan Mempawah.', $capturedUserPrompt);
+        $this->assertStringContainsString('Kecamatan Mempawah Hilir', $capturedUserPrompt);
         $this->assertStringContainsString('B-123/2026', $capturedUserPrompt);
+        // Prompt must NOT dump raw rupiah pagu lines so AI doesn't duplicate table G
+        $this->assertStringNotContainsString('6.466.000', $capturedUserPrompt);
         $this->assertSame(6466000.0, $saved['total_pagu']);
         $this->assertSame(6466000.0, $saved['total_sisa']);
         $this->assertCount(1, $saved['pok_items']);
