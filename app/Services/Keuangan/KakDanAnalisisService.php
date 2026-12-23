@@ -219,7 +219,7 @@ class KakDanAnalisisService
                 [
                     [
                         'role' => 'system',
-                        'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, tanggal Indonesia (tanpa jam 00:00:00), dan pagu yang diberikan; dilarang mengarang angka atau nomor surat.',
+                        'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, tanggal Indonesia (tanpa jam 00:00:00), dan pagu yang diberikan; dilarang mengarang angka atau nomor surat. Balas HANYA SATU objek JSON valid tanpa teks pengantar dan tanpa blok markdown dengan kunci persis: {"latar_belakang":"...","maksud_tujuan":"...","sasaran":"...","ruang_lingkup":"...","keluaran":"...","jadwal_pelaksanaan":"..."}',
                     ],
                     [
                         'role' => 'user',
