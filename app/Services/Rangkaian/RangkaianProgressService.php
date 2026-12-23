@@ -58,6 +58,11 @@ class RangkaianProgressService
     {
         $hasKakInduk = is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang']);
         $kakIsAi = $hasKakInduk && ! empty($manmit->kak_induk_json['sumber_ai']);
+        $kakPokItems = is_array($manmit->kak_induk_json['pok_items'] ?? null) ? $manmit->kak_induk_json['pok_items'] : [];
+        $kakPokCount = count($kakPokItems);
+        $kakTotalPagu = (float) ($manmit->kak_induk_json['total_pagu'] ?? 0);
+        $kakTotalSisa = (float) ($manmit->kak_induk_json['total_sisa'] ?? 0);
+        $kakAsOfDate = (string) ($manmit->kak_induk_json['pok_snapshot']['as_of_date'] ?? '');
 
         $links = [
             'kak_pdf' => route('keuangan.kak-induk.rangkaian', ['manmit' => $manmit->id]),
@@ -75,7 +80,7 @@ class RangkaianProgressService
             'tab_ppspm' => url('/a/pembayaran/pengajuans?activeTab=PPSPM'),
             'tab_bendahara' => url('/a/pembayaran/pengajuans?activeTab=Bendahara'),
             'tab_selesai' => url('/a/pembayaran/pengajuans?activeTab=Selesai'),
-            'integrasi_manmit' => url('/a/integrasi-manmit'),
+            'integrasi_manmit' => url('/a/sinkronisasi-data-bps'),
         ];
 
         // 1. Honor + count alokasi (1 query)
@@ -247,8 +252,8 @@ class RangkaianProgressService
                 'label' => 'Persiapan (KAK Induk)',
                 'status' => $step1Done ? 'done' : 'pending',
                 'detail' => $hasKakInduk
-                    ? ($kakIsAi ? 'KAK Induk siap (draf AI)' : 'KAK Induk siap (standar)')
-                    : 'Belum dibuat — klik Buat KAK Induk (AI)',
+                    ? ($kakPokCount > 0 ? "{$kakPokCount} baris POK · Rp ".number_format($kakTotalPagu, 0, ',', '.') : ($kakIsAi ? 'KAK siap (AI, belum ada POK)' : 'KAK siap (standar, belum ada POK)'))
+                    : 'Belum dibuat — pilih POK & susun draf',
             ],
             [
                 'no' => 2,
@@ -293,10 +298,12 @@ class RangkaianProgressService
                         'title' => '1. KAK Induk (1× pakai ulang)',
                         'status' => $step1Done ? 'done' : 'pending',
                         'hint' => $hasKakInduk
-                            ? ($kakIsAi ? 'Sudah dibuat dengan AI. Dapat dicetak ulang kapan saja atau diperbarui.' : 'Draf standar tersedia. Bisa di-generate ulang dengan AI.')
-                            : 'Dibuat sekali untuk semua pengajuan di bawah survei ini.',
-                        'action_type' => 'kak_ai',
-                        'action_label' => $hasKakInduk ? 'Buat Ulang via AI' : 'Generate KAK (AI)',
+                            ? ($kakPokCount > 0
+                                ? ($kakIsAi ? 'Draf AI' : 'Draf standar')." · {$kakPokCount} baris POK · Pagu Rp ".number_format($kakTotalPagu, 0, ',', '.').' · Sisa Rp '.number_format($kakTotalSisa, 0, ',', '.').($kakAsOfDate !== '' ? " (as-of {$kakAsOfDate})" : '')
+                                : 'Sudah dibuat, namun belum ada baris POK ditautkan. Klik Edit untuk memilih rincian POK.')
+                            : 'Pilih baris POK Backoffice (otomatis disarankan) lalu susun draf dengan AI dan edit sebelum cetak PDF.',
+                        'action_type' => 'kak_modal',
+                        'action_label' => $hasKakInduk ? 'Edit KAK / POK' : 'Buat KAK (POK + AI)',
                         'secondary_url' => $hasKakInduk ? $links['kak_pdf'] : null,
                         'secondary_label' => $hasKakInduk ? 'Cetak PDF' : null,
                     ],
@@ -387,6 +394,10 @@ class RangkaianProgressService
                 'st_total' => $totalSt,
                 'st_dikumpulkan' => $totalStDikumpulkan,
                 'st_dicairkan' => $totalStDicairkan,
+                'kak_pok_count' => $kakPokCount,
+                'kak_total_pagu' => $kakTotalPagu,
+                'kak_total_sisa' => $kakTotalSisa,
+                'kak_as_of_date' => $kakAsOfDate !== '' ? $kakAsOfDate : null,
             ],
             'links' => $links,
             'phases' => $phases,

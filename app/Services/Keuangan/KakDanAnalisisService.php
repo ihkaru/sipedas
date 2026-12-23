@@ -13,41 +13,119 @@ use Illuminate\Support\Facades\Log;
 /**
  * Generator 1x KAK Induk per Rangkaian/Survei (dipakai ulang lintas pengajuan)
  * dan Analisis Kebutuhan Anggaran ringkas 1 halaman untuk upload BOS.
+ *
+ * Angka anggaran POK diambil 100% deterministik dari KakPokContextService
+ * (read-only snapshot Backoffice), sedangkan AI hanya menyusun narasi resmi.
  */
 class KakDanAnalisisService
 {
     public function __construct(
         private readonly AiJsonClient $aiClient = new AiJsonClient,
+        private readonly KakPokContextService $pokContext = new KakPokContextService,
     ) {}
 
     /**
-     * Dapatkan atau buat draf KAK Induk 1x per KegiatanManmit (dengan AI opsional + fallback deterministik).
+     * Dapatkan atau buat draf KAK Induk 1x per KegiatanManmit (dengan AI opsional + POK deterministik).
      *
-     * @return array{
-     *     latar_belakang: string,
-     *     maksud_tujuan: string,
-     *     sasaran: string,
-     *     ruang_lingkup: string,
-     *     keluaran: string,
-     *     jadwal_pelaksanaan: string,
-     *     sumber_ai: bool
-     * }
+     * @param  array{dasar_hukum?: string, pok_item_keys?: list<string>}  $context
+     * @return array<string, mixed>
      */
-    public function ensureKakInduk(KegiatanManmit $manmit, bool $forceRegenerate = false, bool $useAi = true): array
-    {
-        if (! $forceRegenerate && is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang'])) {
-            return $this->normalizeKakPayload($manmit->kak_induk_json, false);
+    public function ensureKakInduk(
+        KegiatanManmit $manmit,
+        bool $forceRegenerate = false,
+        bool $useAi = true,
+        array $context = []
+    ): array {
+        if (! $forceRegenerate && $context === [] && is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang'])) {
+            return $this->normalizeKakPayload($manmit->kak_induk_json, (bool) ($manmit->kak_induk_json['sumber_ai'] ?? false));
         }
 
-        $fallback = $this->deterministicKak($manmit);
-        $payload = $fallback;
+        $dasarHukum = trim((string) ($context['dasar_hukum'] ?? ($manmit->kak_induk_json['dasar_hukum'] ?? '')));
+        $itemKeys = isset($context['pok_item_keys']) && is_array($context['pok_item_keys'])
+            ? $context['pok_item_keys']
+            : (is_array($manmit->kak_induk_json['pok_item_keys'] ?? null) ? $manmit->kak_induk_json['pok_item_keys'] : []);
+
+        $draft = $this->generateDraft($manmit, $dasarHukum, $itemKeys, $useAi);
+
+        $manmit->forceFill([
+            'kak_induk_json' => $draft,
+            'kak_induk_updated_at' => now(),
+        ])->save();
+
+        return $draft;
+    }
+
+    /**
+     * Buat draf KAK Induk (belum disimpan ke DB) untuk direview/diedit Ketua Kegiatan di modal.
+     *
+     * @param  list<string>  $pokItemKeys
+     * @return array<string, mixed>
+     */
+    public function generateDraft(
+        KegiatanManmit $manmit,
+        string $dasarHukum = '',
+        array $pokItemKeys = [],
+        bool $useAi = true
+    ): array {
+        $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+        $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
+
+        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary);
+        $narrative = $fallback;
+        $fromAi = false;
 
         if ($useAi) {
-            $aiDraft = $this->requestAiKak($manmit);
+            $aiDraft = $this->requestAiKak($manmit, $dasarHukum, $pokSummary);
             if ($aiDraft !== null) {
-                $payload = $this->normalizeKakPayload($aiDraft, true, $fallback);
+                $narrative = $aiDraft;
+                $fromAi = true;
             }
         }
+
+        return array_merge(
+            $this->normalizeKakPayload($narrative, $fromAi, $fallback),
+            [
+                'dasar_hukum' => trim($dasarHukum),
+                'pok_snapshot' => $pokSummary['pok_snapshot'],
+                'pok_item_keys' => $pokSummary['pok_item_keys'],
+                'pok_hierarchy' => $pokSummary['pok_hierarchy'],
+                'pok_items' => $pokSummary['pok_items'],
+                'total_pagu' => $pokSummary['total_pagu'],
+                'total_realisasi' => $pokSummary['total_realisasi'],
+                'total_sisa' => $pokSummary['total_sisa'],
+            ]
+        );
+    }
+
+    /**
+     * Simpan hasil edit manual Ketua Kegiatan sambil menjaga rincian angka POK tetap 100% deterministik.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function saveManualKak(KegiatanManmit $manmit, array $data): array
+    {
+        $dasarHukum = trim((string) ($data['dasar_hukum'] ?? ''));
+        $pokItemKeys = is_array($data['pok_item_keys'] ?? null) ? $data['pok_item_keys'] : [];
+        $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+        $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
+
+        $wasAi = (bool) ($data['sumber_ai'] ?? ($manmit->kak_induk_json['sumber_ai'] ?? false));
+        $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary);
+
+        $payload = array_merge(
+            $this->normalizeKakPayload($data, $wasAi, $fallback),
+            [
+                'dasar_hukum' => $dasarHukum,
+                'pok_snapshot' => $pokSummary['pok_snapshot'],
+                'pok_item_keys' => $pokSummary['pok_item_keys'],
+                'pok_hierarchy' => $pokSummary['pok_hierarchy'],
+                'pok_items' => $pokSummary['pok_items'],
+                'total_pagu' => $pokSummary['total_pagu'],
+                'total_realisasi' => $pokSummary['total_realisasi'],
+                'total_sisa' => $pokSummary['total_sisa'],
+            ]
+        );
 
         $manmit->forceFill([
             'kak_induk_json' => $payload,
@@ -96,19 +174,27 @@ class KakDanAnalisisService
     }
 
     /**
+     * @param  array<string, mixed>  $pokSummary
      * @return array<string, mixed>
      */
-    private function deterministicKak(KegiatanManmit $manmit): array
+    private function deterministicKak(KegiatanManmit $manmit, string $dasarHukum = '', array $pokSummary = []): array
     {
         $mulai = $manmit->tgl_mulai_pelaksanaan ?? '-';
         $akhir = $manmit->tgl_akhir_pelaksanaan ?? '-';
         $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $items = $pokSummary['pok_items'] ?? [];
+        $itemCount = is_array($items) ? count($items) : 0;
+
+        $ruangLingkup = $itemCount > 0
+            ? 'Pelaksanaan kegiatan mencakup '.$itemCount.' rincian komponen anggaran sebagaimana tercantum pada tabel Sumber Pembiayaan (POK), mulai dari persiapan, pelaksanaan/pengawasan lapangan, pemeriksaan data, hingga pelaporan dan pembayaran.'
+            : 'Persiapan & pelatihan petugas, pelaksanaan lapangan/supervisi, pengolahan/validasi data, hingga pemberkasan administrasi dan pembayaran.';
 
         return [
             'latar_belakang' => "Dalam rangka memenuhi kebutuhan data statistik resmi yang akurat dan tepat waktu, {$satker} melaksanakan rangkaian kegiatan {$manmit->nama}.",
+            'dasar_hukum' => $dasarHukum,
             'maksud_tujuan' => "Menjamin pelaksanaan pengumpulan, pemeriksaan, pengolahan, serta dukungan operasional {$manmit->nama} sesuai pedoman teknis dan standar kualitas BPS.",
             'sasaran' => "Seluruh petugas lapangan, pengawas, instruktur, serta responden/sampel terpilih dalam cakupan {$manmit->nama}.",
-            'ruang_lingkup' => 'Persiapan & pelatihan petugas, pelaksanaan lapangan/supervisi, pengolahan/validasi data, hingga pemberkasan administrasi dan pembayaran.',
+            'ruang_lingkup' => $ruangLingkup,
             'keluaran' => "Data dan dokumen hasil {$manmit->nama} yang lengkap, terverifikasi, dan siap dimanfaatkan.",
             'jadwal_pelaksanaan' => "Periode {$mulai} s.d. {$akhir}.",
             'sumber_ai' => false,
@@ -116,23 +202,26 @@ class KakDanAnalisisService
     }
 
     /**
+     * @param  array<string, mixed>  $pokSummary
      * @return array<string, mixed>|null
      */
-    private function requestAiKak(KegiatanManmit $manmit): ?array
+    private function requestAiKak(KegiatanManmit $manmit, string $dasarHukum, array $pokSummary): ?array
     {
         if (trim((string) config('services.ai.api_key', '')) === '') {
             return null;
         }
 
+        $userContext = $this->pokContext->buildPromptContext($manmit, $dasarHukum, $pokSummary);
+
         try {
             return $this->aiClient->requestJson([
                 [
                     'role' => 'system',
-                    'content' => 'Susun draf KAK Induk ringkas bahasa dinas BPS. Balas HANYA objek JSON valid tanpa blok markdown dengan kunci: latar_belakang, maksud_tujuan, sasaran, ruang_lingkup, keluaran, jadwal_pelaksanaan.',
+                    'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, dan pagu yang diberikan; dilarang mengarang angka atau nomor surat. Balas HANYA objek JSON valid tanpa markdown dengan kunci: latar_belakang, maksud_tujuan, sasaran, ruang_lingkup, keluaran, jadwal_pelaksanaan.',
                 ],
                 [
                     'role' => 'user',
-                    'content' => "Rangkaian: {$manmit->nama}; Jenis: ".($manmit->jenis_kegiatan ?? 'SURVEI')."; Periode: {$manmit->tgl_mulai_pelaksanaan} s.d. {$manmit->tgl_akhir_pelaksanaan}.",
+                    'content' => $userContext,
                 ],
             ], 'KakDanAnalisis', null, 0.2);
         } catch (\Throwable $e) {
@@ -145,26 +234,26 @@ class KakDanAnalisisService
     /**
      * @param  array<string, mixed>  $raw
      * @param  array<string, mixed>  $fallback
-     * @return array{
-     *     latar_belakang: string,
-     *     maksud_tujuan: string,
-     *     sasaran: string,
-     *     ruang_lingkup: string,
-     *     keluaran: string,
-     *     jadwal_pelaksanaan: string,
-     *     sumber_ai: bool
-     * }
+     * @return array<string, mixed>
      */
     private function normalizeKakPayload(array $raw, bool $fromAi, array $fallback = []): array
     {
         return [
             'latar_belakang' => (string) ($raw['latar_belakang'] ?? $fallback['latar_belakang'] ?? ''),
+            'dasar_hukum' => (string) ($raw['dasar_hukum'] ?? $fallback['dasar_hukum'] ?? ''),
             'maksud_tujuan' => (string) ($raw['maksud_tujuan'] ?? $fallback['maksud_tujuan'] ?? ''),
             'sasaran' => (string) ($raw['sasaran'] ?? $fallback['sasaran'] ?? ''),
             'ruang_lingkup' => (string) ($raw['ruang_lingkup'] ?? $fallback['ruang_lingkup'] ?? ''),
             'keluaran' => (string) ($raw['keluaran'] ?? $fallback['keluaran'] ?? ''),
             'jadwal_pelaksanaan' => (string) ($raw['jadwal_pelaksanaan'] ?? $fallback['jadwal_pelaksanaan'] ?? ''),
-            'sumber_ai' => (bool) ($raw['sumber_ai'] ?? $fromAi),
+            'sumber_ai' => $fromAi,
+            'pok_snapshot' => $raw['pok_snapshot'] ?? null,
+            'pok_item_keys' => is_array($raw['pok_item_keys'] ?? null) ? array_values($raw['pok_item_keys']) : [],
+            'pok_hierarchy' => is_array($raw['pok_hierarchy'] ?? null) ? array_values($raw['pok_hierarchy']) : [],
+            'pok_items' => is_array($raw['pok_items'] ?? null) ? array_values($raw['pok_items']) : [],
+            'total_pagu' => (float) ($raw['total_pagu'] ?? 0),
+            'total_realisasi' => (float) ($raw['total_realisasi'] ?? 0),
+            'total_sisa' => (float) ($raw['total_sisa'] ?? 0),
         ];
     }
 }

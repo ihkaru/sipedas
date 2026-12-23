@@ -85,24 +85,21 @@
                                     <p class="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-400">{{ $step['hint'] }}</p>
 
                                     <div class="mt-2.5 flex flex-wrap items-center gap-2">
-                                        @if(($step['action_type'] ?? null) === 'kak_ai')
+                                        @if(($step['action_type'] ?? null) === 'kak_modal')
                                             <x-filament::button
                                                 size="sm"
-                                                color="primary"
-                                                wire:click="generateKakAi"
-                                                wire:loading.attr="disabled"
-                                                wire:target="generateKakAi"
+                                                :color="$step['status'] === 'done' ? 'gray' : 'primary'"
+                                                :outlined="$step['status'] === 'done'"
+                                                wire:click="mountAction('kelola_kak')"
                                                 class="min-h-[36px]"
                                             >
-                                                <span wire:loading.remove wire:target="generateKakAi">{{ $step['action_label'] }}</span>
-                                                <span wire:loading wire:target="generateKakAi">Menyusun via AI...</span>
+                                                {{ $step['action_label'] }}
                                             </x-filament::button>
                                             @if(! empty($step['secondary_url']))
                                                 <x-filament::button
                                                     tag="a"
                                                     size="sm"
-                                                    color="gray"
-                                                    outlined
+                                                    color="primary"
                                                     href="{{ $step['secondary_url'] }}"
                                                     target="_blank"
                                                     class="min-h-[36px]"

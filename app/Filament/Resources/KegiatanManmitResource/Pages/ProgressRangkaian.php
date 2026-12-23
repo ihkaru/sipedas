@@ -7,11 +7,19 @@ use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakDanAnalisisService;
+use App\Services\Keuangan\KakPokContextService;
 use App\Services\Rangkaian\RangkaianProgressService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 
 class ProgressRangkaian extends Page
 {
@@ -44,41 +52,152 @@ class ProgressRangkaian extends Page
         $this->progress = app(RangkaianProgressService::class)->for($this->record);
     }
 
-    public function generateKakAi(): void
+    public function kelolaKakAction(): Action
     {
-        $force = (bool) ($this->progress['has_kak_induk'] ?? false);
-        $kak = app(KakDanAnalisisService::class)->ensureKakInduk($this->record, $force, true);
-        $this->refreshProgress();
+        return Action::make('kelola_kak')
+            ->label(fn (): string => ($this->progress['has_kak_induk'] ?? false) ? 'Edit KAK / POK' : 'Buat KAK (POK + AI)')
+            ->icon('heroicon-o-document-text')
+            ->color('primary')
+            ->modalHeading("KAK Induk — {$this->record->nama}")
+            ->modalDescription('Pilih baris anggaran dari snapshot POK Backoffice (angka dihitung otomatis & akurat dari DB), susun draf narasi dengan AI, lalu review/edit sebelum menyimpan.')
+            ->modalWidth('5xl')
+            ->modalSubmitActionLabel('Simpan KAK Induk')
+            ->mountUsing(function (Schema $form): void {
+                $pokCtx = app(KakPokContextService::class);
+                $existing = is_array($this->record->kak_induk_json) ? $this->record->kak_induk_json : [];
+                $savedKeys = is_array($existing['pok_item_keys'] ?? null) ? $existing['pok_item_keys'] : [];
+                $snapshot = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+                $initialKeys = $savedKeys !== [] ? $savedKeys : $pokCtx->suggestItemKeys($this->record, $snapshot);
 
-        if (! empty($kak['sumber_ai'])) {
-            Notification::make()
-                ->success()
-                ->title('KAK Induk dibuat dengan AI')
-                ->body('Draf siap dicetak PDF dan dipakai ulang di seluruh pengajuan rangkaian ini.')
-                ->send();
+                $form->fill([
+                    'include_zero_pagu' => false,
+                    'pok_item_keys' => $initialKeys,
+                    'dasar_hukum' => (string) ($existing['dasar_hukum'] ?? ''),
+                    'latar_belakang' => (string) ($existing['latar_belakang'] ?? ''),
+                    'maksud_tujuan' => (string) ($existing['maksud_tujuan'] ?? ''),
+                    'sasaran' => (string) ($existing['sasaran'] ?? ''),
+                    'ruang_lingkup' => (string) ($existing['ruang_lingkup'] ?? ''),
+                    'keluaran' => (string) ($existing['keluaran'] ?? ''),
+                    'jadwal_pelaksanaan' => (string) ($existing['jadwal_pelaksanaan'] ?? ''),
+                    'sumber_ai' => (bool) ($existing['sumber_ai'] ?? false),
+                ]);
+            })
+            ->form([
+                Section::make('1. Sumber Anggaran (Snapshot POK Backoffice)')
+                    ->description(function (): string {
+                        $pokCtx = app(KakPokContextService::class);
+                        $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+                        if ($snap === null) {
+                            return 'Belum ada snapshot POK Backoffice yang disinkronkan. Sinkronkan via menu Sinkronisasi Data BPS atau lanjutkan tanpa tabel POK.';
+                        }
 
-            return;
-        }
+                        $asOf = $snap->as_of_date?->toDateString() ?? '-';
 
-        Notification::make()
-            ->warning()
-            ->title('KAK Induk dibuat dengan draf standar')
-            ->body('Layanan AI sedang tidak merespons, sehingga draf standar BPS disimpan agar proses tidak terhenti.')
-            ->send();
+                        return "Snapshot terbaru: {$snap->judul} (satker {$snap->satker_kode}, as-of {$asOf}, {$snap->items_count} item). Baris yang cocok dengan nama kegiatan otomatis disarankan.";
+                    })
+                    ->schema([
+                        Toggle::make('include_zero_pagu')
+                            ->label('Tampilkan juga item revisi berpagu Rp 0')
+                            ->default(false)
+                            ->live(),
+
+                        Select::make('pok_item_keys')
+                            ->label('Baris Rincian POK untuk Dicantumkan di KAK')
+                            ->multiple()
+                            ->searchable()
+                            ->options(function (Get $get): array {
+                                $pokCtx = app(KakPokContextService::class);
+                                $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+
+                                return $pokCtx->itemOptions($snap, (bool) $get('include_zero_pagu'));
+                            })
+                            ->helperText('Angka volume, harga satuan, pagu, dan sisa ditarik 100% deterministik dari DB (tanpa halusinasi AI).')
+                            ->columnSpanFull(),
+
+                        Textarea::make('dasar_hukum')
+                            ->label('Dasar Hukum / Surat Pusat (Opsional)')
+                            ->rows(2)
+                            ->placeholder('Contoh: Surat BPS RI / Pedoman Teknis Survei IMK Tahun 2026...')
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('2. Narasi KAK Induk (Review & Edit Sebelum Simpan)')
+                    ->description('Klik tombol "Susun Draf dengan AI" di kanan atas bagian ini untuk mengisi otomatis berdasarkan baris POK terpilih.')
+                    ->headerActions([
+                        Action::make('susun_draf_ai')
+                            ->label('Susun Draf dengan AI')
+                            ->icon('heroicon-o-sparkles')
+                            ->color('info')
+                            ->action(function (Get $get, Set $set): void {
+                                $draft = app(KakDanAnalisisService::class)->generateDraft(
+                                    $this->record,
+                                    (string) ($get('dasar_hukum') ?? ''),
+                                    is_array($get('pok_item_keys')) ? $get('pok_item_keys') : [],
+                                    true
+                                );
+
+                                $set('latar_belakang', $draft['latar_belakang']);
+                                $set('maksud_tujuan', $draft['maksud_tujuan']);
+                                $set('sasaran', $draft['sasaran']);
+                                $set('ruang_lingkup', $draft['ruang_lingkup']);
+                                $set('keluaran', $draft['keluaran']);
+                                $set('jadwal_pelaksanaan', $draft['jadwal_pelaksanaan']);
+                                $set('sumber_ai', (bool) ($draft['sumber_ai'] ?? false));
+
+                                if (! empty($draft['sumber_ai'])) {
+                                    Notification::make()
+                                        ->success()
+                                        ->title('Draf AI siap direview')
+                                        ->body('Narasi diisi berdasarkan '.count($draft['pok_items']).' baris POK terpilih. Periksa lalu klik Simpan KAK Induk.')
+                                        ->send();
+                                } else {
+                                    Notification::make()
+                                        ->warning()
+                                        ->title('Draf standar diisi')
+                                        ->body('Layanan AI sedang tidak merespons. Draf standar BPS sudah diisi agar Anda tetap bisa mengedit dan menyimpan.')
+                                        ->send();
+                                }
+                            }),
+                    ])
+                    ->schema([
+                        Textarea::make('latar_belakang')->label('Latar Belakang')->rows(3)->required()->columnSpanFull(),
+                        Textarea::make('maksud_tujuan')->label('Maksud dan Tujuan')->rows(2)->required()->columnSpanFull(),
+                        Textarea::make('sasaran')->label('Sasaran')->rows(2)->required()->columnSpanFull(),
+                        Textarea::make('ruang_lingkup')->label('Ruang Lingkup')->rows(2)->required()->columnSpanFull(),
+                        Textarea::make('keluaran')->label('Keluaran (Output)')->rows(2)->required()->columnSpanFull(),
+                        Textarea::make('jadwal_pelaksanaan')->label('Jadwal Pelaksanaan')->rows(2)->required()->columnSpanFull(),
+                        Hidden::make('sumber_ai')->default(false),
+                    ]),
+            ])
+            ->action(function (array $data): void {
+                $saved = app(KakDanAnalisisService::class)->saveManualKak($this->record, $data);
+                $this->refreshProgress();
+
+                $pokCount = count($saved['pok_items'] ?? []);
+                $pagu = number_format((float) ($saved['total_pagu'] ?? 0), 0, ',', '.');
+
+                Notification::make()
+                    ->success()
+                    ->title('KAK Induk berhasil disimpan')
+                    ->body($pokCount > 0
+                        ? "{$pokCount} baris POK ditautkan (Total Pagu Rp {$pagu}). Siap dicetak PDF."
+                        : 'Narasi tersimpan. Anda dapat menautkan baris POK kapan saja lewat Edit KAK / POK.')
+                    ->send();
+            });
     }
 
     protected function getHeaderActions(): array
     {
-        $hasKak = (bool) ($this->progress['has_kak_induk'] ?? false);
-
         return [
-            Action::make('kak_action')
-                ->label($hasKak ? 'Cetak KAK Induk' : 'Generate KAK Induk (AI)')
-                ->icon('heroicon-o-document-text')
-                ->color('primary')
-                ->url($hasKak ? route('keuangan.kak-induk.rangkaian', ['manmit' => $this->record->id]) : null)
-                ->openUrlInNewTab($hasKak)
-                ->action($hasKak ? null : fn () => $this->generateKakAi()),
+            $this->kelolaKakAction(),
+
+            Action::make('cetak_kak')
+                ->label('Cetak PDF KAK')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->visible(fn (): bool => (bool) ($this->progress['has_kak_induk'] ?? false))
+                ->url(route('keuangan.kak-induk.rangkaian', ['manmit' => $this->record->id]))
+                ->openUrlInNewTab(),
 
             Action::make('tautkan_legacy')
                 ->label('Tautkan Data Lama')
