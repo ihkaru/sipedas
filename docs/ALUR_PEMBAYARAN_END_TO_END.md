@@ -30,9 +30,9 @@
    - [2.3 Rincian 3 Jalur SAKTI, Kode SPP/Supplier, & COA 16 Segmen](#23-rincian-3-jalur-sakti-kode-sppsupplier--coa-16-segmen)
    - [2.4 Penanganan Pengecualian: Alur Retur SP2D → SP2D-R](#24-penanganan-pengecualian-alur-retur-sp2d--sp2d-r)
 6. [Bagian 3 — Alur Usulan (TO-BE Minimal-Klik & Pegawai-Baru-Proof) per Kasus](#6-bagian-3--alur-usulan-to-be-minimal-klik--pegawai-baru-proof-per-kasus)
-   - [3.1 Kasus 1 (To-Be): Honor Mitra (`521213`) s.d. Daftar Nominatif Bersih & Auto-Cair](#31-kasus-1-to-be-honor-mitra-521213-sd-daftar-nominatif-bersih--auto-cair)
-   - [3.2 Kasus 2 (To-Be): Translok (`524113`) s.d. Daftar Nominatif Bersih & Auto-Cair](#32-kasus-2-to-be-translok-524113-sd-daftar-nominatif-bersih--auto-cair)
-   - [3.3 Kasus 3 (To-Be): Perjalanan Dinas / Jalan (`JLN`) s.d. Daftar Nominatif Bersih & Auto-Cair](#33-kasus-3-to-be-perjalanan-dinas--jalan-jln-sd-daftar-nominatif-bersih--auto-cair)
+   - [3.1 Kasus 1 (To-Be): Honor Mitra (`521213`) s.d. Daftar Nominatif Bersih & Cair Massal](#31-kasus-1-to-be-honor-mitra-521213-sd-daftar-nominatif-bersih--cair-massal)
+   - [3.2 Kasus 2 (To-Be): Translok (`524113`) s.d. Daftar Nominatif Bersih & Cair Massal](#32-kasus-2-to-be-translok-524113-sd-daftar-nominatif-bersih--cair-massal)
+   - [3.3 Kasus 3 (To-Be): Perjalanan Dinas / Jalan (`JLN`) s.d. Daftar Nominatif Bersih & Cair Massal](#33-kasus-3-to-be-perjalanan-dinas--jalan-jln-sd-daftar-nominatif-bersih--cair-massal)
    - [3.4 Rancangan TO-BE untuk Kasus 4 s.d. 12](#34-rancangan-to-be-untuk-kasus-4-sd-12)
 7. [Bagian 4 — Matriks Artefak Terpadu (AS-IS vs TO-BE) & Peran `ai.dvlpid.my.id`](#7-bagian-4--matriks-artefak-terpadu-as-is-vs-to-be--peran-aidvlpidmyid)
 8. [Bagian 5 — Mitigasi Regenerasi SDM 2027 & Roadmap Implementasi](#8-bagian-5--mitigasi-regenerasi-sdm-2027--roadmap-implementasi)
@@ -58,7 +58,7 @@ Audit terhadap seluruh **676 pengajuan Sipancong TA 2026** dan **POK TA 2027** (
 | **11** | **Belanja Modal (BMN) & Ekstrakomptabel** | Pengadaan TIK/Inventaris (`53xxxx` & `521111` kursi/harddisk/webcam) | `53xxxx` (`FORM - MODAL`) / `521111` (`FORM - PERKANTORAN`) | **LS Pihak Ketiga (`111` Kontraktual / `231`)** → SP2D ke Penyedia | Surat Pesanan/SPK + BAPP + BAST + Faktur Pajak; **WAJIB Pendetailan Modul Aset Tetap SAKTI** (`53xxxx`) |
 | **12** | **Belanja Pegawai (Gaji, Tukin, Uang Makan, Uang Lembur)** | Rutin bulanan (**Rp3,96 Miliar / 51,5% pagu TA 2027**) | `51xxxx` — Gaji Web/GPP + BOS (`CKP`, `Uang Makan`, `FORM - LEMBUR` + SPKL + `WFOL`) | **LS Pegawai (`211`, `221`, `222`, `223`, Tukin) → Supplier Tipe 3 → SP2D → Rek. Pegawai** | Integrasi Gaji Web → Impor ADK GPP di Modul Komitmen SAKTI → Modul Pembayaran |
 
-> **Catatan Audit Sipancong 2026:** Mode `ppk_instant_auto_approve` saat ini aktif (`1`), sehingga pemeriksaan substantif pertama (dan **1-satunya gerbang substantif** di Sipancong) terjadi di meja **PPSPM** memakai 6 item checklist: `KAK`, `Nominatif`, `FP`, `Bukti Pengeluaran`, `SK`, dan `Bukti Pendukung Lainnya`. Selain itu, kolom `jenis_dokumen_id` (`SPM`/`SPBY`) bernilai **`NULL` pada 100% dari 676 baris TA 2026** dan opsi `status_pembayaran_id` memiliki 7 pilihan yang tidak seluruhnya terpakai.
+> **Catatan Audit Produksi Sipancong (2025: 575 baris · 2026: 676 baris):** Mode `ppk_instant_auto_approve` aktif (`574/576` catatan PPK = robot), dan `437/442` (`98,9%`) catatan Bendahara = klik massal — sehingga **1-satunya gerbang pemeriksaan substantif nyata** di Sipancong adalah meja **PPSPM** (`98` catatan manual di 2026). Sementara itu, **fitur mati ≥ 1 tahun** terbukti nyata: `jenis_dokumen_id` & `nomor_dokumen` (`SPM`/`SPBY`) = **`0/676`** di 2026 (terakhir dipakai **23 Jun 2025**), `status_pembayaran_id` kode `3/4/5/6` = **`0`** di 2026 (hanya **`Sudah CMS`**, **`Sudah LS`**, **`Sudah Tunai`** yang hidup — terisi 99–100% Mei–Okt 2026), `nominal_dibayarkan != nominal_pengajuan` & `nominal_dikembalikan > 0` = **`0`** selama 2 tahun, `tanggapan_pengaju_ke_ppk`/`bendahara` = **`0`–`1`**, dan `Spatie MediaLibrary` (`media`) = **`0` file**.
 
 ---
 
@@ -146,7 +146,7 @@ flowchart LR
     subgraph HUB["Hub Orkestrasi Internal (Minimal-Klik & Lean)"]
         PWA["Dokter V PWA (1 Foto GPS + Visum; 4-Titik Geo khusus JLN/524111)"]
         DV["Dokter V Core + Sipancong (Aturan 12 Jenis Belanja, 1 Gerbang PPSPM)"]
-        AI["ai.dvlpid.my.id (1x KAK Induk, Parser 2 PDF, Soft-Warning Visum)"]
+        AI["ai.dvlpid.my.id (1x KAK Induk, Parser 1 PDF FP BOS, Soft-Warning Visum)"]
         S3["s3-core RustFS (Hanya Foto Lapangan PWA Phase 012)"]
         WA["aina-wa (Notifikasi & Copilot Opsional)"]
     end
@@ -171,7 +171,7 @@ flowchart LR
     GAJI -->|"ADK GPP (211/221/222/223/Tukin)"| SAKTI
 
     PWA -->|"Foto GPS, Visum, 4-Titik Geo (khusus JLN), draf LPD, offline queue"| DV
-    DV <-->|"Kirim draf/2 PDF/Visum <-> Terima JSON, soft-warning & Audit 6/6"| AI
+    DV <-->|"Kirim draf/PDF FP BOS/Visum <-> Terima JSON, soft-warning & Audit 6/6"| AI
     DV <-->|"Simpan foto lapangan PWA & signed preview"| S3
     DV <-->|"Simpan tautan 1 folder SPJ (opsional auto-folder API)"| GDR
     DV -->|"Reminder & notif cair"| WA
@@ -184,7 +184,7 @@ flowchart LR
     DV -->|"Export Daftar Nominatif Bersih (Bruto/PPh 21/Netto) + Reminder 521811/53xxxx"| SAKTI
     SAKTI -->|"ADK SPP/SPM 16 Segmen + OTP"| SPAN
     SPAN -->|"SP2D / SP2D-R & NTPN"| SAKTI
-    SAKTI -->|"Drop 1 PDF Bukti Cair (SPBy hal. 1 / Monitoring SP2D-BANK)"| DV
+    SAKTI -.->|"Arsip PDF SPBy / Monitoring SP2D-BANK (tanpa parse AI)"| GDR
     SPAN -->|"Dana LS (RKUN)"| BANK
     BANK -->|"Dana masuk rekening & PDF Transfer-Receipts"| PENERIMA
     BANK -.->|"Arsip PDF Transfer-Receipts (tanpa parse AI)"| GDR
@@ -197,15 +197,15 @@ flowchart LR
 | Sistem / Komponen | Data / Artefak Masuk (*Input*) | Data / Artefak Keluar (*Output*) | Format & Kanal Utama (*AS-IS* → *TO-BE*) | Pemilik / Aktor |
 |---|---|---|---|---|
 | **Sobat BPS & Master Pegawai (`GPP`)** | Pendaftaran mitra, Pakta Integritas, mutasi ASN | Master Mitra (`id_sobat`, NIK, status aktif, blacklist), Master Pegawai (NIP, pangkat/gol.). *(Rekening & NPWP tetap dikelola di GPP / SAKTI Supplier `Tipe 3/6`, bukan di Dokter V)* | Excel/Sheets manual → Impor tervalidasi & *audit log* di Dokter V | SDM / Admin Satker |
-| **Dokter V Core + Sipancong** | Pegawai/Mitra, `Kegiatan`, kuota translok, alokasi honor, Aturan 12 Jenis Belanja (*tanpa tabel POK*), Drop-PDF FP BOS & 1 bukti cair (`SPBy` hal. 1 / `Monitoring SP2D-BANK`) | **AS-IS:** ST, SPD, Visum, LPD AI, SPTJM, SPK, BAST, status Sipancong. **TO-BE (+):** **1× KAK Induk per Kegiatan**, Analisis Kebutuhan ringkas, SK KPA *(khusus Honor Mitra massal dinamis)*, **Daftar Nominatif bersih** (`Nama`, `NIP/ID Sobat`, `Bruto`, `PPh 21`, `Netto`), Kuitansi, Perincian Biaya, DPR, Non-Randis, *reminder* `521811`/`53xxxx` *(tanpa rekening/CSV 237/Batch CMS)* | PDF/Excel via Web UI Filament & REST API (`/api/v1/*`, `/api/pwa/*`); 1 gerbang verifikasi (PPSPM) | PJ, Operator, PPSPM, Bendahara |
+| **Dokter V Core + Sipancong** | Pegawai/Mitra, `Kegiatan`, kuota translok, alokasi honor, Aturan 12 Jenis Belanja (*tanpa tabel POK*), **Drop-PDF FP BOS** | **AS-IS:** ST, SPD, Visum, LPD AI, SPTJM, SPK, BAST, status Sipancong. **TO-BE (+):** **1× KAK Induk per Kegiatan**, Analisis Kebutuhan ringkas, SK KPA *(khusus Honor Mitra massal dinamis)*, **Daftar Nominatif bersih** (`Nama`, `NIP/ID Sobat`, `Bruto`, `PPh 21`, `Netto`), Kuitansi, Perincian Biaya, DPR, Non-Randis, *reminder* `521811`/`53xxxx`, **Klik Cair Massal Bendahara** (`CMS`/`LS`/`Tunai`) *(tanpa rekening/CSV 237/Batch CMS)* | PDF/Excel via Web UI Filament & REST API (`/api/v1/*`, `/api/pwa/*`); 1 gerbang substantif (PPSPM) | PJ, Operator, PPSPM, Bendahara |
 | **Dokter V PWA (`dokterv-pwa`)** | Jadwal ST/Matriks dari Dokter V, input kamera & GPS lapangan | **1 foto GPS + foto Visum** untuk `TRANSLOK [Biasa]`; ***geotagging* 4 titik** khusus **`JLN`/`524111`**; draf LPD; pengajuan pencairan *(tanpa OCR struk SPBU)* | Offline IndexedDB → Upload REST + S3 relay (foto PWA) | Pegawai / Mitra Pelaksana |
-| **AI Gateway (`ai.dvlpid.my.id`)** | Draf catatan harian, metadata Kegiatan/Jenis Belanja, **2 PDF saja** (FP BOS & 1 bukti cair), foto Visum | JSON terstruktur: LPD baku EYD, draf **1× KAK Induk** & Analisis Kebutuhan ringkas, hasil ekstraksi **FP BOS** (termasuk multi-FP) & **1 bukti cair** (`SPBy` hal. 1 / `Monitoring SP2D-BANK`), ***soft warning* Visum** *(bukan blokir keras)*, audit 6 checklist | HTTPS OpenAI-compatible JSON Schema (`v4.37.0`, 23 model Gemini) | Sistem otomatis (via `AIService`) |
+| **AI Gateway (`ai.dvlpid.my.id`)** | Draf catatan harian, metadata Kegiatan/Jenis Belanja, **1 PDF saja (FP BOS)**, foto Visum | JSON terstruktur: LPD baku EYD, draf **1× KAK Induk** & Analisis Kebutuhan ringkas, hasil ekstraksi **FP BOS** (termasuk multi-FP), ***soft warning* Visum** *(bukan blokir keras)*, audit 6 checklist | HTTPS OpenAI-compatible JSON Schema (`v4.37.0`, 23 model Gemini) | Sistem otomatis (via `AIService`) |
 | **Object Storage (`s3-core` RustFS)** | **Hanya foto lapangan PWA (Phase 012)** | *Signed preview* foto lapangan untuk LPD/verifikasi *(**bukan** tempat bundel SPJ pembayaran)* | S3 API privat + *signed URL* | Sistem otomatis |
 | **Backoffice Selindo (`BOS`)** | POK dari SAKTI, peserta/nominal/deskripsi, PDF Analisis Kebutuhan, data presensi/CKP | **Form Permintaan (FP)** + Lampiran Peserta, `No. FP`, `Detail FA`, status `Blok Presensi`, rekap uang makan/lembur, status revisi POK | Web `backoffice.bps.go.id` (Cetak PDF FP → *Drop-PDF* di *TO-BE*) | Operator BOS, PJ, PPK, Admin Anggaran |
 | **SiRUP / SPSE / Inaproc** | Rencana pengadaan dari DIPA/POK, spesifikasi/KAK, HPS | ID RUP, **Surat Pesanan** E-Purchasing, E-Kontrak, data monitoring **SiManDaRu** (API ISB ke BOS) | Web portal PBJ → PDF diunggah ke **folder Google Drive** | PPBJ, PPK, PJK |
 | **Gaji Web / GPP** | SK kepegawaian, KGB, data absensi & SPKL lembur | ADK GPP, Daftar Gaji/Tukin/Uang Makan/Lembur *(di luar modul Dokter V)* | File ADK → Impor ke Modul Komitmen SAKTI | PPABP / Operator Gaji |
-| **SAKTI Kemenkeu** | Data Supplier (`1/2/3/6`, termasuk rekening & NPWP), Kontrak/NRK, BAST, ADK GPP, Daftar Nominatif bersih, NTPN pajak | **SPBy + Kuitansi (5 hal.)**, **DRPP**, **SPP/SPM 16 Segmen**, status persediaan (`521811`) & BMN (`53xxxx`), LPJ Bendahara | Aplikasi web SAKTI → *Drop 1 PDF Bukti Cair* (`SPBy` hal. 1 / `Monitoring SP2D-BANK`) di *TO-BE* | Operator Komitmen/Bendahara/Pembayaran, PPK, PPSPM |
-| **SPAN / OMSPAN / KPPN & MPN DJP** | ADK SPM (bertanda tangan OTP PPSPM), *billing* pajak | **SP2D**, `Monitoring SP2D - BANK`, **NTPN** pajak, atau **Surat Retur SP2D** | Host-to-host SAKTI–SPAN & MPN; hanya `Monitoring SP2D - BANK` yang di-*drop* ke Dokter V | KPPN & Bank Persepsi |
+| **SAKTI Kemenkeu** | Data Supplier (`1/2/3/6`, termasuk rekening & NPWP), Kontrak/NRK, BAST, ADK GPP, Daftar Nominatif bersih, NTPN pajak | **SPBy + Kuitansi (5 hal.)**, **DRPP**, **SPP/SPM 16 Segmen**, status persediaan (`521811`) & BMN (`53xxxx`), LPJ Bendahara | Aplikasi web SAKTI → arsip PDF di **folder Google Drive** *(tanpa parse AI di Sipancong)* | Operator Komitmen/Bendahara/Pembayaran, PPK, PPSPM |
+| **SPAN / OMSPAN / KPPN & MPN DJP** | ADK SPM (bertanda tangan OTP PPSPM), *billing* pajak | **SP2D**, `Monitoring SP2D - BANK`, **NTPN** pajak, atau **Surat Retur SP2D** | Host-to-host SAKTI–SPAN & MPN; PDF hasil unduh diarsipkan di **folder Google Drive** | KPPN & Bank Persepsi |
 | **CMS Bank & Bank Operasional** | Instruksi SP2D (dari RKUN) atau transfer CMS (dari Bendahara) | Dana cair di rekening penerima sah & **PDF `Transfer-Receipts` / `IFT` / `Kliring`** | Web Corporate Banking (BRI/Mandiri) → arsip PDF di **folder Google Drive** | Bendahara & Bank |
 | **Google Drive (Arsip SPJ Tunggal)** | PDF digital hasil generator Dokter V + slot upload PDF (`Surat Pesanan`, `Laporan INDA`, `Notulensi`, `Rekap BBM`, `Transfer-Receipts`, scan TTD basah bila ada) | **1 Link folder Google Drive** tertaut di Sipancong (**tetap dipakai di *TO-BE*** sesuai permintaan Bendahara; opsional auto-create folder via API di masa depan) | *AS-IS:* scan raksasa manual → *TO-BE:* PDF digital bersih & terstruktur dalam 1 link GDrive | PJ / Pengaju |
 
@@ -247,7 +247,7 @@ flowchart LR
 | **13** | **Data Pengadaan / Kontrak (`SiRUP`, `SPSE`, `SiManDaRu`, `NRK`)** | **SiRUP / SPSE / SAKTI Komitmen** | **Awal tahun** (RUP) + **ad-hoc** (revisi DIPA / *addendum*) + **per paket** | Perubahan pagu DIPA, ganti penyedia, *addendum* jangka waktu/nilai kontrak | Kontrak tanpa NRK/Surat Pesanan gagal bayar atau menjadi temuan PPSPM/BPK | Simpan PDF Surat Pesanan/E-Kontrak/NRK di **folder Google Drive** sebagai prasyarat checklist PBJ sebelum PPSPM |
 | **14** | **Tarif & Bukti Pajak (`PPh 21/22/23`, `PPN`, `SSP`, `NTPN`)** | **DJP / MPN / SAKTI Bendahara** | **Per transaksi** (pungut/setor) + **bulanan** (masa) + **ad-hoc** (UU/PMK pajak) | Perubahan tarif TER/PPh 21/PPN, perubahan status NPWP penyedia (tarif beda bila non-NPWP) | SPP/GUP tertahan jika **NTPN** belum direkam di SAKTI; kurang/lebih potong pajak | Parameter tarif pajak di `settings` berversi; checklist **SSP/NTPN** wajib untuk akun kena pajak *(NPWP rekanan tetap di SAKTI)* |
 | **15** | **Aturan Operasional & Kebijakan Internal** | **Pengaturan Dokter V** & Surat Menkeu/Sestama | **Ad-hoc / per periode** (terutama TW IV akhir tahun) | Perubahan `ppk_instant_auto_approve`, aturan batas **1 bulan + SPTJM**, *cut-off* langkah strategis akhir tahun | Mengubah alur approval, memicu `T8`/dispensasi, atau mengaktifkan blokir akhir tahun | Kelola lewat menu `Pengaturan` & `config/dokter_v.php` (bukan *hardcode*); catat riwayat perubahan |
-| **16** | **Status Pencairan, `SP2D`, & Retur SP2D** | **SPAN / KPPN** & **CMS Bank** | **Harian / per gelombang**; Retur **ad-hoc** | Transfer CMS sukses, KPPN terbitkan SP2D, atau bank menolak rekening (Retur SP2D → **SP2D-R**) | Berkas tetap menggantung "Belum Cair" di Dokter V; risiko hangus bila Retur lewat *cut-off* akhir tahun | **Drop 1 PDF bukti cair (`SPBy` hal. 1 atau `Monitoring SP2D - BANK`)** otomatis memutakhirkan status ke `Cair` (Retur diubah ke `Retur` + ditangani di SAKTI/KPPN) |
+| **16** | **Status Pencairan, `SP2D`, & Retur SP2D** | **SPAN / KPPN** & **CMS Bank** | **Harian / per gelombang**; Retur **ad-hoc** | Transfer CMS sukses, KPPN terbitkan SP2D, atau bank menolak rekening (Retur SP2D → **SP2D-R**) | Berkas tetap menggantung "Belum Cair" di Dokter V; salah ketik tahun pada `tanggal_pembayaran` (terjadi 1× di 2025: `2027-04-02`) | **Klik Cair Massal Bendahara** (`Sudah CMS`/`Sudah LS`/`Sudah Tunai` + validasi tanggal ≤ hari ini) yang sudah **99–100% hidup**, otomatis sinkron ke Matriks/ST; PDF `SPBy`/`SP2D-BANK`/`Transfer-Receipts` cukup diarsipkan di GDrive *(tanpa parser nomor `SPBy`/`SP2D`)* |
 
 ---
 
@@ -436,7 +436,7 @@ Jika transfer SP2D gagal masuk ke rekening penerima (salah nomor rekening, nama 
 
 ## 6. Bagian 3 — Alur Usulan (*TO-BE* Minimal-Klik & Pegawai-Baru-Proof) per Kasus
 
-Prinsip desain *TO-BE*: **Single Entry at Source + Anti-Redundansi (*Sweet Spot* 6 Fitur Inti)** — pegawai cukup memilih **1 dari 12 Jenis Belanja** (tanpa tabel POK di Dokter V). Data mengalir ringkas dari **Dokter V (Aturan 12 Jenis Belanja / Matriks / Honor) → BOS (Cek Saldo & Cetak FP) → Sipancong (Drop-PDF FP BOS, 1 Link Google Drive, 1 Gerbang PPSPM) → SAKTI (menggunakan Daftar Nominatif bersih, tanpa duplikasi rekening) → Auto-Cair lewat Drop 1 PDF bukti cair**.
+Prinsip desain *TO-BE*: **Single Entry at Source + Anti-Redundansi (*Sweet Spot* 5–6 Fitur Inti, berbasis bukti DB 2025–2026)** — pegawai cukup memilih **1 dari 12 Jenis Belanja** (tanpa tabel POK di Dokter V). Data mengalir ringkas dari **Dokter V (Aturan 12 Jenis Belanja / Matriks / Honor) → BOS (Cek Saldo & Cetak FP) → Sipancong (Drop-PDF FP BOS, 1 Link Google Drive, 1 Gerbang PPSPM) → SAKTI (menggunakan Daftar Nominatif bersih, tanpa duplikasi rekening) → Klik Cair Massal Bendahara (`CMS`/`LS`/`Tunai`) yang sudah terbukti 99–100% jalan**.
 
 > [!IMPORTANT] **Keputusan Arsitektur Terkunci (*Anti-Redundansi* — Opsi B + 9 Pemangkasan)**
 > Agar tidak menimbun *integration debt* dan *input debt*, item berikut **sengaja dipangkas/dibatasi** dari ruang lingkup *TO-BE*:
@@ -451,10 +451,10 @@ Prinsip desain *TO-BE*: **Single Entry at Source + Anti-Redundansi (*Sweet Spot*
 > | **K5** | **Vision Verifier = *soft warning* saja; hapus OCR Struk SPBU** | Kondisi foto Visum lapangan (cahaya/sudut/blur) tidak boleh memblokir *submit*; `Rekap BBM` tetap tabel manual/upload PDF. |
 > | **K6** | **Geotagging 4 titik (PMK 119/2023) khusus `JLN` / `524111`** | Untuk `TRANSLOK [Biasa]` (`524113`), cukup **1 foto lapangan ber-GPS** (+ foto Visum). |
 > | **K7** | **Tanpa modul/integrasi khusus `BMN (53xxxx)`, `Gaji/Lembur (51xxxx)`, & `Outsourcing (522191)`** | Cukup checklist/banner pengingat di Sipancong (`521811` Persediaan, `53xxxx` Aset Tetap SAKTI). |
-> | **K8** | **Drop-PDF AI dibatasi hanya 2 PDF** | (1) **PDF FP BOS** (termasuk multi-FP) & (2) **1 PDF bukti cair** (`SPBy` hal. 1 atau `Monitoring SP2D - BANK`). **Jangan** buat parser untuk 6 varian PDF SAKTI (`SPP16SEG`/`SPM16SEG`, dll.). |
-> | **K9** | **Pangkas *dead fields* & hindari *double approval* PPK di Sipancong** | Jadikan opsional/hapus `jenis_dokumen_id` (`NULL` di 100% dari 676 baris 2026); sederhanakan 7 opsi `status_pembayaran_id` → `Proses` / `Cair` / `Retur`; pertahankan **1 gerbang substantif (PPSPM)** di Sipancong. |
+> | **K8** | **Drop-PDF AI dibatasi hanya 1 PDF (`FP BOS`) — hapus parser bukti cair (`SPBy`/`SP2D-BANK`)** | Audit DB 2025–2026 (1.251 baris): `No. FP` & `Detail FA` dipakai **100%**, sedangkan `jenis_dokumen_id` & `nomor_dokumen` (`SPM`/`SPBY`) **`0/676` (mati 1,5 tahun sejak 23 Jun 2025)**. **Klik Cair Massal Bendahara** sudah **99–100% hidup** (Mei–Okt 2026). File `SPBy`/`SP2D-BANK`/`Transfer-Receipts` cukup disimpan di folder GDrive. |
+> | **K9** | **Pangkas *dead fields* & *role* redundan di Sipancong (berbasis audit DB 2025–2026)** | Hapus/opsionalkan `jenis_dokumen_id` & `nomor_dokumen` (`0%` 2026), **`nominal_dibayarkan`/`nominal_dikembalikan`** (`0` selisih di 654 baris cair 2025–2026 — otomatis `= nominal_pengajuan`), `tanggapan_pengaju_ke_ppk`/`bendahara` (`0`–`1` baris), & **`Spatie MediaLibrary`** (`0` file). Pangkas 7 opsi `status_pembayaran_id` → **3 opsi nyata** (`Sudah CMS`, `Sudah LS`, `Sudah Tunai`; kode `3/4/5/6` = `0` di 2026). Pertahankan **1 gerbang substantif (PPSPM)** + **tombol Cair Massal Bendahara** (98,9% klik massal; validasi `tanggal_pembayaran <= hari ini` + opsional default `kirim_wa = true`). |
 
-### 3.1 Kasus 1 (*To-Be*): Honor Mitra (`521213`) s.d. Daftar Nominatif Bersih & Auto-Cair
+### 3.1 Kasus 1 (*To-Be*): Honor Mitra (`521213`) s.d. Daftar Nominatif Bersih & Cair Massal
 
 ```mermaid
 flowchart TD
@@ -463,14 +463,14 @@ flowchart TD
     TA3 --> TA4["BOS: Cek saldo POK & pakai Paket Siap-BOS -> Cetak PDF FP -> Drop PDF FP BOS ke Dokter V"]
     TA4 --> TA5["Dokter V: AI ekstrak No. FP (multi-FP)/Detail FA/Uraian/Nominal + Tautan 1 Link GDrive + AI Audit 6/6 -> Auto-Sipancong"]
     TA5 --> TA6["PPSPM (1 Gerbang Substantif): 1-Klik Setujui -> Berkas diserahkan ke Bendahara/SAKTI"]
-    TA6 --> TA7["SAKTI/KPPN: Proses bayar (rekening tetap di Supplier Tipe 6 / CMS) -> Drop 1 PDF Bukti Cair (SPBy hal. 1 / SP2D-BANK) -> Auto-Cair"]
+    TA6 --> TA7["SAKTI/KPPN: Proses bayar (rekening di Supplier Tipe 6 / CMS) -> Arsip SPBy/SP2D di GDrive -> Bendahara Klik Cair Massal (CMS/LS) + Auto-WA"]
 ```
 
-- **Reduksi Klik:** Operator Dokter V **3 klik** (pilih Jenis Belanja → Generate Paket Honor & Nominatif bersih → Drop PDF FP); Operator BOS **2 klik**; **1 link Google Drive** dipakai sebagai arsip tunggal; status Sipancong otomatis berubah ke `Cair` begitu 1 PDF bukti cair di-*drop*. *(Pengelolaan nomor rekening mitra tetap di SAKTI `Supplier Tipe 6` / CMS Bank.)*
+- **Reduksi Klik:** Operator Dokter V **3 klik** (pilih Jenis Belanja → Generate Paket Honor & Nominatif bersih → Drop PDF FP); Operator BOS **2 klik**; **1 link Google Drive** sebagai arsip tunggal; Bendahara tetap memakai **Klik Cair Massal** (`Sudah CMS` / `Sudah LS` + tanggal tervalidasi, yang otomatis menutup status di Sipancong & hulu serta mengirim WA bila aktif). *(Tidak perlu meng-drop ratusan PDF bukti cair ke Sipancong.)*
 
 ---
 
-### 3.2 Kasus 2 (*To-Be*): Translok (`524113`) s.d. Daftar Nominatif Bersih & Auto-Cair
+### 3.2 Kasus 2 (*To-Be*): Translok (`524113`) s.d. Daftar Nominatif Bersih & Cair Massal
 
 ```mermaid
 flowchart TD
@@ -480,14 +480,14 @@ flowchart TD
     TB4 --> TB5["Pasca: Gunakan 1x KAK Induk + Analisis Kebutuhan ringkas 1 hal. + Kuitansi, Nominatif bersih, Non-Randis, SPTJM"]
     TB5 --> TB6["BOS: Cek saldo POK & salin Paket Siap-BOS -> Upload Analisis Kebutuhan -> Cetak FP -> Drop PDF FP BOS"]
     TB6 --> TB7["Dokter V: AI ekstrak No. FP/Detail FA/Uraian/Nominal + 1 Link GDrive + AI Audit 6/6 -> Auto-Sipancong -> PPSPM (1 Gerbang)"]
-    TB7 --> TB8["Bendahara/SAKTI: Bayar UP/SPBy & CMS -> Drop 1 PDF Bukti Cair (SPBy hal. 1 / SP2D-BANK) -> Status otomatis Cair"]
+    TB7 --> TB8["Bendahara/SAKTI: Bayar UP/SPBy & CMS -> Arsip SPBy/bukti tf di GDrive -> Klik Cair Massal (CMS/Tunai) -> Status ST & Matriks otomatis Dicairkan"]
 ```
 
-- **Reduksi Klik:** Pegawai cukup **3 klik** di PWA (1 foto GPS + Visum + draf LPD, *tanpa* 4-titik geo dan *tanpa* blokir keras Vision AI); PJ **2 klik** (Generate Paket SPJ + Drop PDF FP); PPSPM **1 klik**; Bendahara cukup meng-*drop* `SPBy` hal. 1 agar status Matriks Translok, ST, dan Sipancong serentak menjadi `Cair`. *(Foto lapangan PWA tetap disimpan di `s3-core` Phase 012, sedangkan bundel SPJ tetap di **1 link Google Drive**.)*
+- **Reduksi Klik:** Pegawai cukup **3 klik** di PWA (1 foto GPS + Visum + draf LPD, *tanpa* 4-titik geo dan *tanpa* blokir keras Vision AI); PJ **2 klik** (Generate Paket SPJ + Drop PDF FP); PPSPM **1 klik**; Bendahara memakai **Klik Cair Massal** (`Sudah CMS`/`Sudah Tunai` + tanggal) sehingga status Matriks Translok, ST, dan Sipancong serentak menjadi `Dicairkan`. *(Foto lapangan PWA tetap disimpan di `s3-core` Phase 012, sedangkan bundel SPJ tetap di **1 link Google Drive**.)*
 
 ---
 
-### 3.3 Kasus 3 (*To-Be*): Perjalanan Dinas / Jalan (`JLN`) s.d. Daftar Nominatif Bersih & Auto-Cair
+### 3.3 Kasus 3 (*To-Be*): Perjalanan Dinas / Jalan (`JLN`) s.d. Daftar Nominatif Bersih & Cair Massal
 
 ```mermaid
 flowchart TD
@@ -497,7 +497,7 @@ flowchart TD
     TC4 --> TC5["Pasca: Bukti Tiket/Hotel/BBM diunggah ke GDrive (C2) atau auto-DPR (C1) + LPD AI"]
     TC5 --> TC6["Pasca: 1-Klik Generate Kuitansi, Perincian Biaya (UH + Transport/BBM 1:10 + 30% Hotel), DPR, Non-Randis (No. SPD)"]
     TC6 --> TC7["BOS Guardrail: Checklist Pilih Moda Transportasi -> Blok Presensi -> Drop PDF FP BOS -> 1 Link GDrive"]
-    TC7 --> TC8["Sipancong: AI Audit 6/6 -> PPSPM (1 Gerbang) -> SAKTI/KPPN (LS) -> Drop Monitoring SP2D-BANK -> Auto-Cair"]
+    TC7 --> TC8["Sipancong: AI Audit 6/6 -> PPSPM (1 Gerbang) -> SAKTI/KPPN (LS) -> Arsip SP2D di GDrive -> Klik Cair Massal (Sudah LS) -> Status ST otomatis Dicairkan"]
 ```
 
 ---
@@ -508,7 +508,7 @@ flowchart TD
 |---|---|---|
 | **4. Pengajar (INNAS/INDA) & Narasumber** | **Drop generator Laporan INDA** (~15×/thn, format Pusdiklat) → cukup slot upload PDF di **folder Google Drive** (+ tautan template opsional). Tetap pakai Nominatif bersih PPh 21 & 1× KAK Induk. | Checklist **SSP Pajak** sebelum masuk PPSPM; rekening tetap di SAKTI. |
 | **5. Honor Tim / Pengelola Anggaran & Pokja** | **SK KPA Tahunan** diunggah **1×/tahun sebagai PDF referensi** (tidak digenerate dinamis); generator **Daftar Nominatif bersih** bulanan cukup 1 klik *Clone Bulan Lalu*. | Tanpa rekening & tanpa ekspor `CSV SPP 237` (dikelola langsung di SAKTI `Supplier Tipe 3`). |
-| **6. Penggantian Responden & Paket Data** | Generator **Daftar Penerima / Tanda Terima Responden** & **Nominatif Paket Data** + Kuitansi F4 dari daftar sampel/petugas kegiatan. | Tanpa ekspor `Batch CMS`; pencairan lewat UP/`SPBy` SAKTI lalu *drop* `SPBy` hal. 1. |
+| **6. Penggantian Responden & Paket Data** | Generator **Daftar Penerima / Tanda Terima Responden** & **Nominatif Paket Data** + Kuitansi F4 dari daftar sampel/petugas kegiatan. | Tanpa ekspor `Batch CMS`; pencairan lewat UP/`SPBy` SAKTI, arsip GDrive, & **Klik Cair Massal** (`Sudah CMS`/`Sudah Tunai`). |
 | **7. Paket Meeting / Pelatihan Hotel (`524114`)** | 1 kegiatan Pelatihan Hotel menghasilkan **ST Bersama Peserta**, **Daftar Hadir**, **Nominatif bersih Uang Saku/Transport**, & **1× KAK Induk**. `Surat Pesanan`/SPK dari INAPROC cukup diunggah ke GDrive. | Pemisahan 2 pengajuan Sipancong: **Tagihan Hotel (`SPP 111`)** vs **Hak Peserta (`231`/`237`)**. |
 | **8. Persediaan ATK/CS & Percetakan (`521811`/`521211`)** | **Drop generator `Surat Pesanan`** (sudah terbit dari Katalog Elektronik/INAPROC → slot upload PDF di GDrive). Tetap ada **PBJ Guardrail** nilai (`≤10jt` Nota, `≤50jt` Kuitansi, `>50jt` SPK). | Banner pengingat keras di Sipancong: **"Akun `521811`: WAJIB Pendetailan Modul Persediaan SAKTI setelah BAST!"** |
 | **9. Konsumsi Rapat (`521211`)** | **Drop generator `Notulensi Rapat`** (di luar *core scope* → slot upload PDF di GDrive). Pertahankan checklist **Undangan**, **Daftar Hadir Asli**, **Foto Konsumsi**, KTP/NPWP katering, & auto-hitung PPh 23 (2%). | Paket `SPBy` + pengingat rekam **NTPN PPh 23** di Modul Bendahara SAKTI. |
@@ -540,11 +540,11 @@ flowchart TD
 | 14 | **Surat Pernyataan Non-Randis** | 2, 3 | ❌ Manual di Word | **Generator Baru** (auto No. ST / No. SPD) |
 | 15 | **Surat Pesanan / Rekap BBM / Laporan INDA / Notulensi** | 4, 7, 8, 9, 10 | ❌ Manual | **Dipangkas dari generator** → **slot upload PDF di folder GDrive** (`Rekap BBM` manual, `Surat Pesanan` dari INAPROC, template opsional) |
 | 16 | **Bundel Folder Bukti Dukung** | 1–11 | ❌ GDrive manual + scan raksasa | **Tetap 1 Link Google Drive** (permintaan Bendahara; opsional auto-folder API di masa depan) — *bukan* `s3-core` |
-| 17 | **Form Permintaan (FP) & Lampiran** | 1–11 | 🔁 Cetak dari BOS | **Drop PDF FP BOS (Parser #1)** → ekstrak `No. FP` (multi-FP), `Detail FA`, `Uraian`, `Nominal`, `Tgl Surat` |
+| 17 | **Form Permintaan (FP) & Lampiran** | 1–11 | 🔁 Cetak dari BOS | **Drop PDF FP BOS (Parser tunggal)** → ekstrak `No. FP` (multi-FP), `Detail FA`, `Uraian`, `Nominal`, `Tgl Surat` |
 | 18 | **CSV Lampiran Rekening `SPP 237` SAKTI** | 1, 3, 4, 5, 7 | ❌ Susun manual di Excel | **Di luar scope *TO-BE*** (rekening tidak disimpan di Dokter V; tetap di SAKTI `Supplier Tipe 3/6`) |
 | 19 | **Batch Transfer CMS Bank** | 1, 2, 4, 6, 8–10 | ❌ Input manual di CMS | **Di luar scope *TO-BE*** (tetap dikelola langsung di CMS Bank) |
-| 20 | **SPBy + Kuitansi SAKTI & NTPN Pajak** | 2, 6, 8–10 | 🔁 Cetak dari SAKTI | **Drop PDF `SPBy` hal. 1 (Parser #2A)** → auto-update status `Cair` |
-| 21 | **SPP/SPM 16 Segmen & Monitoring SP2D** | 1, 3, 4, 5, 7, 11, 12 | 🔁 Cetak dari SAKTI/OMSPAN | **Hanya `Monitoring SP2D - BANK` (Parser #2B)** → auto-`Cair` *(tanpa parse 6 varian PDF SAKTI)* |
+| 20 | **SPBy + Kuitansi SAKTI & NTPN Pajak** | 2, 6, 8–10 | 🔁 Cetak dari SAKTI | **Arsip PDF di folder Google Drive** *(tanpa parse AI; status cair lewat Klik Cair Massal Bendahara)* |
+| 21 | **SPP/SPM 16 Segmen & Monitoring SP2D** | 1, 3, 4, 5, 7, 11, 12 | 🔁 Cetak dari SAKTI/OMSPAN | **Arsip PDF di folder Google Drive** *(tanpa parse AI — `jenis_dokumen_id`/`nomor_dokumen` terbukti mati 1,5 tahun di DB)* |
 | 22 | **Transfer-Receipts (Bukti TF CMS/Bank)** | 1–11 | 🔁 Unduh dari CMS Bank | **Arsip PDF di folder Google Drive** *(tidak diparse AI)* |
 
 ### 4.2 Pemanfaatan Gateway `ai.dvlpid.my.id` (`v4.37.0`, 23 Model Gemini)
@@ -553,7 +553,7 @@ flowchart TD
 |---|---|---|---|
 | **LPD Polish (Harian & Periodik)** | ✅ Aktif ([AIService.php](../app/Services/AIService.php)) | Dipertahankan + mode **LPD Kolektif ST Bersama** | `gemini-3.8-flash` / `default-low` |
 | **Generator 1× KAK Induk & Analisis Kebutuhan ringkas** | ❌ Baru | Menyusun 1× KAK Induk per `Kegiatan` & Analisis Kebutuhan 1 hal. *(tanpa Notulensi Rapat / Laporan INDA)* | `gemini-3.8-flash` / `gemini-4-hydrogen` |
-| **Drop-PDF Parser (Hanya 2 PDF!)** | ❌ Baru | **(1) FP BOS** (`no_fp` incl. multi-FP, `detail_fa`, `uraian`, `nominal`, `tgl_surat`) & **(2) 1 Bukti Cair** (`SPBy` hal. 1 atau `Monitoring SP2D-BANK`) — *tanpa 6 varian PDF SAKTI* | `gemini-3.8-flash` (multimodal PDF) |
+| **Drop-PDF Parser (Hanya 1 PDF: FP BOS!)** | ❌ Baru | **FP BOS** (`no_fp` incl. multi-FP, `detail_fa`, `uraian`, `nominal`, `tgl_surat`) — *tanpa parser `SPBy`/`SP2D` maupun 6 varian PDF SAKTI* | `gemini-3.8-flash` (multimodal PDF) |
 | **Vision Verifier (*Soft Warning* Visum saja)** | ❌ Baru | Cek kelengkapan TTD/cap/jabatan/nama responden pada foto Visum sebagai **peringatan lunak** *(tidak memblokir submit; tanpa OCR struk SPBU)* | `gemini-4-hydrogen` / `gemini-3.8-flash` |
 | **Pre-Flight SPJ Auditor (6 Checklist Sipancong)** | ❌ Baru | Cross-check nominal FP vs Nominatif vs Kuitansi vs tanggal ST sebelum PPSPM | `gemini-4-argon` / `gemini-4-neon` |
 | **Copilot Pegawai Baru (`aina-wa`)** | Opsional | Panduan langkah BOS/Sipancong/SAKTI berbasis KB Backoffice Selindo & aturan 12 kasus | `aina` (`aina.dvlpid.my.id`) |
@@ -567,13 +567,13 @@ flowchart TD
 1. **Rule-Driven Guardrail (12 Jenis Belanja — *Zero POK Table*):** Pegawai baru cukup memilih 1 dari 12 jenis belanja (tanpa risiko saldo POK basi di Dokter V). Sistem otomatis mengunci Tipe Form BOS, status `Blok Presensi`, aturan PBJ (`≤10jt`/`≤50jt`/`>50jt`), dan banner pengingat pendetailan Modul Persediaan (`521811`) / Aset Tetap (`53xxxx`) di SAKTI.
 2. **Status Stepper "Langkah Anda Berikutnya":** Setiap pengajuan menampilkan posisi persis hingga cair (termasuk pengingat batas 5 hari kerja pasca-BAST dan batas 1 bulan perjadin), sementara **geotagging 4 titik** hanya diwajibkan pada `JLN` / `524111`.
 3. **Pre-Flight Gatekeeper (*Soft Warning*) sebelum PPSPM:** Kesalahan klasik (diktum SK, nama responden Visum, selisih Nominatif, kurang Rekap BBM/Surat Pesanan) diperingatkan secara lunak sebelum dikirim ke PPSPM — tanpa menghalangi unggahan foto lapangan pedesaan.
-4. **Sipancong Ramping & 1 Gerbang Verifikasi (PPSPM):** Nonaktifkan/opsionalkan `jenis_dokumen_id` (`NULL` pada 100% dari 676 baris TA 2026), pangkas 7 opsi `status_pembayaran_id` menjadi **`Proses` → `Cair` / `Retur`**, dan pertahankan **1 gerbang substantif (PPSPM)** tanpa *double approval* PPK di Sipancong. *(Pencegahan Retur SP2D tetap ditangani langsung di SAKTI Supplier `Tipe 3/6` & CMS Bank.)*
+4. **Sipancong Ramping & 1 Gerbang Substantif (PPSPM):** Pangkas seluruh *dead fields* berbasis audit DB 2025–2026 (`jenis_dokumen_id` & `nomor_dokumen` yang `0%` di 2026, `nominal_dibayarkan`/`nominal_dikembalikan` yang `0` selisih selama 2 tahun, `tanggapan_pengaju_ke_ppk`/`bendahara`, dan `MediaLibrary` yang `0` file); pangkas 7 opsi `status_pembayaran_id` menjadi **3 opsi nyata (`Sudah CMS`, `Sudah LS`, `Sudah Tunai`)**; pertahankan **1 gerbang substantif (PPSPM)** + **tombol Cair Massal Bendahara** (dengan validasi `tanggal_pembayaran <= hari ini` & opsional default `kirim_wa = true`). *(Pencegahan Retur SP2D tetap di SAKTI Supplier `Tipe 3/6` & CMS Bank.)*
 
-### 5.2 Roadmap Implementasi Bertahap (*Sweet Spot* 6 Fitur Inti)
+### 5.2 Roadmap Implementasi Bertahap (*Sweet Spot* Berbasis Bukti DB 2025–2026)
 
 | Tahap | Target Waktu | Ruang Lingkup Prioritas | Dampak Langsung |
 |---|---|---|---|
-| **Tahap 1 — Quick Wins** | **Awal Januari 2027** *(sebelum puncak Februari)* | 1. Relasi Hulu (Matriks/Honor/ST) → Hilir (Sipancong) + pembersihan Sipancong (`jenis_dokumen_id` opsional, `status_pembayaran_id` → `Proses`/`Cair`/`Retur`, 1 gerbang PPSPM).<br>2. Generator **Daftar Nominatif bersih** (`Nama`, `NIP/ID Sobat`, `Bruto`, `PPh 21`, `Netto` — *tanpa rekening/NPWP*), **Kuitansi**, & **Non-Randis**.<br>3. **Drop-PDF Parser (`ai.dvlpid.my.id`) khusus 2 PDF:** FP BOS (termasuk multi-FP) & 1 bukti cair (`SPBy` hal. 1 / `Monitoring SP2D-BANK`). | Menghapus *double-entry* Sipancong & menutup alur status cair tanpa beban integrasi rekening |
+| **Tahap 1 — Quick Wins** | **Awal Januari 2027** *(sebelum puncak Februari)* | 1. Relasi Hulu (Matriks/Honor/ST) → Hilir (Sipancong) + pembersihan Sipancong (hapus/opsionalkan `jenis_dokumen_id`, `nomor_dokumen`, `nominal_dibayarkan`/`dikembalikan`, `tanggapan_ppk`/`bendahara`; `status_pembayaran_id` → **3 opsi: `Sudah CMS`/`Sudah LS`/`Sudah Tunai`**; validasi `tanggal_pembayaran <= hari ini`; sinkron Klik Cair Massal ke hulu + opsional default `kirim_wa = true`).<br>2. Generator **Daftar Nominatif bersih** (`Nama`, `NIP/ID Sobat`, `Bruto`, `PPh 21`, `Netto` — *tanpa rekening/NPWP*), **Kuitansi**, & **Non-Randis**.<br>3. **Drop-PDF Parser (`ai.dvlpid.my.id`) khusus 1 PDF: FP BOS** (termasuk multi-FP). | Menghapus *double-entry* Sipancong & memangkas seluruh fitur mati ≥ 1 tahun |
 | **Tahap 2 — Aturan 12 Kasus & Artefak Inti** | **Akhir Januari 2027** | 1. **Tabel Aturan 12 Jenis Belanja** (*Zero POK Table*) + *Guardrail* `TRANSLOK vs JLN`, `Blok Presensi`, & banner `521811` / `53xxxx` *(tanpa modul khusus BMN/Gaji/Outsourcing)*.<br>2. **1× KAK Induk per `Kegiatan`** (AI), **Analisis Kebutuhan ringkas 1 hal.**, **SK KPA + Lampiran 1** *(khusus Honor Mitra massal dinamis)*, **Perincian Biaya**, & **DPR**.<br>3. **Tetap 1 Link Google Drive** (permintaan Bendahara; opsional auto-folder API) + slot upload PDF untuk `Surat Pesanan`, `Laporan INDA`, `Notulensi Rapat`, & `Rekap BBM`. | Seluruh 12 kasus terkelola rapi tanpa duplikasi POK, tanpa *dual-storage*, dan tanpa generator volume rendah |
 | **Tahap 3 — Field Capture & Soft Guardrails** | **Februari 2027+** | 1. **Geotagging 4 titik (PMK 119/2023) khusus `JLN`/`524111`** (`TRANSLOK [Biasa]` cukup 1 foto GPS + Visum; foto PWA di `s3-core` Phase 012).<br>2. **AI Vision Verifier (*soft warning*)** foto Visum *(tanpa blokir keras & tanpa OCR struk SPBU)*.<br>3. **AI Pre-Flight Audit 6/6** sebelum PPSPM & Copilot Aina WA *(opsional)*. | Penolakan PPSPM turun tajam saat puncak SPKRT & Susenas 2027 tanpa menghambat kerja lapangan |
 
