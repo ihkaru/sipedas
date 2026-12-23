@@ -7,11 +7,16 @@ use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Sipancong\AturanJenisBelanja;
 use App\Models\Sipancong\Pengajuan;
+use App\Supports\Constants;
 use App\Supports\PembayaranConstants;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Aggregator O(1) query untuk halaman Pusat Kendali Progres Survei End-to-End (Phase 015).
+ *
+ * Memisahkan secara jujur antara:
+ * - Progres Tahapan (Pra-Kegiatan -> Saat Kegiatan -> Pasca-Kegiatan, 0..5 tahap).
+ * - Progres Pencairan (hanya dihitung dari pengajuan Sipancong yang cair / total pengajuan).
  */
 class RangkaianProgressService
 {
@@ -19,6 +24,7 @@ class RangkaianProgressService
      * @return array{
      *     manmit: KegiatanManmit,
      *     has_kak_induk: bool,
+     *     kak_is_ai: bool,
      *     honors: list<array<string, mixed>>,
      *     sub_kegiatans: list<array<string, mixed>>,
      *     pengajuan_by_case: list<array<string, mixed>>,
@@ -29,8 +35,21 @@ class RangkaianProgressService
      *         ppspm_count: int,
      *         bendahara_count: int,
      *         perlu_perbaikan_count: int,
-     *         progress_percent: int
+     *         progress_percent: int,
+     *         stages_done: int,
+     *         stages_total: int,
+     *         st_total: int,
+     *         st_dikumpulkan: int,
+     *         st_dicairkan: int
      *     },
+     *     links: array<string, string>,
+     *     phases: list<array{
+     *         key: string,
+     *         label: string,
+     *         subtitle: string,
+     *         status: string,
+     *         steps: list<array<string, mixed>>
+     *     }>,
      *     steps: list<array{no: int, label: string, status: string, detail: string}>,
      *     next_actions: list<array{label: string, description: string, url: string, color: string}>
      * }
@@ -38,6 +57,26 @@ class RangkaianProgressService
     public function for(KegiatanManmit $manmit): array
     {
         $hasKakInduk = is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang']);
+        $kakIsAi = $hasKakInduk && ! empty($manmit->kak_induk_json['sumber_ai']);
+
+        $links = [
+            'kak_pdf' => route('keuangan.kak-induk.rangkaian', ['manmit' => $manmit->id]),
+            'create_honor' => url('/a/honors/create?'.http_build_query(['kegiatan_manmit_id' => $manmit->id])),
+            'create_kegiatan' => url('/a/kegiatans/create?'.http_build_query(['kegiatan_manmit_id' => $manmit->id])),
+            'create_translok' => url('/a/kegiatans/create?'.http_build_query([
+                'kegiatan_manmit_id' => $manmit->id,
+                'has_translok' => 1,
+            ])),
+            'ajukan_fp' => url('/a/pembayaran/pengajuans?'.http_build_query([
+                'action' => 'ajukan',
+                'kegiatan_manmit_id' => $manmit->id,
+            ])),
+            'tab_perbaikan' => url('/a/pembayaran/pengajuans?activeTab=Perlu+Perbaikan'),
+            'tab_ppspm' => url('/a/pembayaran/pengajuans?activeTab=PPSPM'),
+            'tab_bendahara' => url('/a/pembayaran/pengajuans?activeTab=Bendahara'),
+            'tab_selesai' => url('/a/pembayaran/pengajuans?activeTab=Selesai'),
+            'integrasi_manmit' => url('/a/integrasi-manmit'),
+        ];
 
         // 1. Honor + count alokasi (1 query)
         $honorModels = Honor::query()
@@ -46,16 +85,23 @@ class RangkaianProgressService
             ->withSum('alokasiHonors', 'total_honor')
             ->get();
 
-        $honors = $honorModels->map(fn (Honor $h): array => [
-            'id' => $h->id,
-            'jabatan' => $h->jabatan,
-            'jenis_honor' => $h->jenis_honor,
-            'alokasi_count' => (int) ($h->alokasi_honors_count ?? 0),
-            'total_honor' => (float) ($h->alokasi_honors_sum_total_honor ?? 0),
-            'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf']),
-            'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx']),
-            'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id]),
-        ])->all();
+        $totalMitraHonor = 0;
+        $honors = $honorModels->map(function (Honor $h) use (&$totalMitraHonor): array {
+            $alokasiCount = (int) ($h->alokasi_honors_count ?? 0);
+            $totalMitraHonor += $alokasiCount;
+
+            return [
+                'id' => $h->id,
+                'jabatan' => $h->jabatan,
+                'jenis_honor' => $h->jenis_honor,
+                'alokasi_count' => $alokasiCount,
+                'total_honor' => (float) ($h->alokasi_honors_sum_total_honor ?? 0),
+                'edit_url' => url("/a/honors/{$h->id}/edit"),
+                'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf']),
+                'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx']),
+                'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id]),
+            ];
+        })->all();
 
         // 2. Sub-kegiatan + count ST per status (2 queries, O(1))
         $kegiatanModels = Kegiatan::query()
@@ -80,19 +126,24 @@ class RangkaianProgressService
         }
 
         $totalSt = 0;
+        $totalStDikumpulkan = 0;
         $totalStDicairkan = 0;
-        $subKegiatans = $kegiatanModels->map(function (Kegiatan $k) use ($stCountsByKeg, &$totalSt, &$totalStDicairkan): array {
+        $subKegiatans = $kegiatanModels->map(function (Kegiatan $k) use ($stCountsByKeg, &$totalSt, &$totalStDikumpulkan, &$totalStDicairkan): array {
             $dist = $stCountsByKeg[$k->id] ?? [];
             $count = (int) ($k->penugasans_count ?? 0);
-            $cair = (int) ($dist['DICAIRKAN'] ?? 0);
-            $kumpul = (int) ($dist['DIKUMPULKAN'] ?? 0);
+            $cair = (int) ($dist[Constants::STATUS_PENGAJUAN_DICAIRKAN] ?? 0);
+            $kumpul = (int) ($dist[Constants::STATUS_PENGAJUAN_DIKUMPULKAN] ?? 0);
             $totalSt += $count;
+            $totalStDikumpulkan += $kumpul;
             $totalStDicairkan += $cair;
+
+            $jenisLabel = $k->jenis_surat_tugas_default
+                ?: ($k->has_translok ? 'Translok (NON_SPPD)' : 'Belum diatur');
 
             return [
                 'id' => $k->id,
                 'nama' => $k->nama,
-                'jenis_surat_tugas_default' => $k->jenis_surat_tugas_default ?? 'LEGACY',
+                'jenis_surat_tugas_default' => $jenisLabel,
                 'has_translok' => (bool) $k->has_translok,
                 'st_total' => $count,
                 'st_dikumpulkan' => $kumpul,
@@ -179,48 +230,147 @@ class RangkaianProgressService
         }
 
         $totalPengajuan = $pengajuans->count();
+        // Jujur: progres pencairan hanya dihitung dari pengajuan yang benar-benar cair
         $progressPercent = $totalPengajuan > 0
             ? (int) round(($cairCount / $totalPengajuan) * 100)
-            : ($hasKakInduk ? 20 : 0);
+            : 0;
+
+        $step1Done = $hasKakInduk;
+        $step2Done = ! empty($honors) || $totalSt > 0;
+        $step3Done = $totalPengajuan > 0;
+        $step4Done = $totalPengajuan > 0 && $ppspmCount === 0 && $revisiCount === 0;
+        $step5Done = $totalPengajuan > 0 && $cairCount === $totalPengajuan;
 
         $steps = [
             [
                 'no' => 1,
                 'label' => 'Persiapan (KAK Induk)',
-                'status' => $hasKakInduk ? 'done' : 'pending',
-                'detail' => $hasKakInduk ? '1× KAK Induk tersedia' : 'Belum dibuat (1 klik)',
+                'status' => $step1Done ? 'done' : 'pending',
+                'detail' => $hasKakInduk
+                    ? ($kakIsAi ? 'KAK Induk siap (draf AI)' : 'KAK Induk siap (standar)')
+                    : 'Belum dibuat — klik Buat KAK Induk (AI)',
             ],
             [
                 'no' => 2,
                 'label' => 'Pelaksanaan (Honor / ST)',
-                'status' => (! empty($honors) || $totalSt > 0) ? 'done' : 'pending',
-                'detail' => count($honors).' honor · '.count($subKegiatans).' sub-keg · '.$totalSt.' ST',
+                'status' => $step2Done ? 'done' : ((! empty($subKegiatans)) ? 'active' : 'pending'),
+                'detail' => count($honors).' honor ('.$totalMitraHonor.' mitra) · '.count($subKegiatans).' sub-keg · '.$totalSt.' ST',
             ],
             [
                 'no' => 3,
-                'label' => 'Pemberkasan (Nominatif/AK/GDrive)',
-                'status' => $totalPengajuan > 0 ? 'done' : 'pending',
-                'detail' => $totalPengajuan.' pengajuan bertaut',
+                'label' => 'Pemberkasan (Drop FP BOS)',
+                'status' => $step3Done ? 'done' : 'pending',
+                'detail' => $totalPengajuan > 0 ? "{$totalPengajuan} pengajuan bertaut" : 'Belum ada pengajuan FP BOS',
             ],
             [
                 'no' => 4,
                 'label' => 'Verifikasi PPSPM',
-                'status' => ($totalPengajuan > 0 && $ppspmCount === 0 && $revisiCount === 0) ? 'done' : ($ppspmCount > 0 ? 'active' : 'pending'),
-                'detail' => $ppspmCount.' menunggu PPSPM',
+                'status' => $step4Done ? 'done' : ($ppspmCount > 0 || $revisiCount > 0 ? 'active' : 'pending'),
+                'detail' => $ppspmCount > 0
+                    ? "{$ppspmCount} menunggu PPSPM"
+                    : ($revisiCount > 0 ? "{$revisiCount} perlu perbaikan" : ($step4Done ? 'Semua lolos PPSPM' : 'Menunggu pengajuan')),
             ],
             [
                 'no' => 5,
                 'label' => 'Cair Massal Bendahara',
-                'status' => ($totalPengajuan > 0 && $cairCount === $totalPengajuan) ? 'done' : ($bendaharaCount > 0 ? 'active' : 'pending'),
-                'detail' => "{$cairCount}/{$totalPengajuan} cair · {$bendaharaCount} siap cair",
+                'status' => $step5Done ? 'done' : ($bendaharaCount > 0 ? 'active' : 'pending'),
+                'detail' => $totalPengajuan > 0
+                    ? "{$cairCount}/{$totalPengajuan} cair · {$bendaharaCount} siap cair"
+                    : 'Belum ada berkas siap cair',
             ],
         ];
 
-        $nextActions = $this->buildNextActions($manmit, $hasKakInduk, $ppspmCount, $bendaharaCount, $revisiCount);
+        $stagesDone = count(array_filter($steps, static fn (array $s): bool => $s['status'] === 'done'));
+
+        $phases = [
+            [
+                'key' => 'pra',
+                'label' => 'Fase 1 · Pra-Kegiatan',
+                'subtitle' => 'Siapkan payung kegiatan sebelum tim turun lapangan',
+                'status' => ($step1Done && (! empty($honors) || ! empty($subKegiatans))) ? 'done' : (($step1Done || ! empty($honors) || ! empty($subKegiatans)) ? 'active' : 'pending'),
+                'steps' => [
+                    [
+                        'title' => '1. KAK Induk (1× pakai ulang)',
+                        'status' => $step1Done ? 'done' : 'pending',
+                        'hint' => $hasKakInduk
+                            ? ($kakIsAi ? 'Sudah dibuat dengan AI. Dapat dicetak ulang kapan saja atau diperbarui.' : 'Draf standar tersedia. Bisa di-generate ulang dengan AI.')
+                            : 'Dibuat sekali untuk semua pengajuan di bawah survei ini.',
+                        'action_type' => 'kak_ai',
+                        'action_label' => $hasKakInduk ? 'Buat Ulang via AI' : 'Generate KAK (AI)',
+                        'secondary_url' => $hasKakInduk ? $links['kak_pdf'] : null,
+                        'secondary_label' => $hasKakInduk ? 'Cetak PDF' : null,
+                    ],
+                    [
+                        'title' => '2. Komponen Honor Mitra (bila ada)',
+                        'status' => ! empty($honors) ? 'done' : 'pending',
+                        'hint' => ! empty($honors)
+                            ? count($honors).' komponen honor · '.$totalMitraHonor.' alokasi mitra.'
+                            : 'Lewati jika kegiatan hanya memakai pegawai/translok.',
+                        'url' => $links['create_honor'],
+                        'action_label' => '+ Tambah Honor Mitra',
+                    ],
+                    [
+                        'title' => '3. Sub-Kegiatan & Surat Tugas',
+                        'status' => ! empty($subKegiatans) ? 'done' : 'pending',
+                        'hint' => ! empty($subKegiatans)
+                            ? count($subKegiatans).' sub-kegiatan tertaut ke rangkaian ini.'
+                            : 'Buat sub-kegiatan untuk menerbitkan ST / jadwal translok.',
+                        'url' => $links['create_translok'],
+                        'action_label' => '+ Buat Sub-Kegiatan',
+                    ],
+                ],
+            ],
+            [
+                'key' => 'saat',
+                'label' => 'Fase 2 · Saat Kegiatan',
+                'subtitle' => 'Pantau penugasan lapangan, pengumpulan laporan & alokasi mitra',
+                'status' => ($step2Done && ($totalSt === 0 || $totalStDikumpulkan > 0 || $totalStDicairkan > 0)) ? 'active' : ($step2Done ? 'active' : 'pending'),
+                'steps' => [
+                    [
+                        'title' => 'Pelaksanaan & Laporan ST',
+                        'status' => ($totalSt > 0 && ($totalStDikumpulkan + $totalStDicairkan) === $totalSt) ? 'done' : ($totalSt > 0 ? 'active' : 'pending'),
+                        'hint' => $totalSt > 0
+                            ? "{$totalSt} ST terbit · {$totalStDikumpulkan} dikumpulkan · {$totalStDicairkan} dicairkan."
+                            : 'Belum ada ST. Buka sub-kegiatan untuk menambah petugas & ST.',
+                        'url' => ! empty($subKegiatans) ? $subKegiatans[0]['edit_url'] : $links['create_kegiatan'],
+                        'action_label' => ! empty($subKegiatans) ? 'Buka Sub-Kegiatan' : '+ Buat Sub-Kegiatan',
+                    ],
+                ],
+            ],
+            [
+                'key' => 'pasca',
+                'label' => 'Fase 3 · Pasca-Kegiatan & Pencairan',
+                'subtitle' => 'Cetak berkas otomatis, drop 1 PDF FP BOS, lolos PPSPM & cair massal',
+                'status' => $step5Done ? 'done' : (($step3Done || $ppspmCount > 0 || $bendaharaCount > 0) ? 'active' : 'pending'),
+                'steps' => [
+                    [
+                        'title' => '4. Pengajuan Sipancong (Drop FP BOS)',
+                        'status' => $step3Done ? 'done' : 'pending',
+                        'hint' => $totalPengajuan > 0
+                            ? "{$totalPengajuan} pengajuan bertaut senilai Rp ".number_format($totalNominal, 0, ',', '.').'.'
+                            : 'Unggah 1 PDF FP BOS dari BOS agar No. FP, Detail FA, Uraian & Nominal terisi otomatis.',
+                        'url' => $links['ajukan_fp'],
+                        'action_label' => '+ Ajukan FP BOS',
+                    ],
+                    [
+                        'title' => '5. Verifikasi PPSPM & Cair Bendahara',
+                        'status' => $step5Done ? 'done' : (($ppspmCount > 0 || $bendaharaCount > 0) ? 'active' : 'pending'),
+                        'hint' => $totalPengajuan > 0
+                            ? "{$revisiCount} perbaikan · {$ppspmCount} PPSPM · {$bendaharaCount} siap cair · {$cairCount} cair."
+                            : 'Setelah pengajuan masuk, proses berlanjut di 1 gerbang PPSPM lalu cair massal Bendahara.',
+                        'url' => $bendaharaCount > 0 ? $links['tab_bendahara'] : ($ppspmCount > 0 ? $links['tab_ppspm'] : $links['tab_selesai']),
+                        'action_label' => $bendaharaCount > 0 ? 'Buka Tab Bendahara' : ($ppspmCount > 0 ? 'Buka Tab PPSPM' : 'Buka Daftar Pengajuan'),
+                    ],
+                ],
+            ],
+        ];
+
+        $nextActions = $this->buildNextActions($manmit, $hasKakInduk, ! empty($honors), ! empty($subKegiatans), $ppspmCount, $bendaharaCount, $revisiCount, $links);
 
         return [
             'manmit' => $manmit,
             'has_kak_induk' => $hasKakInduk,
+            'kak_is_ai' => $kakIsAi,
             'honors' => $honors,
             'sub_kegiatans' => $subKegiatans,
             'pengajuan_by_case' => array_values($grouped),
@@ -232,30 +382,65 @@ class RangkaianProgressService
                 'bendahara_count' => $bendaharaCount,
                 'perlu_perbaikan_count' => $revisiCount,
                 'progress_percent' => $progressPercent,
+                'stages_done' => $stagesDone,
+                'stages_total' => count($steps),
+                'st_total' => $totalSt,
+                'st_dikumpulkan' => $totalStDikumpulkan,
+                'st_dicairkan' => $totalStDicairkan,
             ],
+            'links' => $links,
+            'phases' => $phases,
             'steps' => $steps,
             'next_actions' => $nextActions,
         ];
     }
 
     /**
+     * @param  array<string, string>  $links
      * @return list<array{label: string, description: string, url: string, color: string}>
      */
     private function buildNextActions(
         KegiatanManmit $manmit,
         bool $hasKakInduk,
+        bool $hasHonors,
+        bool $hasSubKegiatans,
         int $ppspmCount,
         int $bendaharaCount,
-        int $revisiCount
+        int $revisiCount,
+        array $links
     ): array {
         $actions = [];
 
         if (! $hasKakInduk) {
             $actions[] = [
-                'label' => 'Generate 1× KAK Induk (AI)',
-                'description' => 'Buat 1 kali dan pakai ulang untuk seluruh pengajuan di bawah survei ini.',
-                'url' => route('keuangan.kak-induk.rangkaian', ['manmit' => $manmit->id]),
+                'label' => '1. Buat 1× KAK Induk (AI)',
+                'description' => 'Pra-kegiatan: susun KAK induk sekali untuk dipakai ulang di seluruh pengajuan.',
+                'url' => $links['kak_pdf'],
                 'color' => 'primary',
+            ];
+        }
+
+        if (! $hasHonors && ! $hasSubKegiatans) {
+            $actions[] = [
+                'label' => '2. Tambah Sub-Kegiatan / ST',
+                'description' => 'Pra-kegiatan: buat sub-kegiatan (translok/perjadin) dengan tautan otomatis ke survei ini.',
+                'url' => $links['create_translok'],
+                'color' => 'info',
+            ];
+            $actions[] = [
+                'label' => '2b. Tambah Honor Mitra',
+                'description' => 'Opsional bila survei membayar honor pendataan/pengolahan mitra.',
+                'url' => $links['create_honor'],
+                'color' => 'gray',
+            ];
+        }
+
+        if ($revisiCount > 0) {
+            $actions[] = [
+                'label' => "Tindak Lanjuti {$revisiCount} Pengajuan Perbaikan",
+                'description' => 'Lengkapi berkas di folder Google Drive lalu tanggapi di Sipancong.',
+                'url' => $links['tab_perbaikan'],
+                'color' => 'danger',
             ];
         }
 
@@ -263,7 +448,7 @@ class RangkaianProgressService
             $actions[] = [
                 'label' => "Tinjau {$ppspmCount} Berkas di PPSPM",
                 'description' => 'Satu-satunya gerbang pemeriksaan substantif di Sipancong.',
-                'url' => url('/a/pembayaran/pengajuans?activeTab=PPSPM'),
+                'url' => $links['tab_ppspm'],
                 'color' => 'warning',
             ];
         }
@@ -272,17 +457,8 @@ class RangkaianProgressService
             $actions[] = [
                 'label' => "Cairkan Massal ({$bendaharaCount} Berkas)",
                 'description' => 'Pilih Sudah CMS / Sudah LS / Sudah Tunai + tanggal cair.',
-                'url' => url('/a/pembayaran/pengajuans?activeTab=Bendahara'),
+                'url' => $links['tab_bendahara'],
                 'color' => 'success',
-            ];
-        }
-
-        if ($revisiCount > 0) {
-            $actions[] = [
-                'label' => "Tindak Lanjuti {$revisiCount} Pengajuan Perbaikan",
-                'description' => 'Lengkapi berkas di folder Google Drive lalu tanggapi di Sipancong.',
-                'url' => url('/a/pembayaran/pengajuans?activeTab=Perlu+Perbaikan'),
-                'color' => 'danger',
             ];
         }
 
@@ -290,10 +466,7 @@ class RangkaianProgressService
             $actions[] = [
                 'label' => '+ Ajukan via Drop PDF FP BOS',
                 'description' => 'Unggah FP BOS agar No. FP, Detail FA, Uraian & Nominal terisi otomatis.',
-                'url' => url('/a/pembayaran/pengajuans?'.http_build_query([
-                    'action' => 'ajukan',
-                    'kegiatan_manmit_id' => $manmit->id,
-                ])),
+                'url' => $links['ajukan_fp'],
                 'color' => 'info',
             ];
         }

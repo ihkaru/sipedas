@@ -105,12 +105,39 @@ class Phase015RangkaianProgressHubTest extends TestCase
         $this->assertTrue($data['has_kak_induk']);
         $this->assertCount(1, $data['honors']);
         $this->assertCount(1, $data['sub_kegiatans']);
+        $this->assertSame(1, $data['sub_kegiatans'][0]['st_dikumpulkan']);
+        $this->assertSame(1, $data['summary']['st_dikumpulkan']);
         $this->assertCount(2, $data['pengajuan_by_case']);
         $this->assertSame(2, $data['summary']['total_pengajuan']);
         $this->assertSame(1, $data['summary']['cair_count']);
         $this->assertSame(1, $data['summary']['ppspm_count']);
         $this->assertSame(50, $data['summary']['progress_percent']);
+        $this->assertSame(['pra', 'saat', 'pasca'], array_column($data['phases'], 'key'));
+        $this->assertStringContainsString('kegiatan_manmit_id=IMK', $data['links']['create_honor']);
+        $this->assertStringContainsString('kegiatan_manmit_id=IMK', $data['links']['create_translok']);
+        $this->assertStringNotContainsString('LEGACY', $data['sub_kegiatans'][0]['jenis_surat_tugas_default']);
         $this->assertNotEmpty($data['next_actions']);
+    }
+
+    public function test_blank_day_zero_rangkaian_shows_honest_zero_percent_even_with_kak(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'DAYZERO',
+            'nama' => 'Survei Day Zero',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+        ]);
+
+        $fresh = app(RangkaianProgressService::class)->for($manmit);
+        $this->assertSame(0, $fresh['summary']['progress_percent']);
+        $this->assertSame(0, $fresh['summary']['stages_done']);
+        $this->assertSame(5, $fresh['summary']['stages_total']);
+
+        $manmit->update(['kak_induk_json' => ['latar_belakang' => 'Ada KAK', 'sumber_ai' => true]]);
+        $withKak = app(RangkaianProgressService::class)->for($manmit->fresh());
+        $this->assertSame(0, $withKak['summary']['progress_percent']);
+        $this->assertSame(1, $withKak['summary']['stages_done']);
+        $this->assertTrue($withKak['kak_is_ai']);
     }
 
     public function test_suggest_rangkaian_links_command_dry_run_and_apply(): void

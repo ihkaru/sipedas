@@ -6,6 +6,7 @@ use App\Filament\Resources\KegiatanManmitResource;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Sipancong\Pengajuan;
+use App\Services\Keuangan\KakDanAnalisisService;
 use App\Services\Rangkaian\RangkaianProgressService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -34,26 +35,53 @@ class ProgressRangkaian extends Page
 
     public function getTitle(): string
     {
-        return "Progress End-to-End: {$this->record->nama}";
+        return "Alur End-to-End: {$this->record->nama}";
     }
 
     public function refreshProgress(): void
     {
+        $this->record->refresh();
         $this->progress = app(RangkaianProgressService::class)->for($this->record);
+    }
+
+    public function generateKakAi(): void
+    {
+        $force = (bool) ($this->progress['has_kak_induk'] ?? false);
+        $kak = app(KakDanAnalisisService::class)->ensureKakInduk($this->record, $force, true);
+        $this->refreshProgress();
+
+        if (! empty($kak['sumber_ai'])) {
+            Notification::make()
+                ->success()
+                ->title('KAK Induk dibuat dengan AI')
+                ->body('Draf siap dicetak PDF dan dipakai ulang di seluruh pengajuan rangkaian ini.')
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->warning()
+            ->title('KAK Induk dibuat dengan draf standar')
+            ->body('Layanan AI sedang tidak merespons, sehingga draf standar BPS disimpan agar proses tidak terhenti.')
+            ->send();
     }
 
     protected function getHeaderActions(): array
     {
+        $hasKak = (bool) ($this->progress['has_kak_induk'] ?? false);
+
         return [
-            Action::make('generate_kak')
-                ->label($this->progress['has_kak_induk'] ?? false ? 'Cetak KAK Induk' : 'Buat 1× KAK Induk (AI)')
+            Action::make('kak_action')
+                ->label($hasKak ? 'Cetak KAK Induk' : 'Generate KAK Induk (AI)')
                 ->icon('heroicon-o-document-text')
                 ->color('primary')
-                ->url(route('keuangan.kak-induk.rangkaian', ['manmit' => $this->record->id]))
-                ->openUrlInNewTab(),
+                ->url($hasKak ? route('keuangan.kak-induk.rangkaian', ['manmit' => $this->record->id]) : null)
+                ->openUrlInNewTab($hasKak)
+                ->action($hasKak ? null : fn () => $this->generateKakAi()),
 
             Action::make('tautkan_legacy')
-                ->label('Tautkan Kegiatan / Pengajuan Lama')
+                ->label('Tautkan Data Lama')
                 ->icon('heroicon-o-link')
                 ->color('gray')
                 ->form([
@@ -102,7 +130,7 @@ class ProgressRangkaian extends Page
                 }),
 
             Action::make('ajukan_fp')
-                ->label('+ Ajukan via Drop PDF FP BOS')
+                ->label('+ Ajukan FP BOS')
                 ->icon('heroicon-o-paper-airplane')
                 ->color('success')
                 ->url(url('/a/pembayaran/pengajuans?'.http_build_query([

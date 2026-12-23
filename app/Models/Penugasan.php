@@ -93,7 +93,7 @@ class Penugasan extends Model
     protected function isMitra(): Attribute
     {
         return Attribute::make(
-            get: fn (mixed $value, array $attributes) => (bool) $attributes['id_sobat'],
+            get: fn (mixed $value, array $attributes) => (bool) ($attributes['id_sobat'] ?? null),
         );
     }
 

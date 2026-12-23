@@ -10,6 +10,24 @@ class CreateKegiatan extends CreateRecord
 {
     protected static string $resource = KegiatanResource::class;
 
+    protected function afterFill(): void
+    {
+        $prefill = [];
+        $manmitId = request()->query('kegiatan_manmit_id');
+        if (is_string($manmitId) && trim($manmitId) !== '') {
+            $prefill['kegiatan_manmit_id'] = trim($manmitId);
+        }
+
+        $hasTranslok = request()->query('has_translok');
+        if ($hasTranslok !== null && $hasTranslok !== '') {
+            $prefill['has_translok'] = filter_var($hasTranslok, FILTER_VALIDATE_BOOL);
+        }
+
+        if ($prefill !== []) {
+            $this->form->fill(array_merge($this->data ?? [], $prefill));
+        }
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data['id'] = Kegiatan::generateUniqueSlug((string) ($data['nama'] ?? 'kegiatan'));
