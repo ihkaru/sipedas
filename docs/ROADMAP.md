@@ -46,10 +46,10 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-010/README.md](roadmap/phase-010/README.md) |
 | **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-011/README.md](roadmap/phase-011/README.md) |
 | **012** | `PLN-P012` | *(Dicadangkan)* Foto-First S3 Inbox PWA (`/api/pwa/field-photos*`) | Backend live | Handoff | `IN_PROGRESS` | [pwa-handoff/README.md](pwa-handoff/README.md) |
-| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | Tahap 1 (`P0`, Awal Jan 2027) | 3 Modul | `PROPOSED` | [phase-013/README.md](roadmap/phase-013/README.md) |
-| **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | Tahap 2 (`P1`, Akhir Jan 2027) | 3 Modul | `PROPOSED` | [phase-014/README.md](roadmap/phase-014/README.md) |
-| **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | Setelah 013–014 (`P1`, Feb 2027) | 2 Modul | `PROPOSED` | [phase-015/README.md](roadmap/phase-015/README.md) |
-| **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | Tahap 3 (`P2`, Feb 2027+) | 2 Modul | `PROPOSED` | [phase-016/README.md](roadmap/phase-016/README.md) |
+| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | Tahap 1 (`P0`, Awal Jan 2027) | 3 Modul | `IN_PROGRESS` | [phase-013/README.md](roadmap/phase-013/README.md) |
+| **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | Tahap 2 (`P1`, Akhir Jan 2027) | 3 Modul | `IN_PROGRESS` | [phase-014/README.md](roadmap/phase-014/README.md) |
+| **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | Setelah 013–014 (`P1`, Feb 2027) | 2 Modul | `IN_PROGRESS` | [phase-015/README.md](roadmap/phase-015/README.md) |
+| **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | Tahap 3 (`P2`, Feb 2027+) | 2 Modul | `IN_PROGRESS` | [phase-016/README.md](roadmap/phase-016/README.md) |
 
 ---
 

@@ -2,7 +2,7 @@
 
 > [!NOTE] **Metadata Fase**
 > - **ID Rencana**: `PLN-P013`
-> - **Status**: `PROPOSED`
+> - **Status**: `IN_PROGRESS`
 > - **Prioritas Eksekusi**: `P0` — Tahap 1 *Quick Wins* (target awal Januari 2027, sebelum puncak Februari)
 > - **Prasyarat**: `PLN-P011` (dan selaras dengan `Phase 012` S3 foto PWA yang dicadangkan di `docs/pwa-handoff/`)
 > - **Dokumen Induk**: [Roadmap Pengembangan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md) | [Alur Pembayaran End-to-End](../../ALUR_PEMBAYARAN_END_TO_END.md)

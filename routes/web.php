@@ -7,6 +7,7 @@ use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
 use App\Http\Controllers\ExcelExportController;
 use App\Http\Controllers\HonorTemplateController;
+use App\Http\Controllers\KeuanganDocumentController;
 use App\Http\Controllers\ManmitExtensionController;
 use App\Http\Controllers\MitraTemplateController;
 use App\Http\Controllers\PdfController;
@@ -64,6 +65,26 @@ Route::middleware('auth')->group(function () {
         ->name('download.template.alokasi-honor');
     Route::get('/download/manmit-extension', [ManmitExtensionController::class, 'download'])
         ->name('download.manmit-extension');
+
+    // Generator Artefak Keuangan (Phase 013 & Phase 014)
+    Route::get('/keuangan/nominatif/honor/{honor}', [KeuanganDocumentController::class, 'nominatifHonor'])
+        ->name('keuangan.nominatif.honor');
+    Route::get('/keuangan/nominatif/kegiatan/{kegiatan}', [KeuanganDocumentController::class, 'nominatifKegiatan'])
+        ->name('keuangan.nominatif.kegiatan');
+    Route::get('/keuangan/kuitansi/kegiatan/{kegiatan}', [KeuanganDocumentController::class, 'kuitansiKegiatan'])
+        ->name('keuangan.kuitansi.kegiatan');
+    Route::get('/keuangan/non-randis/penugasan/{penugasan}', [KeuanganDocumentController::class, 'nonRandisPenugasan'])
+        ->name('keuangan.non-randis.penugasan');
+    Route::get('/keuangan/kak-induk/rangkaian/{manmit}', [KeuanganDocumentController::class, 'kakIndukRangkaian'])
+        ->name('keuangan.kak-induk.rangkaian');
+    Route::get('/keuangan/analisis-kebutuhan/kegiatan/{kegiatan}', [KeuanganDocumentController::class, 'analisisKebutuhanKegiatan'])
+        ->name('keuangan.analisis-kebutuhan.kegiatan');
+    Route::get('/keuangan/sk-kpa/honor/{honor}', [KeuanganDocumentController::class, 'skKpaHonor'])
+        ->name('keuangan.sk-kpa.honor');
+    Route::get('/keuangan/perincian-biaya/penugasan/{penugasan}', [KeuanganDocumentController::class, 'perincianPenugasan'])
+        ->name('keuangan.perincian-biaya.penugasan');
+    Route::get('/keuangan/dpr/penugasan/{penugasan}', [KeuanganDocumentController::class, 'dprPenugasan'])
+        ->name('keuangan.dpr.penugasan');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');

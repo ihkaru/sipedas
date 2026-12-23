@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -74,6 +75,8 @@ class Honor extends Model
 
     /**
      * Relasi: Satu Honor hanya dimiliki oleh satu KegiatanManmit.
+     *
+     * @return BelongsTo<KegiatanManmit, $this>
      */
     public function kegiatanManmit(): BelongsTo
     {
@@ -124,7 +127,10 @@ class Honor extends Model
             'tanggal_akhir_kegiatan' => $data['tanggal_akhir_kegiatan'],
         ]);
     }
-    public function alokasiHonors()
+    /**
+     * @return HasMany<AlokasiHonor, $this>
+     */
+    public function alokasiHonors(): HasMany
     {
         return $this->hasMany(AlokasiHonor::class, 'honor_id');
     }

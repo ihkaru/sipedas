@@ -48,7 +48,11 @@ class Kegiatan extends Model
     {
         return $this->belongsTo(Pegawai::class,"pj_kegiatan_id","nip");
     }
-    public function penugasans(){
+    /**
+     * @return HasMany<Penugasan, $this>
+     */
+    public function penugasans(): HasMany
+    {
         return $this->hasMany(Penugasan::class,"kegiatan_id","id");
     }
 

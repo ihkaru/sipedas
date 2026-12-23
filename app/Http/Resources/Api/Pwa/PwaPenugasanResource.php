@@ -39,6 +39,7 @@ class PwaPenugasanResource extends PenugasanApiResource
         $data['is_non_sppd'] = $penugasan->jenis_surat_tugas === Constants::NON_SPPD;
         $data['requires_visum'] = TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas, $hasTranslok);
         $data['requires_spd'] = TranslokDeepLinkService::requiresSpd((string) $penugasan->jenis_surat_tugas);
+        $data['geotag_policy'] = TranslokDeepLinkService::geotagPolicy((string) $penugasan->jenis_surat_tugas);
 
         if (isset($data['dokumen']['surat_tugas']) && is_array($data['dokumen']['surat_tugas'])) {
             $data['dokumen']['surat_tugas']['url_cetak_efektif'] = $isBersama

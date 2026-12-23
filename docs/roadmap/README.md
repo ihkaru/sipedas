@@ -85,10 +85,10 @@ docs/
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | [phase-010/README.md](phase-010/README.md) | 2 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | [phase-011/README.md](phase-011/README.md) | 2 Modul | Aktif (branch fitur) | `IN_PROGRESS` |
 | **012** | `PLN-P012` | *(Dicadangkan)* Foto-First S3 Inbox (`/api/pwa/field-photos*`) | [pwa-handoff/README.md](../pwa-handoff/README.md) | Backend live | Selesai (backend) | `IN_PROGRESS` |
-| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | [phase-013/README.md](phase-013/README.md) | 3 Modul | Tahap 1 (`P0`, Awal Jan 2027) | `PROPOSED` |
-| **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | [phase-014/README.md](phase-014/README.md) | 3 Modul | Tahap 2 (`P1`, Akhir Jan 2027) | `PROPOSED` |
-| **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | [phase-015/README.md](phase-015/README.md) | 2 Modul | Setelah 013–014 (`P1`, Feb 2027) | `PROPOSED` |
-| **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | [phase-016/README.md](phase-016/README.md) | 2 Modul | Tahap 3 (`P2`, Feb 2027+) | `PROPOSED` |
+| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | [phase-013/README.md](phase-013/README.md) | 3 Modul | Tahap 1 (`P0`, Awal Jan 2027) | `IN_PROGRESS` |
+| **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | [phase-014/README.md](phase-014/README.md) | 3 Modul | Tahap 2 (`P1`, Akhir Jan 2027) | `IN_PROGRESS` |
+| **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | [phase-015/README.md](phase-015/README.md) | 2 Modul | Setelah 013–014 (`P1`, Feb 2027) | `IN_PROGRESS` |
+| **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | [phase-016/README.md](phase-016/README.md) | 2 Modul | Tahap 3 (`P2`, Feb 2027+) | `IN_PROGRESS` |
 
 ---
 

@@ -98,6 +98,30 @@ class TranslokDeepLinkService
         return $jenisSuratTugas !== Constants::NON_SPPD || $hasTranslok === true;
     }
 
+    /**
+     * Kebijakan geotagging lapangan (Phase 016 - keputusan K6):
+     * - JLN / SPPD (memerlukan SPD) wajib 4 titik koordinat (PMK 119/2023).
+     * - TRANSLOK [Biasa] cukup 1 foto GPS lapangan + foto Visum.
+     *
+     * @return array{code: string, min_points: int, labels: list<string>}
+     */
+    public static function geotagPolicy(?string $jenisSuratTugas): array
+    {
+        if (self::requiresSpd($jenisSuratTugas)) {
+            return [
+                'code' => 'SPD_4_POINTS',
+                'min_points' => 4,
+                'labels' => ['berangkat', 'tiba', 'kegiatan', 'kembali'],
+            ];
+        }
+
+        return [
+            'code' => 'STANDARD_1_POINT',
+            'min_points' => 1,
+            'labels' => ['kegiatan'],
+        ];
+    }
+
     public static function requiresSpd(?string $jenisSuratTugas): bool
     {
         return $jenisSuratTugas !== Constants::NON_SPPD;

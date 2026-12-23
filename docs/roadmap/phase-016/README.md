@@ -2,7 +2,7 @@
 
 > [!NOTE] **Metadata Fase**
 > - **ID Rencana**: `PLN-P016`
-> - **Status**: `PROPOSED`
+> - **Status**: `IN_PROGRESS`
 > - **Prioritas Eksekusi**: `P2` — Tahap 3 (Februari 2027+, setelah [Fase 013](../phase-013/README.md) & [Fase 014](../phase-014/README.md))
 > - **Prasyarat**: `PLN-P011`, `Phase 012` (`field-photos` S3 PWA), `PLN-P014-001`
 > - **Dokumen Induk**: [Roadmap Pengembangan Dokter-V](../../ROADMAP.md) | [Katalog Roadmap](../README.md) | [Alur Pembayaran End-to-End](../../ALUR_PEMBAYARAN_END_TO_END.md)

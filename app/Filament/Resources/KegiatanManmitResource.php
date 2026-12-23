@@ -314,6 +314,11 @@ class KegiatanManmitResource extends Resource
                 //
             ])
             ->actions([
+                \Filament\Actions\Action::make('progress')
+                    ->label('Progress E2E')
+                    ->icon('heroicon-o-chart-bar-square')
+                    ->color('info')
+                    ->url(fn (KegiatanManmit $record): string => static::getUrl('progress', ['record' => $record])),
                 \Filament\Actions\ViewAction::make(),
                 \Filament\Actions\EditAction::make(),
                 \Filament\Actions\DeleteAction::make(),
@@ -339,6 +344,7 @@ class KegiatanManmitResource extends Resource
             'index' => Pages\ListKegiatanManmits::route('/'),
             'create' => Pages\CreateKegiatanManmit::route('/create'),
             'edit' => Pages\EditKegiatanManmit::route('/{record}/edit'),
+            'progress' => Pages\ProgressRangkaian::route('/{record}/progress'),
         ];
     }
 }

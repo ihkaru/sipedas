@@ -2,9 +2,12 @@
 
 namespace App\Models\Sipancong;
 
+use App\Models\Kegiatan;
+use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
@@ -14,6 +17,30 @@ class Pengajuan extends Model implements HasMedia
     use InteractsWithMedia;
     protected $table = 'sp_pengajuan';
     protected $guarded = [];
+
+    /**
+     * @return BelongsTo<KegiatanManmit, $this>
+     */
+    public function kegiatanManmit(): BelongsTo
+    {
+        return $this->belongsTo(KegiatanManmit::class, 'kegiatan_manmit_id', 'id');
+    }
+
+    /**
+     * @return BelongsTo<Kegiatan, $this>
+     */
+    public function kegiatan(): BelongsTo
+    {
+        return $this->belongsTo(Kegiatan::class, 'kegiatan_id', 'id');
+    }
+
+    /**
+     * @return BelongsTo<AturanJenisBelanja, $this>
+     */
+    public function aturanJenisBelanja(): BelongsTo
+    {
+        return $this->belongsTo(AturanJenisBelanja::class, 'jenis_belanja_kode', 'kode');
+    }
 
     public function pegawai()
     {

@@ -205,6 +205,10 @@ class PengajuanServices {
         $statusPembayaranId = $data['status_pembayaran_id'] ?? Constants::PEMBAYARAN_SUDAH_CMS;
         $tanggalPembayaran = $data['tanggal_pembayaran'] ?? now()->toDateString();
 
+        if (\Illuminate\Support\Carbon::parse($tanggalPembayaran)->isFuture()) {
+            throw new \InvalidArgumentException('Tanggal pembayaran tidak boleh di masa depan.');
+        }
+
         $query = Pengajuan::where('posisi_dokumen_id', Constants::POSISI_BENDAHARA)
             ->whereYear('created_at', $year)
             ->whereIn('status_pengajuan_ppk_id', [Constants::STATUS_DISETUJUI_TANPA_CATATAN, Constants::STATUS_DISETUJUI_DENGAN_CATATAN])
@@ -226,6 +230,9 @@ class PengajuanServices {
                 }
 
                 $record->save();
+                if (Constants::isSelesaiDibayar($statusPembayaranId)) {
+                    self::syncDisbursedToUpstream($record);
+                }
                 $processed++;
 
                 if ($sendNotification && Constants::isSelesaiDibayar($statusPembayaranId)) {
@@ -270,6 +277,10 @@ class PengajuanServices {
         $statusPembayaranId = $data['status_pembayaran_id'] ?? Constants::PEMBAYARAN_SUDAH_CMS;
         $tanggalPembayaran = $data['tanggal_pembayaran'] ?? now()->toDateString();
 
+        if (\Illuminate\Support\Carbon::parse($tanggalPembayaran)->isFuture()) {
+            throw new \InvalidArgumentException('Tanggal pembayaran tidak boleh di masa depan.');
+        }
+
         $query = Pengajuan::whereIn('id', $ids)
             ->where('posisi_dokumen_id', Constants::POSISI_BENDAHARA)
             ->whereIn('status_pengajuan_ppk_id', [Constants::STATUS_DISETUJUI_TANPA_CATATAN, Constants::STATUS_DISETUJUI_DENGAN_CATATAN])
@@ -291,6 +302,9 @@ class PengajuanServices {
                 }
 
                 $record->save();
+                if (Constants::isSelesaiDibayar($statusPembayaranId)) {
+                    self::syncDisbursedToUpstream($record);
+                }
                 $processed++;
 
                 if ($sendNotification && Constants::isSelesaiDibayar($statusPembayaranId)) {
@@ -413,6 +427,7 @@ class PengajuanServices {
             $last_pengajuan = Pengajuan::whereBetween("tanggal_pengajuan", [now()->startOfYear(), now()->endOfYear()])
                 ->orderBy('tanggal_pengajuan', "desc")->first();
 
+            unset($data['fp_bos_pdf_temp']);
             $data["nomor_pengajuan"] = ($last_pengajuan) ? $last_pengajuan->nomor_pengajuan + 1 : 1;
             $data["posisi_dokumen_id"] = Constants::POSISI_PPK;
             $data["nip_pengaju"] = auth()->user()->pegawai->nip;
@@ -705,11 +720,22 @@ class PengajuanServices {
     public static function pemrosesanBendahara(array $data, Pengajuan $record) {
         try {
             $statusPembayaranId = $data['status_pembayaran_id'] ?? null;
+            $tanggalPembayaran = $data['tanggal_pembayaran'] ?? now()->toDateString();
+
+            if (\Illuminate\Support\Carbon::parse($tanggalPembayaran)->isFuture()) {
+                Notification::make()->danger()->title("Tanggal pembayaran tidak boleh di masa depan.")->send();
+                return;
+            }
+
             if (Constants::isSelesaiDibayar($statusPembayaranId)) {
                 $data['posisi_dokumen_id'] = Constants::POSISI_SELESAI;
+                $data['nominal_dibayarkan'] = $data['nominal_dibayarkan'] ?? $record->nominal_pengajuan;
+                $data['nominal_dikembalikan'] = $data['nominal_dikembalikan'] ?? 0;
             } else {
                 $data['posisi_dokumen_id'] = Constants::POSISI_BENDAHARA;
             }
+
+            $data['tanggal_pembayaran'] = $tanggalPembayaran;
 
             $allowedAttributes = [
                 'status_pembayaran_id',
@@ -724,6 +750,7 @@ class PengajuanServices {
             $record->update($cleanData);
 
             if (Constants::isSelesaiDibayar($statusPembayaranId)) {
+                self::syncDisbursedToUpstream($record);
                 self::pemrosesanBendaharaNotifier($record);
             }
 
@@ -731,6 +758,33 @@ class PengajuanServices {
         } catch (Throwable $th) {
             Notification::make()->danger()->title("Gagal menyimpan status pembayaran: " . $th->getMessage())->send();
         }
+    }
+
+    /**
+     * Sinkronkan status cair ke Penugasan/Matriks hulu bila Sipancong terhubung ke `kegiatan_id`.
+     */
+    public static function syncDisbursedToUpstream(Pengajuan $record): int {
+        if (empty($record->kegiatan_id)) {
+            return 0;
+        }
+
+        return DB::table('riwayat_pengajuans')
+            ->whereIn('penugasan_id', function ($sub) use ($record) {
+                $sub->select('id')->from('penugasans')->where('kegiatan_id', $record->kegiatan_id);
+            })
+            ->where('status', \App\Supports\Constants::STATUS_PENGAJUAN_DIKUMPULKAN)
+            ->update([
+                'status' => \App\Supports\Constants::STATUS_PENGAJUAN_DICAIRKAN,
+                'tgl_pencairan' => $record->tanggal_pembayaran ?? now(),
+                'updated_at' => now(),
+            ]);
+    }
+
+    /**
+     * Default toggle kirim WA saat pencairan massal (diambil dari tabel settings).
+     */
+    public static function defaultKirimWa(): bool {
+        return (bool) Setting::get('sipancong_default_kirim_wa', false);
     }
 
     private static function pemrosesanBendaharaNotifier(Pengajuan $record) {
@@ -757,6 +811,9 @@ class PengajuanServices {
             $allowedAttributes = [
                 'nip_penanggung_jawab',
                 'sub_fungsi_id',
+                'kegiatan_manmit_id',
+                'kegiatan_id',
+                'jenis_belanja_kode',
                 'uraian_pengajuan',
                 'nomor_form_pembayaran',
                 'nomor_detail_fa',

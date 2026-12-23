@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Sipancong\Pengajuan;
 use App\Supports\Constants;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,6 +29,13 @@ class KegiatanManmit extends Model
         'jenis_kegiatan',
         'frekuensi_kegiatan',
         'template_kontrak',
+        'kak_induk_json',
+        'kak_induk_updated_at',
+    ];
+
+    protected $casts = [
+        'kak_induk_json' => 'array',
+        'kak_induk_updated_at' => 'datetime',
     ];
 
 
@@ -91,5 +99,13 @@ class KegiatanManmit extends Model
     public function alokasiHonors(): HasManyThrough
     {
         return $this->hasManyThrough(AlokasiHonor::class, Honor::class, 'kegiatan_manmit_id', 'honor_id', 'id', 'id');
+    }
+
+    /**
+     * @return HasMany<Pengajuan, $this>
+     */
+    public function pengajuans(): HasMany
+    {
+        return $this->hasMany(Pengajuan::class, 'kegiatan_manmit_id', 'id');
     }
 }

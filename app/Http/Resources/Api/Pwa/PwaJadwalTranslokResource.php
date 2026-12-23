@@ -93,6 +93,7 @@ class PwaJadwalTranslokResource extends JsonResource
                 'jenis_surat_tugas_label' => Constants::JENIS_SURAT_TUGAS_OPTIONS[$penugasan->jenis_surat_tugas] ?? $penugasan->jenis_surat_tugas,
                 'requires_visum' => TranslokDeepLinkService::requiresVisum((string) $penugasan->jenis_surat_tugas, $kegiatan?->has_translok),
                 'requires_spd' => TranslokDeepLinkService::requiresSpd((string) $penugasan->jenis_surat_tugas),
+                'geotag_policy' => TranslokDeepLinkService::geotagPolicy((string) $penugasan->jenis_surat_tugas),
                 'status' => $penugasanStatus,
                 'status_label' => $penugasanStatus ? (Constants::STATUS_PENGAJUAN_OPTIONS[$penugasanStatus] ?? $penugasanStatus) : null,
                 'tgl_mulai_tugas' => $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null,

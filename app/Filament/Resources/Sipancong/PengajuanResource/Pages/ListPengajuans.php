@@ -34,8 +34,18 @@ class ListPengajuans extends ListRecords {
             Action::make("ajukan")
                 ->label("Ajukan Pembayaran")
                 ->icon("heroicon-o-paper-airplane")
-                ->modalHeading("Pengajuan Pembayaran")
+                ->modalHeading("Pengajuan Pembayaran (Drop PDF FP BOS / Manual)")
                 ->form(PengajuanForms::pengajuanPembayaran())
+                ->mountUsing(function (\Filament\Schemas\Schema $form): void {
+                    $prefill = array_filter([
+                        'kegiatan_manmit_id' => request()->query('kegiatan_manmit_id'),
+                        'kegiatan_id' => request()->query('kegiatan_id'),
+                        'jenis_belanja_kode' => request()->query('jenis_belanja_kode'),
+                    ], static fn ($v): bool => $v !== null && $v !== '');
+                    if (! empty($prefill)) {
+                        $form->fill($prefill);
+                    }
+                })
                 ->action(function (array $data) {
                     PengajuanServices::ajukan($data);
                 }),
@@ -243,16 +253,18 @@ class ListPengajuans extends ListRecords {
                             ->required(),
                         Select::make('status_pembayaran_id')
                             ->label('Metode / Status Pembayaran')
-                            ->options(StatusPembayaran::pluck('nama', 'id'))
+                            ->options(Constants::activeStatusOptions())
                             ->default(Constants::PEMBAYARAN_SUDAH_CMS)
                             ->required(),
                         DatePicker::make('tanggal_pembayaran')
                             ->label('Tanggal Pembayaran / Cair')
                             ->default(now())
+                            ->maxDate(now())
+                            ->rules(['before_or_equal:today'])
                             ->required(),
                         Toggle::make('kirim_wa')
                             ->label('Kirim Notifikasi WhatsApp ke Pengaju')
-                            ->default(false)
+                            ->default(fn (): bool => PengajuanServices::defaultKirimWa())
                             ->helperText('Kirim notifikasi otomatis ke nomor WhatsApp masing-masing pengaju.'),
                     ])
                     ->modalHeading("Pencairan Massal Bendahara")
