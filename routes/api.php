@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AlokasiHonorApiController;
 use App\Http\Controllers\Api\AuditLogApiController;
+use App\Http\Controllers\Api\BackofficePokSyncApiController;
 use App\Http\Controllers\Api\DokumenApiController;
 use App\Http\Controllers\Api\HonorApiController;
 use App\Http\Controllers\Api\KegiatanManmitApiController;
@@ -90,11 +91,16 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
     Route::match(['post', 'put', 'patch'], '/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'upsert']);
     Route::delete('/penugasan/{id}/laporan-perjadin', [LaporanPerjadinApiController::class, 'destroy']);
 
-    // 7. Integrasi Manajemen Mitra (Browser Extension Relay)
+    // 7. Integrasi Data BPS (Browser Extension Relay: Manmit + Backoffice POK)
     Route::get('/integrations/manmit/status', [ManmitSyncApiController::class, 'status']);
     Route::post('/integrations/manmit/preview', [ManmitSyncApiController::class, 'preview']);
     Route::post('/integrations/manmit/sync', [ManmitSyncApiController::class, 'sync']);
     Route::get('/integrations/manmit/kegiatan/{id}/peserta-status', [ManmitSyncApiController::class, 'pesertaStatus']);
+
+    Route::get('/integrations/backoffice/pok/status', [BackofficePokSyncApiController::class, 'status']);
+    Route::post('/integrations/backoffice/pok/preview', [BackofficePokSyncApiController::class, 'preview']);
+    Route::post('/integrations/backoffice/pok/sync', [BackofficePokSyncApiController::class, 'sync']);
+    Route::get('/integrations/backoffice/pok/items', [BackofficePokSyncApiController::class, 'items']);
 });
 
 // Mobile Companion PWA REST API (Sanctum user-scoped, isolated from /api/v1)

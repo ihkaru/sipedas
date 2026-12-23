@@ -392,7 +392,25 @@ class ManmitSyncApiTest extends TestCase
         $this->assertSame('6104', $defaults['satker_kode']);
         $this->assertSame('61', $defaults['kd_prov']);
         $this->assertSame('04', $defaults['kd_kab']);
+
+        $manifest = json_decode($zip->getFromName('dokterv-manmit-sync/manifest.json'), true);
+        $this->assertContains('https://admin.dvlpid.my.id/*', $manifest['host_permissions']);
+        $this->assertContains('https://admin-stg.dvlpid.my.id/*', $manifest['host_permissions']);
+        $this->assertContains('https://backoffice.bps.go.id/*', $manifest['host_permissions']);
+        $this->assertNotFalse($zip->locateName('dokterv-manmit-sync/pok-proto.js'));
         $zip->close();
+    }
+
+    public function test_cors_preflight_allows_chrome_extension_origin(): void
+    {
+        $res = $this->withHeaders([
+            'Origin' => 'chrome-extension://enhnioenohemlpjnfbifpknmjfeiilpd',
+            'Access-Control-Request-Method' => 'GET',
+            'Access-Control-Request-Headers' => 'x-api-key,accept',
+        ])->options('/api/v1/integrations/manmit/status');
+
+        $res->assertStatus(204);
+        $this->assertNotEmpty($res->headers->get('Access-Control-Allow-Origin'));
     }
 
     public function test_pdf_safe_naming_sensus_detection_and_period_aware_legacy_matching(): void
