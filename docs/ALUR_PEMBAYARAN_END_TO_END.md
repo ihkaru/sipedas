@@ -10,24 +10,32 @@
 ## Daftar Isi
 
 1. [Ringkasan Eksekutif & Peta 12 Kasus Pembayaran Riil](#1-ringkasan-eksekutif--peta-12-kasus-pembayaran-riil)
-2. [Bagian 1 — Alur Existing (AS-IS) End-to-End per Kasus](#2-bagian-1--alur-existing-as-is-end-to-end-per-kasus)
+2. [DFD Level 0 (Diagram Konteks) & Katalog Arus Data Antar-Sistem](#2-dfd-level-0-diagram-konteks--katalog-arus-data-antar-sistem)
+   - [2.1 DFD Level 0 — Kondisi Existing (AS-IS)](#21-dfd-level-0--kondisi-existing-as-is)
+   - [2.2 DFD Level 0 — Kondisi Usulan (TO-BE)](#22-dfd-level-0--kondisi-usulan-to-be)
+   - [2.3 Katalog Input & Output Artefak per Sistem](#23-katalog-input--output-artefak-per-sistem)
+3. [Matriks Perubahan Data, Sumber Kebenaran (SSOT), & Frekuensi Revisi](#3-matriks-perubahan-data-sumber-kebenaran-ssot--frekuensi-revisi)
+   - [3.1 Siklus Perubahan Data (Tahunan → Real-Time)](#31-siklus-perubahan-data-tahunan--real-time)
+   - [3.2 Matriks Volatilitas 16 Kelompok Data](#32-matriks-volatilitas-16-kelompok-data)
+   - [3.3 Aturan Tata Kelola Data Dinamis (Snapshot, Diff, & Invalidasi)](#33-aturan-tata-kelola-data-dinamis-snapshot-diff--invalidasi)
+4. [Bagian 1 — Alur Existing (AS-IS) End-to-End per Kasus](#4-bagian-1--alur-existing-as-is-end-to-end-per-kasus)
    - [1.1 Kasus 1A & 1B: Honor Pendataan & Pengolahan Mitra (`521213`)](#11-kasus-1a--1b-honor-pendataan--pengolahan-mitra-521213)
    - [1.2 Kasus 2: Transport Lokal / Translok (`524113` — `FORM - TRANSLOK [Biasa]`)](#12-kasus-2-transport-lokal--translok-524113--form---translok-biasa)
    - [1.3 Kasus 3: Perjalanan Dinas / Jalan (`JLN` — Supervisi `524113` >8 Jam & Luar Kota `524111`)](#13-kasus-3-perjalanan-dinas--jalan-jln--supervisi-524113-8-jam--luar-kota-524111)
    - [1.4 Kasus 4 s.d. 12: Kasus Pembayaran Lainnya yang Nyata Berjalan](#14-kasus-4-sd-12-kasus-pembayaran-lainnya-yang-nyata-berjalan)
    - [1.5 Sintesis Bottleneck AS-IS (6 Akar Masalah Utama)](#15-sintesis-bottleneck-as-is-6-akar-masalah-utama)
-3. [Bagian 2 — Alur End-to-End Aplikasi SAKTI Kemenkeu → SPAN KPPN → Bank / CMS → Rekening Penerima](#3-bagian-2--alur-end-to-end-aplikasi-sakti-kemenkeu--span-kppn--bank--cms--rekening-penerima)
+5. [Bagian 2 — Alur End-to-End Aplikasi SAKTI Kemenkeu → SPAN KPPN → Bank / CMS → Rekening Penerima](#5-bagian-2--alur-end-to-end-aplikasi-sakti-kemenkeu--span-kppn--bank--cms--rekening-penerima)
    - [2.1 Konsep "Ban Berjalan" Antar-Modul SAKTI & Prasyarat Komitmen](#21-konsep-ban-berjalan-antar-modul-sakti--prasyarat-komitmen)
    - [2.2 Diagram 3 Jalur Pencairan SAKTI hingga Uang Masuk Rekening Penerima](#22-diagram-3-jalur-pencairan-sakti-hingga-uang-masuk-rekening-penerima)
    - [2.3 Rincian 3 Jalur SAKTI, Kode SPP/Supplier, & COA 16 Segmen](#23-rincian-3-jalur-sakti-kode-sppsupplier--coa-16-segmen)
    - [2.4 Penanganan Pengecualian: Alur Retur SP2D → SP2D-R](#24-penanganan-pengecualian-alur-retur-sp2d--sp2d-r)
-4. [Bagian 3 — Alur Usulan (TO-BE Minimal-Klik & Pegawai-Baru-Proof) per Kasus](#4-bagian-3--alur-usulan-to-be-minimal-klik--pegawai-baru-proof-per-kasus)
+6. [Bagian 3 — Alur Usulan (TO-BE Minimal-Klik & Pegawai-Baru-Proof) per Kasus](#6-bagian-3--alur-usulan-to-be-minimal-klik--pegawai-baru-proof-per-kasus)
    - [3.1 Kasus 1 (To-Be): Honor Mitra (`521213`) s.d. CSV `SPP 237` & Auto-SP2D](#31-kasus-1-to-be-honor-mitra-521213-sd-csv-spp-237--auto-sp2d)
    - [3.2 Kasus 2 (To-Be): Translok (`524113`) s.d. Batch CMS & Auto-SPBy](#32-kasus-2-to-be-translok-524113-sd-batch-cms--auto-spby)
    - [3.3 Kasus 3 (To-Be): Perjalanan Dinas / Jalan (`JLN`) s.d. LS & Auto-SP2D](#33-kasus-3-to-be-perjalanan-dinas--jalan-jln-sd-ls--auto-sp2d)
    - [3.4 Rancangan TO-BE untuk Kasus 4 s.d. 12](#34-rancangan-to-be-untuk-kasus-4-sd-12)
-5. [Bagian 4 — Matriks Artefak Terpadu (AS-IS vs TO-BE) & Peran `ai.dvlpid.my.id`](#5-bagian-4--matriks-artefak-terpadu-as-is-vs-to-be--peran-aidvlpidmyid)
-6. [Bagian 5 — Mitigasi Regenerasi SDM 2027 & Roadmap Implementasi](#6-bagian-5--mitigasi-regenerasi-sdm-2027--roadmap-implementasi)
+7. [Bagian 4 — Matriks Artefak Terpadu (AS-IS vs TO-BE) & Peran `ai.dvlpid.my.id`](#7-bagian-4--matriks-artefak-terpadu-as-is-vs-to-be--peran-aidvlpidmyid)
+8. [Bagian 5 — Mitigasi Regenerasi SDM 2027 & Roadmap Implementasi](#8-bagian-5--mitigasi-regenerasi-sdm-2027--roadmap-implementasi)
 
 ---
 
@@ -54,7 +62,204 @@ Audit terhadap seluruh **676 pengajuan Sipancong TA 2026** dan **POK TA 2027** (
 
 ---
 
-## 2. Bagian 1 — Alur Existing (*AS-IS*) End-to-End per Kasus
+## 2. DFD Level 0 (Diagram Konteks) & Katalog Arus Data Antar-Sistem
+
+Diagram Alir Data (*Data Flow Diagram* / DFD) Level 0 berikut membandingkan **batas sistem dan artefak yang keluar/masuk dari tiap aplikasi** pada kondisi *AS-IS* vs *TO-BE*. Pada arsitektur *AS-IS*, **operator manusia menjadi "lem manual"** yang menyalin data, mencetak, men-scan, dan mengunggah ulang berkas di antara sistem-sistem yang terputus.
+
+### 2.1 DFD Level 0 — Kondisi Existing (*AS-IS*)
+
+```mermaid
+flowchart LR
+    subgraph EXT_HULU["Sumber Data & Sistem Hulu"]
+        SOBAT["Sobat BPS & GSheets"]
+        REG["Regulasi: PMK SBM, SBKS, SK KPA, POK"]
+        PBJ["SiRUP / SPSE / Inaproc"]
+        GAJI["Gaji Web / GPP"]
+        PRES["Presensi BPS & CKP"]
+    end
+
+    subgraph MANUAL["Jembatan Manual (Office, Kertas, Scanner)"]
+        OFF["Word / Excel / PDF / Scan"]
+        GDR["Google Drive Manual"]
+    end
+
+    subgraph INT["Sistem Internal & Keuangan BPS"]
+        DOK["Dokter V (ST, SPD, SPK, BAST, LPD AI, Sipancong)"]
+        BOS["Backoffice Selindo (BOS)"]
+    end
+
+    subgraph KEMENKEU["Sistem Perbendaharaan & Bank"]
+        SAKTI["SAKTI Kemenkeu (Komitmen, Bendahara, Pembayaran, BMN, Persediaan)"]
+        SPAN["SPAN / OMSPAN / KPPN & MPN DJP"]
+        BANK["CMS Bank & Bank Operasional"]
+    end
+
+    PENERIMA(("Penerima Sah: Pegawai, Mitra, Penyedia"))
+
+    SOBAT -->|"Daftar mitra & status aktif (Excel/Sheets)"| DOK
+    SOBAT -->|"Data mitra baru (manual)"| BOS
+    REG -->|"PDF POK, SBM, SBKS, SK KPA"| OFF
+    PBJ -->|"RUP, E-Purchasing, Surat Pesanan, E-Kontrak"| OFF
+    PBJ -.->|"API ISB (monitoring SiManDaRu)"| BOS
+    PRES -->|"Status hadir, WFOL, CKP"| BOS
+    GAJI -->|"ADK GPP & daftar gaji/makan/lembur"| SAKTI
+
+    DOK -->|"PDF ST, SPD, Visum, LPD AI, SPK, BAST"| OFF
+    OFF -->|"KAK, Analisis Kebutuhan, SK KPA, Nominatif, Kuitansi, DPR, Non-Randis"| BOS
+    OFF -->|"Scan PDF 16-153 hal."| GDR
+    GDR -->|"Copy-paste URL folder"| DOK
+
+    BOS -->|"PDF Form Permintaan (FP), No. FP, Detail FA, Rekap Blok Presensi"| OFF
+    OFF -->|"Ketik ulang No. FP, Detail FA, nominal, uraian"| DOK
+    DOK -->|"Status disetujui PPSPM & Bendahara (manual)"| SAKTI
+    OFF -->|"Ketik ulang CSV 237, rekening, SPBy, nominal, NTPN"| SAKTI
+    BOS <-->|"Sinkronisasi & rekonsiliasi pagu/realisasi (Modul SAKTI)"| SAKTI
+
+    SAKTI -->|"ADK SPP/SPM 16 Segmen & OTP PPK/PPSPM"| SPAN
+    SPAN -->|"SP2D / Surat Retur SP2D & NTPN"| SAKTI
+    SPAN -->|"Instruksi pencairan LS (RKUN)"| BANK
+    SAKTI -->|"SPBy, Kuitansi, DRPP, & daftar bayar"| BANK
+    BANK -->|"Dana masuk rekening & Transfer-Receipts"| PENERIMA
+    BANK -.->|"PDF Transfer-Receipts / SP2D-BANK (upload manual)"| GDR
+```
+
+**Diagnosis singkat DFD *AS-IS*:**
+- Terdapat **4 titik *double/triple entry* manual** (data mitra, data peserta/tanggal, nominal/rekening, dan status pencairan).
+- Dokter V **tidak menerima umpan balik otomatis** dari BOS (`No. FP`, `Detail FA`, status `Blok Presensi`) maupun dari SAKTI/Bank (`No. SPBy/SP2D`, `tanggal_cair`, `Retur SP2D`), sehingga status *end-to-end* terhenti di tengah.
+
+---
+
+### 2.2 DFD Level 0 — Kondisi Usulan (*TO-BE*)
+
+Pada kondisi *TO-BE*, **Dokter V** (didukung `dokterv-pwa`, `ai.dvlpid.my.id`, `s3-core`, `aina-wa`, dan `rIDM SSO`) berperan sebagai **Hub Orkestrasi Pusat**. Sistem resmi pemerintah (`BOS`, `SAKTI`, `SPAN/KPPN`, `CMS Bank`, `Gaji Web/GPP`, `SiRUP/SPSE`, `Sobat BPS`) tetap menjadi sumber kebenaran otoritatif — namun seluruh pertukaran data yang bisa diotomatisasi mengalir lewat **ekspor terstruktur** dan **Drop-PDF AI Parser**.
+
+```mermaid
+flowchart LR
+    subgraph HULU["Sumber Data & Identitas"]
+        RIDM["rIDM SSO BPS"]
+        SOBAT["Sobat BPS & GSheets"]
+        PBJ["SiRUP / SPSE / Inaproc"]
+        GAJI["Gaji Web / GPP"]
+        PRES["Presensi BPS & CKP"]
+    end
+
+    subgraph HUB["Hub Orkestrasi Internal (Minimal-Klik)"]
+        PWA["Dokter V PWA (Foto GPS, Visum, 4-Titik Geo, Tiket/Struk)"]
+        DV["Dokter V Core + Sipancong (Master POK, Rule Engine, Generator Artefak)"]
+        AI["ai.dvlpid.my.id (Draft KAK/AK, PDF Parser, Vision Audit)"]
+        S3["s3-core RustFS (Auto-Bundle SPJ & Foto S3)"]
+        WA["aina-wa (Notifikasi T1-T9, Quick Approval, Copilot)"]
+    end
+
+    subgraph GOV["Sistem Resmi Pemerintah & Perbankan"]
+        BOS["Backoffice Selindo (BOS)"]
+        SAKTI["SAKTI Kemenkeu (Komitmen, Bendahara, Pembayaran, BMN/Persediaan)"]
+        SPAN["SPAN / OMSPAN / KPPN & MPN DJP"]
+        BANK["CMS Bank & Bank Operasional"]
+    end
+
+    PENERIMA(("Penerima Sah: Pegawai, Mitra, Penyedia"))
+
+    RIDM <-->|"SAML 2.0 SSO & One-Time Code"| DV
+    SOBAT -->|"Impor/Sinkron mitra, status aktif, rekening terverifikasi"| DV
+    PBJ -->|"PDF Surat Pesanan / E-Kontrak / RUP (upload ke Bundel)"| DV
+    PRES -->|"Validasi hadir/WFOL & aturan Blok Presensi"| BOS
+    GAJI -->|"ADK GPP (211/221/222/223/Tukin)"| SAKTI
+
+    PWA -->|"Foto GPS, Visum, struk BBM/tiket, draf LPD, offline queue"| DV
+    DV <-->|"Kirim draf/PDF/foto <-> Terima JSON terstruktur & Audit 6/6"| AI
+    DV <-->|"Simpan/tautkan 1 URL Bundel SPJ & signed preview"| S3
+    DV -->|"Reminder, link Quick Approval, & notif cair"| WA
+    WA -->|"Pesan & tautan aksi 1-klik"| PENERIMA
+
+    DV -->|"Paket Siap-BOS (Excel peserta + PDF Analisis Kebutuhan + Flag Blok Presensi)"| BOS
+    BOS -->|"Drop PDF Form Permintaan (FP) & No. FP/FA"| DV
+    BOS <-->|"Rekonsiliasi pagu/realisasi (Modul SAKTI)"| SAKTI
+
+    DV -->|"Export CSV SPP 237 + Batch CMS + Reminder 521811/53xxxx"| SAKTI
+    DV -->|"Export Batch CMS (jalur UP/SPBy & LS Bendahara)"| BANK
+    SAKTI -->|"ADK SPP/SPM 16 Segmen + OTP"| SPAN
+    SPAN -->|"SP2D / SP2D-R & NTPN"| SAKTI
+    SAKTI -->|"Drop PDF SPBy / Monitoring SP2D-BANK"| DV
+    SPAN -->|"Dana LS (RKUN)"| BANK
+    BANK -->|"Dana masuk rekening & PDF Transfer-Receipts"| PENERIMA
+    BANK -->|"Drop PDF Transfer-Receipts -> Auto-DICAIRKAN"| DV
+```
+
+---
+
+### 2.3 Katalog Input & Output Artefak per Sistem
+
+| Sistem / Komponen | Data / Artefak Masuk (*Input*) | Data / Artefak Keluar (*Output*) | Format & Kanal Utama (*AS-IS* → *TO-BE*) | Pemilik / Aktor |
+|---|---|---|---|---|
+| **Sobat BPS & Master Pegawai (`GPP`)** | Pendaftaran mitra, Pakta Integritas, mutasi ASN, perubahan rekening/NPWP | Master Mitra (`id_sobat`, NIK, status aktif, blacklist), Master Pegawai (NIP, pangkat/gol., rekening) | Excel/Sheets manual → Impor tervalidasi & *audit log* di Dokter V | SDM / Admin Satker |
+| **Dokter V Core + Sipancong** | Master POK, Pegawai/Mitra, `Kegiatan`, kuota translok, alokasi honor, Drop-PDF FP/SP2D/SPBy | **AS-IS:** ST, SPD, Visum, LPD AI, SPTJM, SPK, BAST, status Sipancong. **TO-BE (+):** KAK, Analisis Kebutuhan, SK KPA, Nominatif + PPh 21, Kuitansi, Perincian Biaya, DPR, Non-Randis, Surat Pesanan, Rekap BBM, Laporan INDA, CSV `SPP 237`, Batch CMS | PDF/Excel/CSV via Web UI Filament & REST API (`/api/v1/*`, `/api/pwa/*`) | PJ, Operator, PPSPM, Bendahara |
+| **Dokter V PWA (`dokterv-pwa`)** | Jadwal ST/Matriks dari Dokter V, input kamera & GPS lapangan | Foto lapangan (EXIF/GPS), foto Visum, foto tiket/struk BBM, *geotagging* 4 titik, draf LPD, pengajuan pencairan | Offline IndexedDB → Upload REST + S3 relay | Pegawai / Mitra Pelaksana |
+| **AI Gateway (`ai.dvlpid.my.id`)** | Draf catatan harian, metadata POK/Kegiatan, PDF FP/SPBy/SP2D, foto Visum/struk/tiket | JSON terstruktur: LPD baku EYD, draf KAK/Analisis Kebutuhan/Notulensi, hasil ekstraksi FP/SP2D, hasil *Vision Audit* Visum & 6 checklist | HTTPS OpenAI-compatible JSON Schema (`v4.37.0`, 23 model Gemini) | Sistem otomatis (via `AIService`) |
+| **Object Storage (`s3-core` RustFS)** | Foto lapangan, PDF hasil generate Dokter V, PDF FP/SPBy/SP2D/Transfer-Receipts | **1 URL Bundel SPJ terstruktur** (signed preview) pengganti folder GDrive manual | S3 API privat + *signed URL* | Sistem otomatis |
+| **Backoffice Selindo (`BOS`)** | POK dari SAKTI, peserta/nominal/deskripsi, PDF Analisis Kebutuhan, data presensi/CKP | **Form Permintaan (FP)** + Lampiran Peserta, `No. FP`, `Detail FA`, status `Blok Presensi`, rekap uang makan/lembur, status revisi POK | Web `backoffice.bps.go.id` (Cetak PDF FP → *Drop-PDF* di *TO-BE*) | Operator BOS, PJ, PPK, Admin Anggaran |
+| **SiRUP / SPSE / Inaproc** | Rencana pengadaan dari DIPA/POK, spesifikasi/KAK, HPS | ID RUP, Surat Pesanan E-Purchasing, E-Kontrak, data monitoring **SiManDaRu** (API ISB ke BOS) | Web portal PBJ → PDF arsip di Bundel S3 | PPBJ, PPK, PJK |
+| **Gaji Web / GPP** | SK kepegawaian, KGB, data absensi & SPKL lembur | ADK GPP, Daftar Gaji/Tukin/Uang Makan/Lembur | File ADK → Impor ke Modul Komitmen SAKTI | PPABP / Operator Gaji |
+| **SAKTI Kemenkeu** | Data Supplier (`1/2/3/6`), Kontrak/NRK, BAST, ADK GPP, CSV `SPP 237`, NTPN pajak | **SPBy + Kuitansi (5 hal.)**, **DRPP**, **SPP/SPM 16 Segmen**, status persediaan (`521811`) & BMN (`53xxxx`), LPJ Bendahara | Aplikasi web SAKTI → ADK online & PDF monitoring | Operator Komitmen/Bendahara/Pembayaran, PPK, PPSPM |
+| **SPAN / OMSPAN / KPPN & MPN DJP** | ADK SPM (bertanda tangan OTP PPSPM), *billing* pajak | **SP2D**, `Monitoring SP2D - BANK`, **NTPN** pajak, atau **Surat Retur SP2D** | Host-to-host SAKTI–SPAN & MPN; PDF hasil unduh → *Drop-PDF* di *TO-BE* | KPPN & Bank Persepsi |
+| **CMS Bank & Bank Operasional** | Instruksi SP2D (dari RKUN) atau Batch CMS (dari Bendahara) | Dana cair di rekening penerima sah & **PDF `Transfer-Receipts` / `IFT` / `Kliring`** | Web Corporate Banking (BRI/Mandiri) | Bendahara & Bank |
+| **Google Drive & Office (*AS-IS*)** | Scan kertas TTD basah (16–153 hal.), file Word/Excel terpisah | Link folder manual ke Sipancong (*pada TO-BE digantikan oleh `s3-core` + Generator Dokter V*) | PDF gambar berat → PDF digital *searchable* | PJ / Pengaju |
+
+---
+
+## 3. Matriks Perubahan Data, Sumber Kebenaran (SSOT), & Frekuensi Revisi
+
+Agar integrasi *TO-BE* tidak rapuh ketika data berubah di tengah tahun anggaran (seperti revisi POK, pergantian PPK, atau mitra mundur), setiap kelompok data dipetakan berdasarkan **SSOT**, **frekuensi perubahan**, **pemicu (*trigger*)**, dan **dampak (*blast radius*)**.
+
+### 3.1 Siklus Perubahan Data (Tahunan → Real-Time)
+
+```mermaid
+flowchart LR
+    T1["Tahunan (Des-Jan): DIPA Awal, POK Awal, SBM/SBKS, SK KPA Tahunan, Rekrutmen Mitra, SiRUP"] --> T2["Semesteran: Evaluasi Revisi DIPA, Master SLS/MFD Wilkerstat"]
+    T2 --> T3["Triwulanan: Pemutakhiran RPD Hal. III DIPA (HK ke-10), Evaluasi Mitra TW II, Penyerapan IKPA"]
+    T3 --> T4["Bulanan: Tutup Gaji/Tukin/Makan/Lembur, Cut-off Presensi, SPK/BAST Mitra, Jadwal Revisi POK, SPT Pajak"]
+    T4 --> T5["Ad-Hoc / Mingguan: Revisi POK, Blokir/Automatic Adjustment, Mutasi PPK/Plh, Retur SP2D, Perubahan Jadwal Kegiatan"]
+    T5 --> T6["Harian / Real-Time: Pagu Sisa & Booked BOS, ST/Jadwal Translok, Foto GPS/Visum, Pengajuan Sipancong, SPBy/SP2D/CMS"]
+```
+
+---
+
+### 3.2 Matriks Volatilitas 16 Kelompok Data
+
+| No | Kelompok Data | SSOT (Otoritatif) | Seberapa Sering Berubah? | Pemicu Perubahan (*Trigger*) | Dampak ke Dokumen & Risiko jika Data Basi (*Stale*) | Strategi Sinkronisasi / Mitigasi *TO-BE* |
+|---|---|---|---|---|---|---|
+| **1** | **DIPA & Halaman III DIPA (RPD)** | DJA / DJPb / **SAKTI** | **Triwulanan** + ad-hoc (cut-off DJA `31 Okt`, DJPb/K/L `30 Nov`, Hal. III `27 Des`) | Tambah/kurang pagu, perubahan RPD (wajib s.d. **HK ke-10 awal triwulan** utk IKPA), atau blokir kode `9` (*automatic adjustment*) | Memengaruhi skor IKPA, batas revisi, dan pagu yang boleh ditarik per triwulan | Simpan nomor revisi & tanggal efektif DIPA di `master_poks`; tampilkan banner jika pagu diblokir |
+| **2** | **POK (`Entri Pembiayaan` / Rincian Output)** | **BOS** ↔ **SAKTI** (sinkron Biro Perencanaan) | **Sangat sering / bulanan–ad-hoc** (jadwal surat Sestama; Admin Anggaran bisa revisi kapan saja) | Pergeseran volume/harga dalam 1 KRO (`balance = 0`), revisi SBK/eselon narsum, *Self Blocking*, PNBP tertentu | Baris POK yang **"Sedang direvisi" hilang dari pilihan FP BOS**; tarif/volume berubah; KAK & Analisis Kebutuhan ikut basi | Impor ulang Excel/PDF POK bertanda versi (`pok_version`); **AI Diff** beri peringatan hanya ke `Kegiatan`/draf yang terdampak |
+| **3** | **Pagu Booked & Pagu Sisa** | **BOS** (booked) & **SAKTI** (realisasi) | **Real-time / per transaksi** | Submit FP, batal FP (butuh approval PPK), *Self Blocking*, realisasi SPJ/SP2D | Gagal submit FP jika pagu sisa kurang; dobel *booking* jika FP lama lupa dibatalkan | Tampilkan `last_synced_at` pada info pagu Dokter V; tidak menjadikan angka cache sebagai blokir keras final tanpa cek BOS |
+| **4** | **Tarif Regulasi (`SBM`, `SBKS`, SK KPA Transport PP)** | PMK / Perka BPS / **SK KPA** | **Tahunan** (awal TA) atau **ad-hoc** saat terbit revisi PMK/Perka | Terbit PMK SBM baru, perubahan Perka SBKS (mis. `115/2024` → `165/2024`), Perka Perjadin baru (`14/2026`), revisi SK KPA PP | Salah hitung tarif Nominatif, melampaui plafon SBML bulanan, atau salah komponen UH/hotel | Simpan tarif di tabel berversi (`effective_from`, `effective_to`) per TA; **freeze tarif** saat pengajuan dibuat |
+| **5** | **SK KPA Tim/Petugas & Pejabat (`KPA`, `PPK`, `PPSPM`, `Bendahara`, `Plh`)** | SK KPA & **`riwayat_ppks` / `plhs`** Dokter V | **Tahunan** (Jan) + **ad-hoc** saat mutasi/cuti/dinas | Pergantian pejabat definitif, penunjukan Plh/Plt, perubahan SK pengelola anggaran/petugas | Salah nama penandatangan SPK/BAST/SK; kolom `PPK` kosong di BOS membuat FP mandek di PJ | Cek dinamis berbasis tanggal dokumen (`getPpkByDate()`) + wajib lampirkan Master SK KPA Tahunan per bulan |
+| **6** | **Data Pegawai (Pangkat/Gol., Jabatan, Kontak WA, Rekening, NPWP)** | **Gaji Web / GPP** & **SIMPEG** (`Supplier Tipe 3` SAKTI) | **Bulanan** (tutup gaji) + **ad-hoc** | Kenaikan pangkat, KGB, mutasi, ganti no. WA, ganti rekening/NPWP | Salah pangkat/gol. di ST/SPD/Nominatif; **Retur SP2D** bila rekening tidak cocok buku tabungan | Sinkron berkala master GPP ke `pegawais`; kunci validasi nama rekening sebelum ekspor `CSV SPP 237` |
+| **7** | **Data Mitra Statistik & Kemitraan Tahunan** | **Sobat BPS** (`kemitraans` Dokter V, `Supplier Tipe 6` SAKTI) | **Tahunan** (rekrutmen Des, Pakta Integritas `16–29 Des`), evaluasi **TW II**, + **ad-hoc** | Mitra mengundurkan diri, *blacklist*, rekrutmen susulan, ganti no. HP/bank | Mitra non-aktif tidak boleh dikontrak; **Retur SP2D** jika rekening mitra pasif/salah | Status `kemitraans` ketat per tahun (`carry-over` terkendali) + verifikasi rekening sebelum masuk `CSV SPP 237` |
+| **8** | **Alokasi Honor & `tanggal_akhir_kegiatan`** | **Dokter V** (`honors`, `alokasi_honors`) | **Bulanan / ad-hoc** | Perpanjangan masa lapangan (mis. surat perpanjangan SPDT/Susenas), koreksi volume | ***Blast radius* tinggi:** mengubah bulan SPK, TTD SPK, tanggal BAST, PPK penandatangan, dan akumulasi SBML | Propagasi otomatis atomik via `HonorObserver -> HonorTanggalService::propagate()`; wajib re-generate PDF jika sudah dicetak |
+| **9** | **Jadwal Penugasan & Surat Tugas (`penugasans`, `jadwal_transloks`)** | **Dokter V** (`penugasans`) | **Harian / per kegiatan** | *Backdate*, *reschedule*, pembatalan sebelum dikumpulkan, penolakan pimpinan | Memengaruhi kuota matriks, status anti-dobel-translok, dan kesesuaian tanggal FP BOS | State machine terkunci setelah `DIKUMPULKAN`; pembatalan otomatis mengembalikan kuota & melepas tautan |
+| **10** | **Master Wilayah / SLS & Rute Lokal** | **MFD / FRS-MFDOnline** (`master_sls`, `preset_rute_perjadins`) | **Semesteran** (periode Wilkerstat) + **ad-hoc** | Pemekaran/penggabungan SLS/desa, perubahan nama wilayah atau estimasi waktu tempuh | Nama desa/kecamatan di ST, Visum, dan LPD tidak sesuai peta mutakhir | Sinkronisasi *import* per rilis semester (`2026_1`, `2027_1`); ST lama tetap menyimpan teks snapshot |
+| **11** | **Presensi BPS & `CKP` (`WFO`, `WFOL`, `WFA`, `Blok Presensi`)** | **Presensi BPS / BOS** | **Harian** + **cut-off hari kerja terakhir tiap bulan** | Dinas luar (`JLN`), lembur (`WFOL`), cuti/sakit, WFA resmi, lupa absen (`TK/TL`) | Memengaruhi Tukin, Uang Makan, Uang Lembur; **salah `Blok Presensi` pada `TRANSLOK [Biasa]` memotong/merusak rekap absen** | Guardrail tegas di Dokter V (`DILARANG Blok Presensi` vs `WAJIB Blok Presensi`) + pengingat akhir bulan |
+| **12** | **Nomor Surat & Dokumen Keuangan** | **Dokter V** (`nomor_surats`), **BOS** (`No. FP`), **SAKTI** (`NRK`, `SPBy`, `SPP/SPM/SP2D`) | **Per transaksi** (reset tahunan tiap `1 Jan`) | Penerbitan ST/SPD/SPK/BAST/SK, submit FP BOS, perekaman kontrak/tagihan SAKTI | Inkonsistensi tanggal surat FP vs ST/pelaksanaan; bentrok nomor surat manual | *Auto-numbering* sekuensial + validasi silang `tanggal_surat >= tgl_ST` di Pre-Flight Auditor |
+| **13** | **Data Pengadaan / Kontrak (`SiRUP`, `SPSE`, `SiManDaRu`, `NRK`)** | **SiRUP / SPSE / SAKTI Komitmen** | **Awal tahun** (RUP) + **ad-hoc** (revisi DIPA / *addendum*) + **per paket** | Perubahan pagu DIPA, ganti penyedia, *addendum* jangka waktu/nilai kontrak | Kontrak tanpa NRK/Surat Pesanan gagal bayar atau menjadi temuan PPSPM/BPK | Simpan nomor RUP/Surat Pesanan/NRK di Bundel S3 sebagai prasyarat checklist PBJ sebelum PPSPM |
+| **14** | **Tarif & Bukti Pajak (`PPh 21/22/23`, `PPN`, `SSP`, `NTPN`)** | **DJP / MPN / SAKTI Bendahara** | **Per transaksi** (pungut/setor) + **bulanan** (masa) + **ad-hoc** (UU/PMK pajak) | Perubahan tarif TER/PPh 21/PPN, perubahan status NPWP penyedia (tarif beda bila non-NPWP) | SPP/GUP tertahan jika **NTPN** belum direkam di SAKTI; kurang/lebih potong pajak | Parameter tarif pajak di `settings` berversi; checklist **SSP/NTPN** wajib untuk akun kena pajak |
+| **15** | **Aturan Operasional & Kebijakan Internal** | **Pengaturan Dokter V** & Surat Menkeu/Sestama | **Ad-hoc / per periode** (terutama TW IV akhir tahun) | Perubahan `ppk_instant_auto_approve`, aturan batas **1 bulan + SPTJM**, *cut-off* langkah strategis akhir tahun | Mengubah alur approval, memicu `T8`/dispensasi, atau mengaktifkan blokir akhir tahun | Kelola lewat menu `Pengaturan` & `config/dokter_v.php` (bukan *hardcode*); catat riwayat perubahan |
+| **16** | **Status Pencairan, `SP2D`, & Retur SP2D** | **SPAN / KPPN** & **CMS Bank** | **Harian / per gelombang**; Retur **ad-hoc** | Transfer CMS sukses, KPPN terbitkan SP2D, atau bank menolak rekening (Retur SP2D → **SP2D-R**) | Berkas tetap menggantung "Belum Cair" di Dokter V; risiko hangus bila Retur lewat *cut-off* akhir tahun | **Drop-PDF `SP2D-BANK` / `Transfer-Receipts`** otomatis memutakhirkan status ke `DICAIRKAN` atau `RETUR` + notif WA |
+
+---
+
+### 3.3 Aturan Tata Kelola Data Dinamis (*Snapshot*, *Diff*, & Invalidasi)
+
+Karena 16 kelompok data di atas bergerak dengan kecepatan berbeda (dari tahunan hingga *real-time*), arsitektur *TO-BE* menerapkan **3 aturan wajib**:
+
+1. ***Freeze-on-Submit* (Snapshot Imutabel per Pengajuan):** Begitu pengajuan pembayaran masuk ke Sipancong, sistem menyimpan *snapshot* nilai `kode_pok`, `pok_version`, `tarif_sbm_sbks`, `nama_ppk`, `pangkat_golongan`, `nomor_rekening`, dan `aturan_presensi`. Perubahan master di bulan depan **tidak pernah mengubah riwayat audit** pengajuan yang sudah selesai.
+2. ***Staleness Badge & AI Diff Alert*:** Setiap kali Admin Anggaran mengunggah revisi POK terbaru (Excel/PDF) dari BOS/SAKTI, `ai.dvlpid.my.id` hanya membandingkan baris yang berubah (*delta diff*) lalu menampilkan peringatan terarah kepada PJ: *contoh — "Baris `524113` RO 2906 berubah dari Rp5.000.000 menjadi Rp3.000.000; 2 draf ST/FP perlu ditinjau."*
+3. **Propagasi Terkendali vs Terisolasi:**
+   - **Terpropagasikan otomatis:** Perubahan `honors.tanggal_akhir_kegiatan` (sebelum BAST/pencairan) otomatis memperbarui SPK, BAST, dan PPK (sesuai [BUSINESS_RULES.md](BUSINESS_RULES.md)).
+   - **Terkunci (*Hard Lock*):** Setelah `Penugasan` aktif, `jenis_surat_tugas_default` dan `has_translok` terkunci; setelah `sp_pengajuan` disetujui/cair, perubahan hanya boleh melalui mekanisme **pembatalan resmi / revisi / Retur SP2D-R**.
+
+---
+
+## 4. Bagian 1 — Alur Existing (*AS-IS*) End-to-End per Kasus
 
 ### 1.1 Kasus 1A & 1B: Honor Pendataan & Pengolahan Mitra (`521213`)
 
@@ -150,7 +355,7 @@ flowchart TD
 
 ---
 
-## 3. Bagian 2 — Alur End-to-End Aplikasi SAKTI Kemenkeu → SPAN KPPN → Bank / CMS → Rekening Penerima
+## 5. Bagian 2 — Alur End-to-End Aplikasi SAKTI Kemenkeu → SPAN KPPN → Bank / CMS → Rekening Penerima
 
 ### 2.1 Konsep "Ban Berjalan" Antar-Modul SAKTI & Prasyarat Komitmen
 
@@ -224,7 +429,7 @@ Jika transfer SP2D gagal masuk ke rekening penerima (salah nomor rekening, nama 
 
 ---
 
-## 4. Bagian 3 — Alur Usulan (*TO-BE* Minimal-Klik & Pegawai-Baru-Proof) per Kasus
+## 6. Bagian 3 — Alur Usulan (*TO-BE* Minimal-Klik & Pegawai-Baru-Proof) per Kasus
 
 Prinsip desain *TO-BE*: **Single Entry at Source** — data mengalir otomatis dari **Master POK 2027 → Dokter V (Matriks/Honor/Kegiatan) → BOS (Ekspor Siap-Tempel) → Sipancong (Drop-PDF FP) → SAKTI (Ekspor CSV `237` / Batch CMS) → Auto-Close saat SP2D/SPBy Terbit**.
 
@@ -292,7 +497,7 @@ flowchart TD
 
 ---
 
-## 5. Bagian 4 — Matriks Artefak Terpadu (*AS-IS vs TO-BE*) & Peran `ai.dvlpid.my.id`
+## 7. Bagian 4 — Matriks Artefak Terpadu (*AS-IS vs TO-BE*) & Peran `ai.dvlpid.my.id`
 
 ### 4.1 Inventarisasi 22 Artefak Lintas 12 Kasus + SAKTI
 
@@ -334,7 +539,7 @@ flowchart TD
 
 ---
 
-## 6. Bagian 5 — Mitigasi Regenerasi SDM 2027 & Roadmap Implementasi
+## 8. Bagian 5 — Mitigasi Regenerasi SDM 2027 & Roadmap Implementasi
 
 ### 5.1 Pengaman Khusus Pegawai Baru (Menggantikan *Tribal Knowledge*)
 
