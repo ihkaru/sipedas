@@ -14,7 +14,7 @@ use App\Services\ManmitSyncService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 
-class IntegrasiManmit extends Page
+class SinkronisasiDataBps extends Page
 {
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-arrow-path-rounded-square';
 
@@ -22,11 +22,13 @@ class IntegrasiManmit extends Page
 
     protected static ?string $title = 'Sinkronisasi Data BPS';
 
+    protected static ?string $slug = 'sinkronisasi-data-bps';
+
     protected static string|\UnitEnum|null $navigationGroup = 'Integrasi & API';
 
     protected static ?int $navigationSort = 3;
 
-    protected string $view = 'filament.pages.integrasi-manmit';
+    protected string $view = 'filament.pages.sinkronisasi-data-bps';
 
     public string $activeTab = 'manmit';
 

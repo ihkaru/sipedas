@@ -40,6 +40,13 @@ Route::get('/a/sipancong/{path?}', function ($path = '') {
     return redirect($target, 301);
 })->where('path', '.*');
 
+// Backward compatibility: redirect legacy /a/integrasi-manmit to /a/sinkronisasi-data-bps
+Route::get('/a/integrasi-manmit', function () {
+    $queryString = request()->getQueryString();
+
+    return redirect('/a/sinkronisasi-data-bps'.($queryString ? '?'.$queryString : ''), 301);
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('/download/template-kegiatan-manmit', [ExcelExportController::class, 'downloadKegiatanTemplate'])
         ->name('download.template.kegiatan-manmit');
