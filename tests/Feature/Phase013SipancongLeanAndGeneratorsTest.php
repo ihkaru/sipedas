@@ -207,7 +207,8 @@ class Phase013SipancongLeanAndGeneratorsTest extends TestCase
         $this->assertSame(500000.0, $nomData['total_bruto']);
         $this->assertSame(12500.0, $nomData['total_pph21']);
         $this->assertSame(487500.0, $nomData['total_netto']);
-        $this->assertArrayNotHasKey('nomor_rekening', $nomData['rows'][0]);
+        $this->assertArrayHasKey('nomor_rekening', $nomData['rows'][0]);
+        $this->assertSame('', $nomData['rows'][0]['nomor_rekening']);
         $this->assertArrayNotHasKey('npwp', $nomData['rows'][0]);
 
         $kuitansi = app(KuitansiDocumentService::class)->buildPayload('Honor PPL', 487500, '2026-10-31');

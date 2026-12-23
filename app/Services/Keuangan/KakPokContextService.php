@@ -237,11 +237,26 @@ class KakPokContextService
             $items[] = [
                 'item_key' => $row->item_key,
                 'kode_pok' => $row->kode_pok,
+                'kode_program' => $row->kode_program,
+                'uraian_program' => $row->uraian_program,
+                'kode_kegiatan' => $row->kode_kegiatan,
+                'uraian_kegiatan' => $row->uraian_kegiatan,
+                'kode_kro' => $row->kode_kro,
+                'uraian_kro' => $row->uraian_kro,
+                'kode_ro' => $row->kode_ro,
+                'uraian_ro' => $row->uraian_ro,
+                'kode_komponen' => $row->kode_komponen,
+                'uraian_komponen' => $row->uraian_komponen,
+                'kode_subkomponen' => $row->kode_subkomponen,
+                'uraian_subkomponen' => $row->uraian_subkomponen,
                 'kode_akun' => $row->kode_akun,
                 'uraian_akun' => $row->uraian_akun,
                 'uraian' => $row->uraian,
+                'volume' => $row->volume !== null ? (float) $row->volume : null,
+                'satuan' => $row->satuan,
                 'volume_label' => $row->volume_label,
                 'harga_satuan' => (float) $row->harga_satuan,
+                'pagu_awal' => $row->pagu_awal !== null ? (float) $row->pagu_awal : null,
                 'pagu' => $pagu,
                 'realisasi' => $realisasi,
                 'sisa' => $sisa,
@@ -257,6 +272,161 @@ class KakPokContextService
             'total_realisasi' => $totalRealisasi,
             'total_sisa' => $totalSisa,
         ];
+    }
+
+    /**
+     * Metadata halaman sampul KAK resmi BPS (Program, Kegiatan, Output, Komponen, Lokasi).
+     *
+     * @param  list<array<string, mixed>>  $pokItems
+     * @param  array<string, mixed>|null  $pokSnapshot
+     * @return array{program: string, kegiatan: string, output: string, komponen: string, lokasi: string, tahun: int}
+     */
+    public function buildKakCoverMeta(array $pokItems, ?array $pokSnapshot = null, ?int $fallbackYear = null): array
+    {
+        $tahun = (int) ($pokSnapshot['tahun'] ?? $fallbackYear ?? now()->year);
+        $kabkot = strtoupper((string) config('satker.kabkot', 'KABUPATEN MEMPAWAH'));
+
+        if ($pokItems === []) {
+            return [
+                'program' => (string) config('satker.program_default', '054.01.GG. PROGRAM PENYEDIAAN DAN PELAYANAN INFORMASI STATISTIK'),
+                'kegiatan' => '-',
+                'output' => '-',
+                'komponen' => '-',
+                'lokasi' => $kabkot,
+                'tahun' => $tahun,
+            ];
+        }
+
+        $programs = [];
+        $kegiatans = [];
+        $outputs = [];
+        $komponens = [];
+
+        foreach ($pokItems as $item) {
+            $progCode = trim((string) ($item['kode_program'] ?? ''));
+            $progName = trim((string) ($item['uraian_program'] ?? ''));
+            if ($progCode !== '' || $progName !== '') {
+                $prefix = strtoupper($progCode) === 'GG' ? '054.01.GG.' : ($progCode !== '' ? "{$progCode}." : '');
+                $programs[$prefix.$progName] = trim($prefix.' '.($progName !== '' ? $progName : 'PROGRAM PENYEDIAAN DAN PELAYANAN INFORMASI STATISTIK'));
+            }
+
+            $kegCode = trim((string) ($item['kode_kegiatan'] ?? ''));
+            $kegName = trim((string) ($item['uraian_kegiatan'] ?? ''));
+            if ($kegCode !== '' || $kegName !== '') {
+                $kegiatans[$kegCode.'|'.$kegName] = trim("{$kegCode} {$kegName}");
+            }
+
+            $kroCode = trim((string) ($item['kode_kro'] ?? ''));
+            $roCode = trim((string) ($item['kode_ro'] ?? ''));
+            $roName = trim((string) ($item['uraian_ro'] ?? ''));
+            $outKey = trim(implode('.', array_filter([$kroCode, $roCode])));
+            if ($outKey !== '' || $roName !== '') {
+                $outputs[$outKey.'|'.$roName] = trim("{$outKey} {$roName}");
+            }
+
+            $kompCode = trim((string) ($item['kode_komponen'] ?? ''));
+            $subCode = trim((string) ($item['kode_subkomponen'] ?? ''));
+            $kompName = trim((string) ($item['uraian_komponen'] ?? ''));
+            $kompLabelCode = trim(implode(' ', array_filter([$kompCode, $subCode])));
+            if ($kompLabelCode !== '' || $kompName !== '') {
+                $komponens[$kompLabelCode.'|'.$kompName] = trim("{$kompLabelCode} {$kompName}");
+            }
+        }
+
+        return [
+            'program' => $programs !== [] ? implode('; ', array_values($programs)) : (string) config('satker.program_default', '054.01.GG. PROGRAM PENYEDIAAN DAN PELAYANAN INFORMASI STATISTIK'),
+            'kegiatan' => $kegiatans !== [] ? implode('; ', array_values($kegiatans)) : '-',
+            'output' => $outputs !== [] ? implode('; ', array_values($outputs)) : '-',
+            'komponen' => $komponens !== [] ? implode('; ', array_values($komponens)) : '-',
+            'lokasi' => $kabkot,
+            'tahun' => $tahun,
+        ];
+    }
+
+    /**
+     * Kelompokkan rincian POK per Komponen -> Akun agar sama persis dengan tabel Sumber Pembiayaan KAK BPS.
+     *
+     * @param  list<array<string, mixed>>  $pokItems
+     * @return list<array{
+     *     komponen_header: string,
+     *     akun_groups: list<array{
+     *         akun_kode: string,
+     *         akun_header: string,
+     *         has_revision: bool,
+     *         items: list<array<string, mixed>>,
+     *         subtotal_pagu_awal: float,
+     *         subtotal_pagu: float,
+     *         subtotal_sisa: float
+     *     }>
+     * }>
+     */
+    public function groupItemsByKomponenAkun(array $pokItems): array
+    {
+        $tree = [];
+        foreach ($pokItems as $item) {
+            $kompCode = trim((string) ($item['kode_komponen'] ?? ''));
+            $kompName = trim((string) ($item['uraian_komponen'] ?? ''));
+            $kompHeader = trim(implode('. ', array_filter([$kompCode, $kompName])));
+            if ($kompHeader === '') {
+                $kompHeader = 'Rincian Komponen Anggaran';
+            }
+
+            $akunCode = trim((string) ($item['kode_akun'] ?? '-'));
+            $akunName = trim((string) ($item['uraian_akun'] ?? ''));
+            $akunHeader = trim(implode(' ', array_filter([$akunCode !== '' ? "{$akunCode}." : '', $akunName])));
+
+            if (! isset($tree[$kompHeader])) {
+                $tree[$kompHeader] = [];
+            }
+            if (! isset($tree[$kompHeader][$akunCode])) {
+                $tree[$kompHeader][$akunCode] = [
+                    'akun_kode' => $akunCode,
+                    'akun_header' => $akunHeader !== '' ? $akunHeader : $akunCode,
+                    'has_revision' => false,
+                    'items' => [],
+                    'subtotal_pagu_awal' => 0.0,
+                    'subtotal_pagu' => 0.0,
+                    'subtotal_sisa' => 0.0,
+                ];
+            }
+
+            $paguAwal = isset($item['pagu_awal']) ? (float) $item['pagu_awal'] : null;
+            $pagu = (float) ($item['pagu'] ?? 0);
+            $sisa = (float) ($item['sisa'] ?? 0);
+
+            if ($paguAwal !== null && $paguAwal > 0 && abs($paguAwal - $pagu) >= 0.01) {
+                $tree[$kompHeader][$akunCode]['has_revision'] = true;
+            }
+
+            // Parse volume & satuan jika field numerik kosong pada snapshot lama
+            $vol = $item['volume'] ?? null;
+            $satuan = trim((string) ($item['satuan'] ?? ''));
+            if (($vol === null || $satuan === '') && ! empty($item['volume_label'])) {
+                [$parsedVol, $parsedSat] = BackofficePokItem::parseVolumeLabel((string) $item['volume_label']);
+                $vol = $vol ?? $parsedVol;
+                $satuan = $satuan !== '' ? $satuan : (string) ($parsedSat ?? '');
+            }
+
+            $item['volume_display'] = $vol !== null
+                ? rtrim(rtrim(number_format((float) $vol, 2, ',', '.'), '0'), ',')
+                : '-';
+            $item['satuan_display'] = $satuan !== '' ? $satuan : '-';
+
+            $tree[$kompHeader][$akunCode]['items'][] = $item;
+            $tree[$kompHeader][$akunCode]['subtotal_pagu_awal'] += $paguAwal ?? $pagu;
+            $tree[$kompHeader][$akunCode]['subtotal_pagu'] += $pagu;
+            $tree[$kompHeader][$akunCode]['subtotal_sisa'] += $sisa;
+        }
+
+        $result = [];
+        foreach ($tree as $kompHeader => $akunMap) {
+            $result[] = [
+                'komponen_header' => $kompHeader,
+                'akun_groups' => array_values($akunMap),
+            ];
+        }
+
+        return $result;
     }
 
     /**

@@ -42,13 +42,17 @@ class NonRandisDocumentService
             ->implode(', ');
         $tujuan = $tujuanList !== '' ? $tujuanList : (string) ($penugasan->nama_tempat_tujuan ?? '-');
 
+        $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+
         return [
-            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'satker' => $satker,
             'ibukota' => config('satker.ibukota', 'Mempawah'),
             'nama' => $nama,
             'identitas_label' => $identitasLabel,
             'identitas' => $identitas,
+            'pangkat_golongan' => $isMitra ? '-' : (string) ($penugasan->pegawai->pangkat_golongan ?? '-'),
             'jabatan' => $jabatan,
+            'unit_kerja' => $isMitra ? $satker : (string) ($penugasan->pegawai->unit_kerja ?: $satker),
             'kegiatan' => (string) ($penugasan->kegiatan->nama ?? $penugasan->maksud_perjadin ?? '-'),
             'tujuan' => $tujuan,
             'tgl_mulai' => TanggalIndonesiaHelper::format($penugasan->tgl_mulai_tugas),
@@ -66,7 +70,7 @@ class NonRandisDocumentService
         $payload = $this->buildPayload($penugasan);
 
         return Pdf::loadView('pdf.keuangan.non_randis', $payload)
-            ->setPaper('legal', 'portrait')
+            ->setPaper('a4', 'portrait')
             ->stream("non_randis_{$penugasan->id}.pdf");
     }
 }

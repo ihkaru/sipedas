@@ -14,7 +14,9 @@ use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Generator Daftar Nominatif Bersih (tanpa kolom rekening bank & tanpa NPWP — keputusan K1).
+ * Generator Daftar Nominatif / Daftar Penerimaan sesuai format BPS Mempawah.
+ * Kolom Nomor Rekening disertakan pada akhir tabel (mengikuti contoh SPJ riil)
+ * dan otomatis terisi apabila data rekening tersedia pada model mitra/pegawai.
  */
 class NominatifExportService
 {
@@ -22,6 +24,10 @@ class NominatifExportService
      * @return array{
      *     judul: string,
      *     subjudul: string,
+     *     satker: string,
+     *     ibukota: string,
+     *     pok_meta: array<string, string>,
+     *     satuan_label: string,
      *     tanggal: string,
      *     ppk: Pegawai|null,
      *     rows: list<array{
@@ -34,11 +40,14 @@ class NominatifExportService
      *         bruto: float,
      *         pph21_rate: float,
      *         pph21: float,
-     *         netto: float
+     *         netto: float,
+     *         nomor_rekening: string
      *     }>,
+     *     total_volume: float,
      *     total_bruto: float,
      *     total_pph21: float,
-     *     total_netto: float
+     *     total_netto: float,
+     *     terbilang_netto: string
      * }
      */
     public function buildFromHonor(Honor $honor, ?float $pph21Rate = null): array
@@ -70,6 +79,7 @@ class NominatifExportService
                 'pph21_rate' => $rate,
                 'pph21' => $pph,
                 'netto' => $netto,
+                'nomor_rekening' => $this->resolveRekening($alokasi->mitra),
             ];
 
             $totalBruto += $bruto;
@@ -78,16 +88,24 @@ class NominatifExportService
         }
 
         $isoTanggal = TanggalIndonesiaHelper::isoDate($honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
+        $periode = TanggalIndonesiaHelper::range($honor->tanggal_mulai_kegiatan ?? $honor->tanggal_akhir_kegiatan, $honor->tanggal_akhir_kegiatan);
+        $pokMeta = $this->extractPokMeta($honor->kegiatanManmit?->kak_induk_json, '521213', 'Belanja Honor Output Kegiatan', $periode, (int) substr($isoTanggal, 0, 4));
 
         return [
-            'judul' => 'DAFTAR NOMINATIF PENERIMAAN HONOR',
-            'subjudul' => trim(($honor->kegiatanManmit->nama ?? '').' — '.$honor->jabatan.' ('.$honor->jenis_honor.')'),
+            'judul' => 'DAFTAR PENERIMAAN',
+            'subjudul' => trim('Honor '.($honor->jabatan ?? 'Petugas').' '.($honor->kegiatanManmit->nama ?? '')),
+            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'pok_meta' => $pokMeta,
+            'satuan_label' => (string) ($honor->satuan_honor ?? 'Dokumen'),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
+            'total_volume' => array_sum(array_column($rows, 'volume')),
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,
             'total_netto' => $totalNetto,
+            'terbilang_netto' => strtoupper(TerbilangHelper::rupiah($totalNetto)),
         ];
     }
 
@@ -95,6 +113,10 @@ class NominatifExportService
      * @return array{
      *     judul: string,
      *     subjudul: string,
+     *     satker: string,
+     *     ibukota: string,
+     *     pok_meta: array<string, string>,
+     *     satuan_label: string,
      *     tanggal: string,
      *     ppk: Pegawai|null,
      *     rows: list<array{
@@ -107,11 +129,14 @@ class NominatifExportService
      *         bruto: float,
      *         pph21_rate: float,
      *         pph21: float,
-     *         netto: float
+     *         netto: float,
+     *         nomor_rekening: string
      *     }>,
+     *     total_volume: float,
      *     total_bruto: float,
      *     total_pph21: float,
-     *     total_netto: float
+     *     total_netto: float,
+     *     terbilang_netto: string
      * }
      */
     public function buildFromKegiatan(Kegiatan $kegiatan, float $tarifPerUnit = 170_000.0, float $pph21Rate = 0.0): array
@@ -152,6 +177,7 @@ class NominatifExportService
                 'pph21_rate' => $pph21Rate,
                 'pph21' => $pph,
                 'netto' => $netto,
+                'nomor_rekening' => $this->resolveRekening($isMitra ? $p->mitra : $p->pegawai),
             ];
 
             $totalBruto += $bruto;
@@ -160,16 +186,25 @@ class NominatifExportService
         }
 
         $isoTanggal = TanggalIndonesiaHelper::isoDate($kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
+        $periode = TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin);
+        $kegiatan->loadMissing('kegiatanManmit');
+        $pokMeta = $this->extractPokMeta($kegiatan->kegiatanManmit?->kak_induk_json, '524113', 'Belanja Perjalanan Dinas Dalam Kota', $periode, (int) substr($isoTanggal, 0, 4));
 
         return [
-            'judul' => 'DAFTAR NOMINATIF TRANSPORT LOKAL / PERJADIN',
-            'subjudul' => $kegiatan->nama,
+            'judul' => 'DAFTAR NOMINATIF',
+            'subjudul' => "Transport Lokal / Perjalanan Dinas — {$kegiatan->nama}",
+            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'pok_meta' => $pokMeta,
+            'satuan_label' => 'Hari',
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
+            'total_volume' => array_sum(array_column($rows, 'volume')),
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,
             'total_netto' => $totalNetto,
+            'terbilang_netto' => strtoupper(TerbilangHelper::rupiah($totalNetto)),
         ];
     }
 
@@ -179,8 +214,37 @@ class NominatifExportService
     public function renderPdf(array $data, string $filename = 'daftar_nominatif.pdf'): Response
     {
         return Pdf::loadView('pdf.keuangan.nominatif', $data)
-            ->setPaper('legal', 'landscape')
+            ->setPaper('a4', 'portrait')
             ->stream($filename);
+    }
+
+    /**
+     * Ekstrak header hierarki POK untuk bagian atas Daftar Nominatif BPS.
+     *
+     * @param  array<string, mixed>|null  $kakJson
+     * @return array<string, string>
+     */
+    private function extractPokMeta(?array $kakJson, string $defaultAkun, string $defaultAkunLabel, string $periode, int $tahun): array
+    {
+        $items = is_array($kakJson['pok_items'] ?? null) ? $kakJson['pok_items'] : [];
+        $first = is_array($items[0] ?? null) ? $items[0] : [];
+
+        $prog = trim((string) ($first['uraian_program'] ?? ''));
+        $keg = trim(implode(' ', array_filter([$first['uraian_kegiatan'] ?? '', ! empty($first['kode_kegiatan']) ? "({$first['kode_kegiatan']})" : ''])));
+        $kro = trim(implode(' ', array_filter([$first['uraian_kro'] ?? '', ! empty($first['kode_kro']) ? "({$first['kode_kegiatan']}.{$first['kode_kro']})" : ''])));
+        $ro = trim(implode(' ', array_filter([$first['uraian_ro'] ?? '', ! empty($first['kode_ro']) ? "({$first['kode_kegiatan']}.{$first['kode_kro']}.{$first['kode_ro']})" : ''])));
+        $komp = trim(implode(' ', array_filter([$first['uraian_komponen'] ?? '', ! empty($first['kode_komponen']) ? "({$first['kode_komponen']}.{$first['kode_subkomponen']})" : ''])));
+
+        return [
+            'program' => $prog !== '' ? $prog.' (054.01.'.($first['kode_program'] ?? 'GG').')' : (string) config('satker.program_default', 'Program Penyediaan dan Pelayanan Informasi Statistik (054.01.GG)'),
+            'kegiatan' => $keg !== '' ? $keg : '-',
+            'kro' => $kro !== '' ? $kro : '-',
+            'output' => $ro !== '' ? $ro : '-',
+            'komponen' => $komp !== '' ? $komp : '-',
+            'akun' => "{$defaultAkunLabel} ({$defaultAkun})",
+            'periode' => $periode,
+            'tahun_anggaran' => (string) ($kakJson['pok_snapshot']['tahun'] ?? $tahun),
+        ];
     }
 
     /**
@@ -199,6 +263,7 @@ class NominatifExportService
                 $r['bruto'],
                 $r['pph21'],
                 $r['netto'],
+                (string) ($r['nomor_rekening'] ?? ''),
             ],
             $data['rows'] ?? []
         );
@@ -217,11 +282,29 @@ class NominatifExportService
             /** @return list<string> */
             public function headings(): array
             {
-                // Sengaja TANPA rekening bank & NPWP (keputusan K1)
-                return ['No', 'Nama', 'NIP / ID Sobat', 'Jabatan / Peran', 'Volume', 'Tarif (Rp)', 'Bruto (Rp)', 'PPh 21 (Rp)', 'Netto (Rp)'];
+                return ['No', 'Nama', 'NIP / ID Sobat', 'Jabatan / Peran', 'Volume', 'Tarif (Rp)', 'Bruto (Rp)', 'PPh 21 (Rp)', 'Netto (Rp)', 'Nomor Rekening'];
             }
         };
 
         return Excel::download($export, $filename);
+    }
+
+    /**
+     * Ambil nomor rekening secara defensif apabila kolom tersedia pada model mitra/pegawai.
+     */
+    private function resolveRekening(?object $model): string
+    {
+        if ($model === null) {
+            return '';
+        }
+
+        foreach (['nomor_rekening', 'no_rekening', 'rekening_bank', 'rekening'] as $attr) {
+            $val = $model->{$attr} ?? null;
+            if (is_string($val) && trim($val) !== '') {
+                return trim($val);
+            }
+        }
+
+        return '';
     }
 }

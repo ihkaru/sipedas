@@ -28,6 +28,10 @@ return [
     'fax' => env('SATKER_FAX', '(+62561) 6695439'),
     'email' => env('SATKER_EMAIL', 'bps6104@bps.go.id'),
     'website' => env('SATKER_WEBSITE', 'https://mempawahkab.bps.go.id'),
+    'kode_dipa' => env('SATKER_KODE_DIPA', '428403'),
+    'dipa_nomor' => env('SATKER_DIPA_NOMOR', 'SP DIPA-054.01.2.428403/2026'),
+    'dipa_tanggal' => env('SATKER_DIPA_TANGGAL', '1 Desember 2025'),
+    'program_default' => env('SATKER_PROGRAM_DEFAULT', '054.01.GG. PROGRAM PENYEDIAAN DAN PELAYANAN INFORMASI STATISTIK'),
 
     /*
     |--------------------------------------------------------------------------

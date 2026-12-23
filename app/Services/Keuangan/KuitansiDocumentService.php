@@ -22,6 +22,9 @@ class KuitansiDocumentService
         ?string $namaPenerima = null,
         ?string $identitasPenerima = null,
         ?string $nomorBukti = null,
+        ?string $nomorSt = null,
+        ?string $tanggalSt = null,
+        ?string $lokasiTugas = null,
     ): array {
         $isoTanggal = TanggalIndonesiaHelper::isoDate($tanggal, now()->toDateString()) ?? now()->toDateString();
         $ppk = Pegawai::getPpkByDate($isoTanggal);
@@ -36,6 +39,9 @@ class KuitansiDocumentService
             'terbilang' => TerbilangHelper::rupiah($nominal),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'nomor_bukti' => $nomorBukti ?? '-',
+            'nomor_st' => $nomorSt ?? ($nomorBukti ?? '-'),
+            'tanggal_st' => $tanggalSt !== null ? TanggalIndonesiaHelper::format($tanggalSt) : null,
+            'lokasi_tugas' => $lokasiTugas,
             'nama_penerima' => $namaPenerima ?? 'Terlampir (Daftar Nominatif)',
             'identitas_penerima' => $identitasPenerima ?? '-',
             'ppk' => $ppk,
@@ -45,16 +51,39 @@ class KuitansiDocumentService
 
     public function renderFromKegiatan(Kegiatan $kegiatan, float $nominal, ?string $tanggal = null): Response
     {
+        $kegiatan->loadMissing(['penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
         $tgl = TanggalIndonesiaHelper::isoDate($tanggal ?? $kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
+        $first = $kegiatan->penugasans->first();
+
+        $namaPenerima = null;
+        $identitasPenerima = null;
+        if ($kegiatan->penugasans->count() === 1 && $first !== null) {
+            $namaPenerima = $first->mitra->nama_1 ?? $first->pegawai->nama ?? null;
+            $identitasPenerima = $first->mitra !== null
+                ? ('ID Sobat. '.$first->mitra->id_sobat)
+                : ($first->pegawai?->nip ? ('NIP. '.$first->pegawai->nip) : '-');
+        }
+
+        $lokasi = $kegiatan->penugasans
+            ->flatMap(static fn ($p) => $p->tujuanSuratTugas->pluck('nama_tempat_tujuan'))
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
         $payload = $this->buildPayload(
             keperluan: "Pembayaran {$kegiatan->nama}",
             nominal: $nominal,
             tanggal: $tgl,
+            namaPenerima: $namaPenerima,
+            identitasPenerima: $identitasPenerima,
             nomorBukti: $kegiatan->nomor_surat_referensi ?? '-',
+            nomorSt: $first->suratTugas->nomor_surat_tugas ?? $kegiatan->nomor_surat_referensi ?? '-',
+            tanggalSt: $first->tgl_pengajuan_tugas ?? $kegiatan->tgl_awal_perjadin,
+            lokasiTugas: $lokasi !== '' ? $lokasi : null,
         );
 
         return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
-            ->setPaper('legal', 'portrait')
+            ->setPaper('a4', 'portrait')
             ->stream("kuitansi_{$kegiatan->id}.pdf");
     }
 }

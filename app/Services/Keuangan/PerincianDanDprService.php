@@ -80,19 +80,37 @@ class PerincianDanDprService
 
         $total = array_sum(array_column($items, 'jumlah'));
         $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
+        $bendaharaNip = config('satker.pejabat.nip_bendahara');
+        $bendahara = $bendaharaNip ? Pegawai::where('nip', $bendaharaNip)->first() : null;
+        $tujuanList = $penugasan->tujuanSuratTugas
+            ->pluck('nama_tempat_tujuan')
+            ->filter()
+            ->implode(', ');
+        $tempatTugas = $tujuanList !== '' ? $tujuanList : (string) ($penugasan->nama_tempat_tujuan ?? '-');
+        $isMitra = $penugasan->mitra !== null;
+        $dibayarSemula = (float) ($komponen['dibayar_semula'] ?? 0.0);
 
         return [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
             'ibukota' => config('satker.ibukota', 'Mempawah'),
             'penugasan' => $penugasan,
-            'nama' => (string) ($penugasan->mitra->nama_1 ?? $penugasan->pegawai->nama ?? '-'),
-            'identitas' => (string) ($penugasan->mitra->id_sobat ?? $penugasan->pegawai->nip ?? '-'),
+            'nama' => (string) ($isMitra ? ($penugasan->mitra->nama_1 ?? '-') : ($penugasan->pegawai->nama ?? '-')),
+            'identitas_label' => $isMitra ? 'ID Sobat' : 'NIP',
+            'identitas' => (string) ($isMitra ? ($penugasan->mitra->id_sobat ?? '-') : ($penugasan->pegawai->nip ?? '-')),
+            'golongan' => $isMitra ? '-' : (string) ($penugasan->pegawai->pangkat_golongan ?? '-'),
+            'tempat_tugas' => $tempatTugas,
+            'lamanya_tugas' => $hari.' ('.trim(str_replace(' rupiah', '', ucfirst(TerbilangHelper::rupiah((float) $hari)))).') Hari',
             'nomor_spd' => (string) ($penugasan->suratPerjadin->nomor_surat_perjadin ?? $penugasan->suratTugas->nomor_surat_tugas ?? '-'),
+            'lampiran_label' => $penugasan->suratPerjadin?->nomor_surat_perjadin ? 'Lampiran SPD Nomor' : 'Lampiran ST Nomor',
+            'tanggal_st' => TanggalIndonesiaHelper::format($penugasan->tgl_pengajuan_tugas ?? $penugasan->tgl_mulai_tugas ?? $isoTanggal),
             'items' => $items,
             'total' => $total,
+            'dibayar_semula' => $dibayarSemula,
+            'sisa_kurang_lebih' => $total - $dibayarSemula,
             'terbilang' => TerbilangHelper::rupiah($total),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
+            'bendahara' => $bendahara,
         ];
     }
 
@@ -102,12 +120,12 @@ class PerincianDanDprService
     public function renderPerincianPdf(Penugasan $penugasan, array $komponen = []): Response
     {
         return Pdf::loadView('pdf.keuangan.perincian_biaya', $this->buildPerincianPayload($penugasan, $komponen))
-            ->setPaper('legal', 'portrait')
+            ->setPaper('a4', 'portrait')
             ->stream("perincian_biaya_{$penugasan->id}.pdf");
     }
 
     /**
-     * @param  list<array{uraian: string, jumlah: float}>  $pengeluaran
+     * @param  list<array{uraian: string, jumlah: float, keterangan?: string}>  $pengeluaran
      */
     public function renderDprPdf(Penugasan $penugasan, array $pengeluaran = []): Response
     {
@@ -119,26 +137,31 @@ class PerincianDanDprService
                 ->implode(', ');
             $tujuan = $tujuanList !== '' ? $tujuanList : (string) ($penugasan->nama_tempat_tujuan ?? 'lokasi tugas');
             $pengeluaran = [
-                ['uraian' => "Transportasi lokal PP ke {$tujuan}", 'jumlah' => 150_000.0],
+                ['uraian' => "Transportasi Lokal ke {$tujuan}", 'jumlah' => 150_000.0, 'keterangan' => ''],
             ];
         }
 
         $total = (float) array_sum(array_column($pengeluaran, 'jumlah'));
         $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
+        $isMitra = $penugasan->mitra !== null;
 
         return Pdf::loadView('pdf.keuangan.dpr', [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
             'ibukota' => config('satker.ibukota', 'Mempawah'),
             'penugasan' => $penugasan,
-            'nama' => (string) ($penugasan->mitra->nama_1 ?? $penugasan->pegawai->nama ?? '-'),
-            'identitas' => (string) ($penugasan->mitra->id_sobat ?? $penugasan->pegawai->nip ?? '-'),
-            'jabatan' => (string) ($penugasan->mitra ? 'Mitra Statistik' : ($penugasan->pegawai->jabatan ?? '-')),
+            'is_mitra' => $isMitra,
+            'nama' => (string) ($isMitra ? ($penugasan->mitra->nama_1 ?? '-') : ($penugasan->pegawai->nama ?? '-')),
+            'identitas_label' => $isMitra ? 'ID Sobat' : 'NIP',
+            'identitas' => (string) ($isMitra ? ($penugasan->mitra->id_sobat ?? '-') : ($penugasan->pegawai->nip ?? '-')),
+            'jabatan' => (string) ($isMitra ? 'Mitra Statistik' : ($penugasan->pegawai->jabatan ?? '-')),
             'nomor_spd' => (string) ($penugasan->suratPerjadin->nomor_surat_perjadin ?? $penugasan->suratTugas->nomor_surat_tugas ?? '-'),
+            'dasar_label' => $penugasan->suratPerjadin?->nomor_surat_perjadin ? 'Berdasarkan Surat Perjalanan Dinas (SPD)' : 'Berdasarkan Surat Tugas (ST)',
+            'tanggal_st' => TanggalIndonesiaHelper::format($penugasan->tgl_pengajuan_tugas ?? $penugasan->tgl_mulai_tugas ?? $isoTanggal),
             'pengeluaran' => $pengeluaran,
             'total' => $total,
             'terbilang' => TerbilangHelper::rupiah($total),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
-        ])->setPaper('legal', 'portrait')->stream("dpr_{$penugasan->id}.pdf");
+        ])->setPaper('a4', 'portrait')->stream("dpr_{$penugasan->id}.pdf");
     }
 }

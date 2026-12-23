@@ -137,17 +137,62 @@ class KakDanAnalisisService
 
     public function renderKakIndukPdf(KegiatanManmit $manmit): Response
     {
+        $manmit->loadMissing(['kegiatans.pj']);
         $kak = $this->ensureKakInduk($manmit, false, false);
         $isoTanggal = TanggalIndonesiaHelper::isoDate($manmit->tgl_mulai_pelaksanaan, now()->toDateString()) ?? now()->toDateString();
+        $pokItems = is_array($kak['pok_items'] ?? null) ? $kak['pok_items'] : [];
+        $pokSnap = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : null;
+
+        // Lengkapi metadata hierarki bila KAK disimpan sebelum pembaruan field POK cover
+        $pokItemKeys = is_array($kak['pok_item_keys'] ?? null) ? $kak['pok_item_keys'] : [];
+        if ($pokItems !== [] && ! array_key_exists('kode_kegiatan', $pokItems[0]) && $pokItemKeys !== []) {
+            $snap = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+            $freshPok = $this->pokContext->resolveSelectedItems($pokItemKeys, $snap);
+            if ($freshPok['pok_items'] !== []) {
+                $pokItems = $freshPok['pok_items'];
+                $pokSnap = $freshPok['pok_snapshot'];
+                $kak['pok_items'] = $pokItems;
+                $kak['pok_hierarchy'] = $freshPok['pok_hierarchy'];
+                $kak['pok_snapshot'] = $pokSnap;
+                $kak['total_pagu'] = $freshPok['total_pagu'];
+                $kak['total_sisa'] = $freshPok['total_sisa'];
+            }
+        }
+
+        $coverMeta = $this->pokContext->buildKakCoverMeta($pokItems, $pokSnap, $this->pokContext->yearFromManmit($manmit));
+        $groupedPok = $this->pokContext->groupItemsByKomponenAkun($pokItems);
+
+        $kepalaNip = config('satker.pejabat.nip_kepala');
+        $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
+        $ketuaTim = $manmit->kegiatans->first(static fn (Kegiatan $k): bool => $k->pj !== null)?->pj;
+
+        $tahun = $coverMeta['tahun'];
+        $dasarHukumList = $this->buildDasarHukumList((string) ($kak['dasar_hukum'] ?? ''), $tahun);
+        $tujuanList = $this->splitNumberedLines((string) ($kak['maksud_tujuan'] ?? ''));
+
+        $satkerNama = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $satkerLengkap = str_starts_with(strtoupper($satkerNama), 'BPS ')
+            ? 'Badan Pusat Statistik '.substr($satkerNama, 4)
+            : $satkerNama;
 
         return Pdf::loadView('pdf.keuangan.kak_induk', [
-            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'satker' => $satkerNama,
+            'satker_lengkap' => $satkerLengkap,
             'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'kabkot' => config('satker.kabkot', 'Kabupaten Mempawah'),
+            'dipa_nomor' => config('satker.dipa_nomor', "SP DIPA-054.01.2.428403/{$tahun}"),
+            'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
             'manmit' => $manmit,
             'kak' => $kak,
+            'cover' => $coverMeta,
+            'pok_grouped' => $groupedPok,
+            'dasar_hukum_list' => $dasarHukumList,
+            'tujuan_list' => $tujuanList,
             'periode' => TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan),
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'kpa' => $kpa,
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
+            'ketua_tim' => $ketuaTim,
         ])->setPaper('a4', 'portrait')->stream("kak_induk_{$manmit->id}.pdf");
     }
 
@@ -156,23 +201,91 @@ class KakDanAnalisisService
      */
     public function renderAnalisisKebutuhanPdf(Kegiatan $kegiatan, float $estimasiNominal = 0, ?string $uraianSingkat = null): Response
     {
-        $kegiatan->loadMissing(['kegiatanManmit', 'pj', 'penugasans']);
+        $kegiatan->loadMissing(['kegiatanManmit', 'pj', 'penugasans.pegawai', 'penugasans.mitra']);
         $isoTanggal = TanggalIndonesiaHelper::isoDate($kegiatan->tgl_awal_perjadin, now()->toDateString()) ?? now()->toDateString();
         $jumlahSt = $kegiatan->penugasans->count();
 
+        $hasPegawai = $kegiatan->penugasans->contains(static fn ($p): bool => $p->pegawai !== null);
+        $hasMitra = $kegiatan->penugasans->contains(static fn ($p): bool => $p->mitra !== null);
+        $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $pelaksana = match (true) {
+            $hasPegawai && $hasMitra => "Pegawai organik dan Mitra Statistik pada {$satker}.",
+            $hasMitra => "Mitra Statistik pada {$satker}.",
+            default => "Fungsional dan Struktural pada {$satker}.",
+        };
+
+        $kepalaNip = config('satker.pejabat.nip_kepala');
+        $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
+        $pokItems = is_array($kegiatan->kegiatanManmit?->kak_induk_json['pok_items'] ?? null)
+            ? $kegiatan->kegiatanManmit->kak_induk_json['pok_items']
+            : [];
+
+        $isPerjadin = (bool) $kegiatan->has_translok || $jumlahSt > 0 || ! empty($kegiatan->tgl_awal_perjadin);
+        $judulSub = $isPerjadin ? 'PERJALANAN DINAS BIASA/DALAM KOTA' : 'PELAKSANAAN KEGIATAN';
+
         return Pdf::loadView('pdf.keuangan.analisis_kebutuhan', [
-            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'satker' => $satker,
             'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'judul_sub' => $judulSub,
+            'is_perjadin' => $isPerjadin,
             'kegiatan' => $kegiatan,
             'manmit' => $kegiatan->kegiatanManmit,
+            'pelaksana' => $pelaksana,
+            'pok_items' => $pokItems,
             'periode' => TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin),
             'estimasi_nominal' => $estimasiNominal,
             'terbilang' => TerbilangHelper::rupiah($estimasiNominal),
-            'uraian_singkat' => $uraianSingkat ?? "Pelaksanaan {$kegiatan->nama} untuk mendukung pencapaian target output survei/kegiatan satker.",
+            'uraian_singkat' => $uraianSingkat ?? "Pelaksanaan {$kegiatan->nama} untuk mendukung pencapaian target output survei/kegiatan satker sesuai pedoman dan prosedur yang berlaku.",
             'jumlah_penugasan' => $jumlahSt,
             'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'kpa' => $kpa,
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ])->setPaper('a4', 'portrait')->stream("analisis_kebutuhan_{$kegiatan->id}.pdf");
+    }
+
+    /**
+     * Daftar Dasar Hukum baku KAK BPS + tambahan surat pusat/dasar khusus dari Ketua Kegiatan.
+     *
+     * @return list<string>
+     */
+    private function buildDasarHukumList(string $dasarHukumTambahan, int $tahun): array
+    {
+        $defaults = [
+            'Undang-Undang Nomor 16 Tahun 1997 tentang Statistik (Lembaran Negara Republik Indonesia Tahun 1997 Nomor 39, Tambahan Lembaran Negara Republik Indonesia Nomor 3683);',
+            'Undang-Undang Nomor 17 Tahun 2003 tentang Keuangan Negara;',
+            'Peraturan Pemerintah Nomor 51 Tahun 1999 tentang Penyelenggaraan Statistik (Lembaran Negara Republik Indonesia Tahun 1999 Nomor 96, Tambahan Lembaran Negara Republik Indonesia Nomor 3854);',
+            'Peraturan Presiden Nomor 39 Tahun 2019 tentang Satu Data Indonesia (Lembaran Negara Republik Indonesia Tahun 2019 Nomor 112);',
+            'Peraturan Menteri Keuangan tentang Standar Biaya Masukan yang berlaku untuk Tahun Anggaran '.$tahun.';',
+            'Peraturan Kepala Badan Pusat Statistik Nomor 31 Tahun 2013 tentang Pedoman Penyelenggaraan Rapat, Konsinyasi, dan Kegiatan Sejenis di Lingkungan Badan Pusat Statistik;',
+        ];
+
+        $extras = $this->splitNumberedLines($dasarHukumTambahan);
+
+        return array_values(array_merge($defaults, $extras));
+    }
+
+    /**
+     * Pecah teks bernomor/baris baru menjadi list bersih untuk ditampilkan sebagai <ol>.
+     *
+     * @return list<string>
+     */
+    private function splitNumberedLines(string $text): array
+    {
+        $clean = trim($text);
+        if ($clean === '') {
+            return [];
+        }
+
+        $lines = preg_split('/\r?\n+/', $clean) ?: [$clean];
+        $items = [];
+        foreach ($lines as $line) {
+            $t = trim((string) preg_replace('/^\s*\d+[\.\)]\s*/', '', trim($line)));
+            if ($t !== '') {
+                $items[] = $t;
+            }
+        }
+
+        return $items;
     }
 
     /**

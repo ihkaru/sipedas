@@ -39,9 +39,21 @@ class SkKpaHonorService
             ];
         }
 
+        $tahun = (int) substr($isoTanggal, 0, 4);
+        $satkerNama = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $satkerLengkap = str_starts_with(strtoupper($satkerNama), 'BPS ')
+            ? 'Badan Pusat Statistik '.substr($satkerNama, 4)
+            : $satkerNama;
+
         return [
-            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'satker' => $satkerNama,
+            'satker_lengkap' => $satkerLengkap,
+            'kabkot' => config('satker.kabkot', 'Kabupaten Mempawah'),
+            'provinsi' => config('satker.provinsi', 'Kalimantan Barat'),
             'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'tahun' => $tahun,
+            'dipa_nomor' => config('satker.dipa_nomor', "SP DIPA-054.01.2.428403/{$tahun}"),
+            'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
             'nomor_sk' => $nomorSk,
             'diktum_lampiran' => strtoupper(trim($diktumLampiran)),
             'kegiatan_nama' => (string) ($honor->kegiatanManmit->nama ?? $honor->id),
@@ -60,7 +72,7 @@ class SkKpaHonorService
         $payload = $this->buildPayload($honor, $nomorSk, $diktumLampiran);
 
         return Pdf::loadView('pdf.keuangan.sk_kpa', $payload)
-            ->setPaper('legal', 'portrait')
+            ->setPaper('a4', 'portrait')
             ->stream("sk_kpa_{$honor->id}.pdf");
     }
 }
