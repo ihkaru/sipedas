@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dokter-V Manmit Sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Sinkronisasi one-click kegiatan aktif, rangkaian survei, dan roster mitra dari manajemen-mitra.bps.go.id ke Dokter-V.",
   "permissions": [
     "storage",
@@ -11,6 +11,7 @@
     "https://manajemen-mitra.bps.go.id/*",
     "https://mitra-api.bps.go.id/*",
     "https://admin.dvlpid.my.id/*",
+    "https://admin-stg.dvlpid.my.id/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],

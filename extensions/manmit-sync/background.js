@@ -5,7 +5,7 @@
 // 3. Komunikasi ke Dokter-V memakai API Key (spk_...) milik operator.
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
-const EXT_VERSION = "1.0.0";
+const EXT_VERSION = "1.0.1";
 
 function decodeJwtPayload(bearerToken) {
   try {
