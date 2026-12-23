@@ -271,7 +271,7 @@ class KakPokContextService
             "Satker: {$satker}",
             "Rangkaian Kegiatan: {$manmit->nama}",
             'Jenis/Frekuensi: '.($manmit->jenis_kegiatan ?? 'SURVEI').' / '.($manmit->frekuensi_kegiatan ?? '-'),
-            'Periode: '.($manmit->tgl_mulai_pelaksanaan ?? '-').' s.d. '.($manmit->tgl_akhir_pelaksanaan ?? '-'),
+            'Periode: '.TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan),
         ];
 
         if (trim($dasarHukum) !== '') {

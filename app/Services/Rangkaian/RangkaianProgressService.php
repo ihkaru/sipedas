@@ -7,6 +7,7 @@ use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Sipancong\AturanJenisBelanja;
 use App\Models\Sipancong\Pengajuan;
+use App\Services\Keuangan\TanggalIndonesiaHelper;
 use App\Supports\Constants;
 use App\Supports\PembayaranConstants;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ class RangkaianProgressService
         $kakPokCount = count($kakPokItems);
         $kakTotalPagu = (float) ($manmit->kak_induk_json['total_pagu'] ?? 0);
         $kakTotalSisa = (float) ($manmit->kak_induk_json['total_sisa'] ?? 0);
-        $kakAsOfDate = (string) ($manmit->kak_induk_json['pok_snapshot']['as_of_date'] ?? '');
+        $kakAsOfDate = TanggalIndonesiaHelper::format($manmit->kak_induk_json['pok_snapshot']['as_of_date'] ?? null, '');
 
         $links = [
             'kak_pdf' => route('keuangan.kak-induk.rangkaian', ['manmit' => $manmit->id]),

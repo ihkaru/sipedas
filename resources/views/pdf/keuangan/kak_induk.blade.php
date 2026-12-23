@@ -42,7 +42,7 @@
     </tr>
     <tr>
       <td class="lbl">Periode Pelaksanaan</td>
-      <td>{{ $manmit->tgl_mulai_pelaksanaan ?? '-' }} s.d. {{ $manmit->tgl_akhir_pelaksanaan ?? '-' }}</td>
+      <td>{{ $periode ?? \App\Services\Keuangan\TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan) }}</td>
     </tr>
     @if(! empty($pokHierarchy))
     <tr>
@@ -118,7 +118,7 @@
     </table>
     @if($pokSnap)
       <p class="note">
-        Sumber angka: snapshot read-only POK Backoffice BPS TA {{ $pokSnap['tahun'] ?? '-' }} (satker {{ $pokSnap['satker_kode'] ?? '-' }}, as-of {{ $pokSnap['as_of_date'] ?? '-' }}).
+        Sumber angka: snapshot read-only POK Backoffice BPS TA {{ $pokSnap['tahun'] ?? '-' }} (satker {{ $pokSnap['satker_kode'] ?? '-' }}, as-of {{ \App\Services\Keuangan\TanggalIndonesiaHelper::format($pokSnap['as_of_date'] ?? null) }}).
         @if(! empty($kak['sumber_ai'])) Narasi disusun dengan bantuan draf AI dan dapat direview sebelum digunakan.@endif
       </p>
     @endif

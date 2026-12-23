@@ -77,13 +77,13 @@ class NominatifExportService
             $totalNetto += $netto;
         }
 
-        $tanggal = $honor->tanggal_akhir_kegiatan?->toDateString() ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
 
         return [
             'judul' => 'DAFTAR NOMINATIF PENERIMAAN HONOR',
             'subjudul' => trim(($honor->kegiatanManmit->nama ?? '').' — '.$honor->jabatan.' ('.$honor->jenis_honor.')'),
-            'tanggal' => $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,
@@ -159,13 +159,13 @@ class NominatifExportService
             $totalNetto += $netto;
         }
 
-        $tanggal = $kegiatan->tgl_akhir_perjadin ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
 
         return [
             'judul' => 'DAFTAR NOMINATIF TRANSPORT LOKAL / PERJADIN',
             'subjudul' => $kegiatan->nama,
-            'tanggal' => (string) $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,

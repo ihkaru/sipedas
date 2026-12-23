@@ -138,15 +138,16 @@ class KakDanAnalisisService
     public function renderKakIndukPdf(KegiatanManmit $manmit): Response
     {
         $kak = $this->ensureKakInduk($manmit, false, false);
-        $tanggal = $manmit->tgl_mulai_pelaksanaan ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($manmit->tgl_mulai_pelaksanaan, now()->toDateString()) ?? now()->toDateString();
 
         return Pdf::loadView('pdf.keuangan.kak_induk', [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
             'ibukota' => config('satker.ibukota', 'Mempawah'),
             'manmit' => $manmit,
             'kak' => $kak,
-            'tanggal' => (string) $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'periode' => TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ])->setPaper('a4', 'portrait')->stream("kak_induk_{$manmit->id}.pdf");
     }
 
@@ -156,7 +157,7 @@ class KakDanAnalisisService
     public function renderAnalisisKebutuhanPdf(Kegiatan $kegiatan, float $estimasiNominal = 0, ?string $uraianSingkat = null): Response
     {
         $kegiatan->loadMissing(['kegiatanManmit', 'pj', 'penugasans']);
-        $tanggal = $kegiatan->tgl_awal_perjadin ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($kegiatan->tgl_awal_perjadin, now()->toDateString()) ?? now()->toDateString();
         $jumlahSt = $kegiatan->penugasans->count();
 
         return Pdf::loadView('pdf.keuangan.analisis_kebutuhan', [
@@ -164,12 +165,13 @@ class KakDanAnalisisService
             'ibukota' => config('satker.ibukota', 'Mempawah'),
             'kegiatan' => $kegiatan,
             'manmit' => $kegiatan->kegiatanManmit,
+            'periode' => TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin),
             'estimasi_nominal' => $estimasiNominal,
             'terbilang' => TerbilangHelper::rupiah($estimasiNominal),
             'uraian_singkat' => $uraianSingkat ?? "Pelaksanaan {$kegiatan->nama} untuk mendukung pencapaian target output survei/kegiatan satker.",
             'jumlah_penugasan' => $jumlahSt,
-            'tanggal' => (string) $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ])->setPaper('a4', 'portrait')->stream("analisis_kebutuhan_{$kegiatan->id}.pdf");
     }
 
@@ -179,8 +181,7 @@ class KakDanAnalisisService
      */
     private function deterministicKak(KegiatanManmit $manmit, string $dasarHukum = '', array $pokSummary = []): array
     {
-        $mulai = $manmit->tgl_mulai_pelaksanaan ?? '-';
-        $akhir = $manmit->tgl_akhir_pelaksanaan ?? '-';
+        $periode = TanggalIndonesiaHelper::range($manmit->tgl_mulai_pelaksanaan, $manmit->tgl_akhir_pelaksanaan);
         $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
         $items = $pokSummary['pok_items'] ?? [];
         $itemCount = is_array($items) ? count($items) : 0;
@@ -196,7 +197,7 @@ class KakDanAnalisisService
             'sasaran' => "Seluruh petugas lapangan, pengawas, instruktur, serta responden/sampel terpilih dalam cakupan {$manmit->nama}.",
             'ruang_lingkup' => $ruangLingkup,
             'keluaran' => "Data dan dokumen hasil {$manmit->nama} yang lengkap, terverifikasi, dan siap dimanfaatkan.",
-            'jadwal_pelaksanaan' => "Periode {$mulai} s.d. {$akhir}.",
+            'jadwal_pelaksanaan' => "Periode {$periode}.",
             'sumber_ai' => false,
         ];
     }

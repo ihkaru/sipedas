@@ -8,6 +8,7 @@ use App\Models\KegiatanManmit;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakDanAnalisisService;
 use App\Services\Keuangan\KakPokContextService;
+use App\Services\Keuangan\TanggalIndonesiaHelper;
 use App\Services\Rangkaian\RangkaianProgressService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
@@ -91,7 +92,7 @@ class ProgressRangkaian extends Page
                             return 'Belum ada snapshot POK Backoffice yang disinkronkan. Sinkronkan via menu Sinkronisasi Data BPS atau lanjutkan tanpa tabel POK.';
                         }
 
-                        $asOf = $snap->as_of_date?->toDateString() ?? '-';
+                        $asOf = TanggalIndonesiaHelper::format($snap->as_of_date);
 
                         return "Snapshot terbaru: {$snap->judul} (satker {$snap->satker_kode}, as-of {$asOf}, {$snap->items_count} item). Baris yang cocok dengan nama kegiatan otomatis disarankan.";
                     })

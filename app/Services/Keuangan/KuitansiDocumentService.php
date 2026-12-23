@@ -23,7 +23,8 @@ class KuitansiDocumentService
         ?string $identitasPenerima = null,
         ?string $nomorBukti = null,
     ): array {
-        $ppk = Pegawai::getPpkByDate($tanggal);
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($tanggal, now()->toDateString()) ?? now()->toDateString();
+        $ppk = Pegawai::getPpkByDate($isoTanggal);
         $bendaharaNip = config('satker.pejabat.nip_bendahara');
         $bendahara = $bendaharaNip ? Pegawai::where('nip', $bendaharaNip)->first() : null;
 
@@ -33,7 +34,7 @@ class KuitansiDocumentService
             'keperluan' => $keperluan,
             'nominal' => $nominal,
             'terbilang' => TerbilangHelper::rupiah($nominal),
-            'tanggal' => $tanggal,
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'nomor_bukti' => $nomorBukti ?? '-',
             'nama_penerima' => $namaPenerima ?? 'Terlampir (Daftar Nominatif)',
             'identitas_penerima' => $identitasPenerima ?? '-',
@@ -44,11 +45,11 @@ class KuitansiDocumentService
 
     public function renderFromKegiatan(Kegiatan $kegiatan, float $nominal, ?string $tanggal = null): Response
     {
-        $tgl = $tanggal ?? ($kegiatan->tgl_akhir_perjadin ?? now()->toDateString());
+        $tgl = TanggalIndonesiaHelper::isoDate($tanggal ?? $kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
         $payload = $this->buildPayload(
             keperluan: "Pembayaran {$kegiatan->nama}",
             nominal: $nominal,
-            tanggal: (string) $tgl,
+            tanggal: $tgl,
             nomorBukti: $kegiatan->nomor_surat_referensi ?? '-',
         );
 

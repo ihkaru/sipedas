@@ -19,7 +19,7 @@
     <tr><td class="lbl">Rangkaian / Survei Induk</td><td>{{ $manmit->nama ?? '-' }}</td></tr>
     <tr><td class="lbl">Sub-Kegiatan</td><td>{{ $kegiatan->nama }}</td></tr>
     <tr><td class="lbl">Penanggung Jawab</td><td>{{ $kegiatan->pj->nama ?? '-' }}</td></tr>
-    <tr><td class="lbl">Periode Pelaksanaan</td><td>{{ $kegiatan->tgl_awal_perjadin ?? '-' }} s.d. {{ $kegiatan->tgl_akhir_perjadin ?? '-' }}</td></tr>
+    <tr><td class="lbl">Periode Pelaksanaan</td><td>{{ $periode ?? \App\Services\Keuangan\TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin) }}</td></tr>
     <tr><td class="lbl">Jumlah Penugasan (ST)</td><td>{{ $jumlah_penugasan }} orang/penugasan</td></tr>
     <tr><td class="lbl">Estimasi Kebutuhan Dana</td><td><strong>Rp {{ number_format($estimasi_nominal, 0, ',', '.') }},-</strong> ({{ $terbilang }})</td></tr>
     <tr><td class="lbl">Dasar Urgensi &amp; Justifikasi</td><td>{{ $uraian_singkat }}</td></tr>

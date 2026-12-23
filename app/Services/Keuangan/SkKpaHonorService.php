@@ -22,7 +22,7 @@ class SkKpaHonorService
     public function buildPayload(Honor $honor, string $nomorSk = 'B-.../61040/KP.000/2026', string $diktumLampiran = 'KESATU'): array
     {
         $honor->loadMissing(['kegiatanManmit', 'alokasiHonors.mitra']);
-        $tanggal = $honor->tanggal_akhir_kegiatan?->toDateString() ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
         $kepalaNip = config('satker.pejabat.nip_kepala');
         $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
 
@@ -49,7 +49,7 @@ class SkKpaHonorService
             'jenis_honor' => (string) ($honor->jenis_honor ?? 'PENDATAAN'),
             'harga_per_satuan' => (float) ($honor->harga_per_satuan ?? 0),
             'satuan_honor' => (string) ($honor->satuan_honor ?? 'Dokumen'),
-            'tanggal' => $tanggal,
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
             'kpa' => $kpa,
             'lampiran' => $lampiran,
         ];

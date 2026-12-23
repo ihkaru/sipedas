@@ -34,7 +34,7 @@ class NonRandisDocumentService
         $identitas = $isMitra ? (string) ($penugasan->mitra->id_sobat ?? '-') : (string) ($penugasan->pegawai->nip ?? '-');
         $jabatan = $isMitra ? 'Mitra Statistik' : (string) ($penugasan->pegawai->jabatan ?? '-');
 
-        $tanggal = $penugasan->tgl_akhir_tugas ?? now()->toDateString();
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
 
         $tujuanList = $penugasan->tujuanSuratTugas
             ->pluck('nama_tempat_tujuan')
@@ -51,13 +51,13 @@ class NonRandisDocumentService
             'jabatan' => $jabatan,
             'kegiatan' => (string) ($penugasan->kegiatan->nama ?? $penugasan->maksud_perjadin ?? '-'),
             'tujuan' => $tujuan,
-            'tgl_mulai' => (string) ($penugasan->tgl_mulai_tugas ?? '-'),
-            'tgl_akhir' => (string) ($penugasan->tgl_akhir_tugas ?? '-'),
+            'tgl_mulai' => TanggalIndonesiaHelper::format($penugasan->tgl_mulai_tugas),
+            'tgl_akhir' => TanggalIndonesiaHelper::format($penugasan->tgl_akhir_tugas),
             'nomor_referensi_label' => $nomorReferensiLabel,
             'nomor_referensi' => $nomorReferensi,
             'is_spd' => $isSpd,
-            'tanggal' => (string) $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ];
     }
 

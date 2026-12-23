@@ -150,6 +150,8 @@ class KakPokIntegrationTest extends TestCase
         ]);
 
         $this->assertTrue($saved['sumber_ai']);
+        $this->assertStringContainsString('1 Januari 2026 s.d. 31 Desember 2026', $capturedUserPrompt);
+        $this->assertStringNotContainsString('00:00:00', $capturedUserPrompt);
         $this->assertStringContainsString('521213', $capturedUserPrompt);
         $this->assertStringContainsString('6.466.000', $capturedUserPrompt);
         $this->assertStringContainsString('B-123/2026', $capturedUserPrompt);
@@ -173,7 +175,7 @@ class KakPokIntegrationTest extends TestCase
         $progress = app(RangkaianProgressService::class)->for($manmit->fresh());
         $this->assertSame(1, $progress['summary']['kak_pok_count']);
         $this->assertSame(6466000.0, $progress['summary']['kak_total_pagu']);
-        $this->assertSame('2026-12-23', $progress['summary']['kak_as_of_date']);
+        $this->assertSame('23 Desember 2026', $progress['summary']['kak_as_of_date']);
         $this->assertSame(url('/a/sinkronisasi-data-bps'), $progress['links']['integrasi_manmit']);
         $this->assertSame($snap->id, $edited['pok_snapshot']['id']);
     }

@@ -79,7 +79,7 @@ class PerincianDanDprService
         }
 
         $total = array_sum(array_column($items, 'jumlah'));
-        $tanggal = (string) ($penugasan->tgl_akhir_tugas ?? now()->toDateString());
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
 
         return [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
@@ -91,8 +91,8 @@ class PerincianDanDprService
             'items' => $items,
             'total' => $total,
             'terbilang' => TerbilangHelper::rupiah($total),
-            'tanggal' => $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ];
     }
 
@@ -124,7 +124,7 @@ class PerincianDanDprService
         }
 
         $total = (float) array_sum(array_column($pengeluaran, 'jumlah'));
-        $tanggal = (string) ($penugasan->tgl_akhir_tugas ?? now()->toDateString());
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
 
         return Pdf::loadView('pdf.keuangan.dpr', [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
@@ -137,8 +137,8 @@ class PerincianDanDprService
             'pengeluaran' => $pengeluaran,
             'total' => $total,
             'terbilang' => TerbilangHelper::rupiah($total),
-            'tanggal' => $tanggal,
-            'ppk' => Pegawai::getPpkByDate($tanggal),
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
         ])->setPaper('legal', 'portrait')->stream("dpr_{$penugasan->id}.pdf");
     }
 }
