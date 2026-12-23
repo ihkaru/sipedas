@@ -141,4 +141,115 @@ class AiJsonClientFailoverTest extends TestCase
 
         $this->assertSame(['gemini-4-neon', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'], $models);
     }
+
+    public function test_strict_json_schema_downgrades_to_json_object_when_upstream_rejects(): void
+    {
+        $formats = [];
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => function ($request) use (&$formats) {
+                $formats[] = $request->data()['response_format']['type'] ?? null;
+
+                if (count($formats) === 1) {
+                    return Http::response(['error' => ['message' => 'response_format json_schema unsupported']], 400);
+                }
+
+                return Http::response([
+                    'choices' => [[
+                        'message' => [
+                            'content' => json_encode([
+                                'nomor_form_pembayaran' => '1484',
+                                'nomor_detail_fa' => '921',
+                                'uraian_pengajuan' => 'Transport IMK',
+                                'nominal_pengajuan' => 680000,
+                                'tanggal_surat' => '2026-12-18',
+                                'confidence' => 0.95,
+                                'warnings' => [],
+                            ]),
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $res = app(FpBosParserService::class)->parsePdfBytes("%PDF-1.4\nDummy", 'fp.pdf');
+
+        $this->assertSame(['json_schema', 'json_object'], $formats);
+        $this->assertSame('1484', $res['nomor_form_pembayaran']);
+    }
+
+    public function test_refusal_stops_immediately_and_semantic_validator_triggers_failover(): void
+    {
+        $calls = 0;
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => function () use (&$calls) {
+                $calls++;
+                if ($calls === 1) {
+                    return Http::response([
+                        'choices' => [[
+                            'message' => ['refusal' => 'Refused by safety policy', 'content' => null],
+                        ]],
+                    ], 200);
+                }
+
+                return Http::response([], 500);
+            },
+        ]);
+
+        try {
+            (new AiJsonClient)->requestJson(
+                [['role' => 'user', 'content' => 'test']],
+                'RefusalTest',
+            );
+            $this->fail('Expected refusal exception');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('menolak permintaan', $e->getMessage());
+            $this->assertSame(1, $calls);
+        }
+    }
+
+    public function test_semantic_validator_fails_over_on_wrong_type_and_accepts_valid_next_model(): void
+    {
+        $calls = 0;
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => function () use (&$calls) {
+                $calls++;
+                if ($calls === 1) {
+                    // Valid JSON syntax, INVALID domain type (string instead of bool)
+                    return Http::response([
+                        'choices' => [[
+                            'message' => [
+                                'content' => json_encode([
+                                    'has_signature' => 'yes',
+                                    'has_stamp' => true,
+                                    'has_official_title' => true,
+                                    'has_respondent_name' => true,
+                                    'warnings' => [],
+                                ]),
+                            ],
+                        ]],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'choices' => [[
+                        'message' => [
+                            'content' => json_encode([
+                                'has_signature' => true,
+                                'has_stamp' => true,
+                                'has_official_title' => true,
+                                'has_respondent_name' => false,
+                                'warnings' => [],
+                            ]),
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $res = app(VisumSoftVerifierService::class)->inspectImageBytes('fake-img', 'image/png');
+        $this->assertSame(2, $calls);
+        $this->assertTrue($res['checked']);
+        $this->assertFalse($res['blocking']);
+        $this->assertFalse($res['has_respondent_name']);
+    }
 }

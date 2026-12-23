@@ -215,21 +215,99 @@ class KakDanAnalisisService
         $userContext = $this->pokContext->buildPromptContext($manmit, $dasarHukum, $pokSummary);
 
         try {
-            return $this->aiClient->requestJson([
+            return $this->aiClient->requestJson(
                 [
-                    'role' => 'system',
-                    'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, dan pagu yang diberikan; dilarang mengarang angka atau nomor surat. Balas HANYA objek JSON valid tanpa markdown dengan kunci: latar_belakang, maksud_tujuan, sasaran, ruang_lingkup, keluaran, jadwal_pelaksanaan.',
+                    [
+                        'role' => 'system',
+                        'content' => 'Anda penyusun Kerangka Acuan Kerja (KAK) resmi Badan Pusat Statistik (BPS) berbahasa dinas baku (EYD). Gunakan HANYA fakta, kode POK, volume, tanggal Indonesia (tanpa jam 00:00:00), dan pagu yang diberikan; dilarang mengarang angka atau nomor surat.',
+                    ],
+                    [
+                        'role' => 'user',
+                        'content' => $userContext,
+                    ],
                 ],
-                [
-                    'role' => 'user',
-                    'content' => $userContext,
-                ],
-            ], 'KakDanAnalisis', null, 0.2);
+                'KakDanAnalisis',
+                null,
+                0.2,
+                null,
+                $this->kakJsonSchema(),
+                fn (array $raw): array => $this->validateKakDraft($raw),
+            );
         } catch (\Throwable $e) {
             Log::warning('KakDanAnalisisService fallback to deterministic draft: '.$e->getMessage());
 
             return null;
         }
+    }
+
+    /**
+     * Strict JSON Schema (OpenAI-compatible constrained decoding) untuk KAK Induk.
+     *
+     * @return array<string, mixed>
+     */
+    private function kakJsonSchema(): array
+    {
+        return [
+            'name' => 'bps_kak_induk_draft',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => [
+                    'latar_belakang',
+                    'maksud_tujuan',
+                    'sasaran',
+                    'ruang_lingkup',
+                    'keluaran',
+                    'jadwal_pelaksanaan',
+                ],
+                'properties' => [
+                    'latar_belakang' => ['type' => 'string'],
+                    'maksud_tujuan' => ['type' => 'string'],
+                    'sasaran' => ['type' => 'string'],
+                    'ruang_lingkup' => ['type' => 'string'],
+                    'keluaran' => ['type' => 'string'],
+                    'jadwal_pelaksanaan' => ['type' => 'string'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Validasi semantik PHP: pastikan seluruh 6 bagian KAK terisi string valid & bersihkan timestamp 00:00:00.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function validateKakDraft(array $raw): array
+    {
+        $fields = [
+            'latar_belakang',
+            'maksud_tujuan',
+            'sasaran',
+            'ruang_lingkup',
+            'keluaran',
+            'jadwal_pelaksanaan',
+        ];
+
+        $validated = [];
+        foreach ($fields as $field) {
+            if (! array_key_exists($field, $raw) || ! is_string($raw[$field]) || trim($raw[$field]) === '') {
+                throw new \RuntimeException("Validasi skema KAK gagal: bagian {$field} kosong atau bukan string.");
+            }
+            $validated[$field] = $this->stripRawMidnightTimestamps(trim($raw[$field]));
+        }
+
+        return $validated;
+    }
+
+    private function stripRawMidnightTimestamps(string $text): string
+    {
+        return (string) preg_replace_callback(
+            '/\b(\d{4}-\d{2}-\d{2})\s+00:00:00\b/',
+            static fn (array $m): string => TanggalIndonesiaHelper::format($m[1], $m[1]),
+            $text
+        );
     }
 
     /**

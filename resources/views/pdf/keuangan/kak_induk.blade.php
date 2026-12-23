@@ -28,6 +28,8 @@
     $pokSnap = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : null;
   @endphp
 
+  @include('pdf.keuangan._kop_bps')
+
   <h2>KERANGKA ACUAN KERJA (KAK) INDUK</h2>
   <h3>{{ $manmit->nama }} &mdash; {{ $satker }}</h3>
 

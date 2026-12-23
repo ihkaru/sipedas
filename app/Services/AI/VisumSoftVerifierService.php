@@ -37,19 +37,27 @@ class VisumSoftVerifierService
         $b64 = base64_encode($imageBytes);
 
         try {
-            $raw = $this->aiClient->requestJson([
+            $raw = $this->aiClient->requestJson(
                 [
-                    'role' => 'system',
-                    'content' => 'Anda API validator foto lembar Visum BPS. Balas HANYA SATU objek JSON mentah tanpa penjelasan, tanpa bullet, dan tanpa markdown. Format persis: {"has_signature":true,"has_stamp":false,"has_official_title":true,"has_respondent_name":false,"warnings":[]}',
-                ],
-                [
-                    'role' => 'user',
-                    'content' => [
-                        ['type' => 'text', 'text' => 'Evaluasi foto visum ini dan kembalikan HANYA JSON sesuai skema.'],
-                        ['type' => 'image_url', 'image_url' => ['url' => "data:{$mimeType};base64,{$b64}"]],
+                    [
+                        'role' => 'system',
+                        'content' => 'Anda API validator foto lembar Visum BPS. Balas HANYA SATU objek JSON mentah sesuai skema tanpa penjelasan, tanpa bullet, dan tanpa markdown.',
+                    ],
+                    [
+                        'role' => 'user',
+                        'content' => [
+                            ['type' => 'text', 'text' => 'Evaluasi foto visum ini dan kembalikan HANYA JSON sesuai skema.'],
+                            ['type' => 'image_url', 'image_url' => ['url' => "data:{$mimeType};base64,{$b64}"]],
+                        ],
                     ],
                 ],
-            ], 'VisumSoftVerifier', 'vision_model', 0.0);
+                'VisumSoftVerifier',
+                'vision_model',
+                0.0,
+                null,
+                $this->visumJsonSchema(),
+                fn (array $raw): array => $this->validateVisumPayload($raw),
+            );
 
             $hasSig = isset($raw['has_signature']) ? (bool) $raw['has_signature'] : null;
             $hasStamp = isset($raw['has_stamp']) ? (bool) $raw['has_stamp'] : null;
@@ -93,6 +101,63 @@ class VisumSoftVerifierService
 
             return $this->uncheckedResult('Pemeriksaan foto Visum dilewati karena kendala jaringan — submit tetap diperbolehkan.');
         }
+    }
+
+    /**
+     * Strict JSON Schema (OpenAI-compatible constrained decoding) untuk validasi foto Visum.
+     *
+     * @return array<string, mixed>
+     */
+    private function visumJsonSchema(): array
+    {
+        return [
+            'name' => 'bps_visum_soft_check',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => [
+                    'has_signature',
+                    'has_stamp',
+                    'has_official_title',
+                    'has_respondent_name',
+                    'warnings',
+                ],
+                'properties' => [
+                    'has_signature' => ['type' => ['boolean', 'null']],
+                    'has_stamp' => ['type' => ['boolean', 'null']],
+                    'has_official_title' => ['type' => ['boolean', 'null']],
+                    'has_respondent_name' => ['type' => ['boolean', 'null']],
+                    'warnings' => [
+                        'type' => 'array',
+                        'items' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function validateVisumPayload(array $raw): array
+    {
+        $boolKeys = ['has_signature', 'has_stamp', 'has_official_title', 'has_respondent_name'];
+        foreach ($boolKeys as $key) {
+            if (! array_key_exists($key, $raw)) {
+                throw new \RuntimeException("Validasi skema Visum gagal: kunci {$key} tidak ditemukan.");
+            }
+            if ($raw[$key] !== null && ! is_bool($raw[$key])) {
+                throw new \RuntimeException("Validasi skema Visum gagal: kunci {$key} harus boolean atau null.");
+            }
+        }
+
+        if (isset($raw['warnings']) && ! is_array($raw['warnings'])) {
+            throw new \RuntimeException('Validasi skema Visum gagal: warnings harus array.');
+        }
+
+        return $raw;
     }
 
     /**

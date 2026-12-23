@@ -3,20 +3,27 @@
 namespace App\Services\AI;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
- * Shared OpenAI-compatible JSON completion client with ordered multi-model
- * and fallback-gateway failover, markdown fence stripping, and SSE [DONE] tolerance.
+ * Shared OpenAI-compatible structured JSON completion client (Dec 2026 standard):
+ * - Prefers strict JSON Schema (constrained decoding, additionalProperties: false).
+ * - Automatically downgrades to loose json_object only if upstream rejects json_schema (HTTP 400/422).
+ * - Checks message.refusal before parsing content.
+ * - Supports semantic PHP validator callbacks so structural shape never bypasses domain rules.
+ * - Failover across ordered models + fallback gateway, stripping markdown fences and SSE [DONE].
  */
 class AiJsonClient
 {
     /**
-     * Send a chat completion request expecting a JSON object response.
+     * Send a chat completion request expecting a validated JSON object response.
      *
      * @param  array<int, array<string, mixed>>  $messages
+     * @param  array<string, mixed>|null  $jsonSchema  Strict OpenAI json_schema definition
+     * @param  (callable(array<string, mixed>): array<string, mixed>)|null  $validator
      * @return array<string, mixed>
      */
     public function requestJson(
@@ -25,6 +32,8 @@ class AiJsonClient
         ?string $preferredModelKey = null,
         float $temperature = 0.0,
         ?int $maxTimeoutOverride = null,
+        ?array $jsonSchema = null,
+        ?callable $validator = null,
     ): array {
         $targets = $this->resolveTargets($preferredModelKey);
         if ($targets === []) {
@@ -39,16 +48,20 @@ class AiJsonClient
             $hasNext = ($idx + 1) < $total;
 
             try {
-                $response = Http::withToken($target['api_key'])
-                    ->acceptJson()
-                    ->timeout($timeout)
-                    ->post("{$target['base_url']}/chat/completions", [
-                        'model' => $target['model'],
-                        'stream' => false,
-                        'temperature' => $temperature,
-                        'response_format' => ['type' => 'json_object'],
-                        'messages' => $messages,
-                    ]);
+                $responseFormat = $jsonSchema !== null
+                    ? ['type' => 'json_schema', 'json_schema' => $jsonSchema]
+                    : ['type' => 'json_object'];
+
+                $response = $this->dispatch($target, $messages, $responseFormat, $temperature, $timeout);
+
+                if (
+                    $response->failed()
+                    && $jsonSchema !== null
+                    && $this->shouldDowngradeFromStrictSchema($response->status(), $response->body())
+                ) {
+                    Log::info("AiJsonClient ({$contextLabel}): {$target['model']} rejected strict json_schema (HTTP {$response->status()}), retrying with json_object.");
+                    $response = $this->dispatch($target, $messages, ['type' => 'json_object'], $temperature, $timeout);
+                }
 
                 if ($response->failed()) {
                     $status = $response->status();
@@ -69,19 +82,37 @@ class AiJsonClient
                 }
 
                 $decodedBody = $this->decodeEnvelope($response->body());
-                $content = (string) ($decodedBody['choices'][0]['message']['content'] ?? '');
+                $messageNode = $decodedBody['choices'][0]['message'] ?? null;
+
+                if (is_array($messageNode) && ! empty($messageNode['refusal'])) {
+                    throw new RuntimeException('Model AI menolak permintaan: '.(string) $messageNode['refusal']);
+                }
+
+                $content = is_array($messageNode) ? (string) ($messageNode['content'] ?? '') : '';
                 if (trim($content) === '') {
                     throw new RuntimeException("Respons AI kosong dari {$target['model']}.");
                 }
 
-                return $this->decodeJsonObject($content);
+                $decoded = $this->decodeJsonObject($content);
+
+                if ($validator !== null) {
+                    $decoded = $validator($decoded);
+                }
+
+                return $decoded;
             } catch (\Throwable $e) {
                 $lastError = $e;
+
+                if (str_contains($e->getMessage(), 'menolak permintaan')) {
+                    break;
+                }
+
                 $isTransient = $e instanceof ConnectionException
                     || str_contains($e->getMessage(), 'timed out')
                     || str_contains($e->getMessage(), 'cURL error 28')
                     || str_contains($e->getMessage(), 'kosong')
-                    || str_contains($e->getMessage(), 'JSON valid');
+                    || str_contains($e->getMessage(), 'JSON valid')
+                    || str_contains($e->getMessage(), 'Validasi skema');
 
                 Log::warning("AiJsonClient ({$contextLabel}) error on {$target['model']}: {$e->getMessage()}", [
                     'target' => $target['name'],
@@ -232,6 +263,44 @@ class AiJsonClient
         }
 
         throw new RuntimeException('Respons AI tidak berformat JSON valid.');
+    }
+
+    /**
+     * @param  array{name: string, base_url: string, api_key: string, model: string}  $target
+     * @param  array<int, array<string, mixed>>  $messages
+     * @param  array<string, mixed>  $responseFormat
+     */
+    private function dispatch(
+        array $target,
+        array $messages,
+        array $responseFormat,
+        float $temperature,
+        int $timeout,
+    ): Response {
+        return Http::withToken($target['api_key'])
+            ->acceptJson()
+            ->timeout($timeout)
+            ->post("{$target['base_url']}/chat/completions", [
+                'model' => $target['model'],
+                'stream' => false,
+                'temperature' => $temperature,
+                'response_format' => $responseFormat,
+                'messages' => $messages,
+            ]);
+    }
+
+    private function shouldDowngradeFromStrictSchema(int $status, string $body): bool
+    {
+        if (! in_array($status, [400, 422], true)) {
+            return false;
+        }
+
+        $lower = strtolower($body);
+
+        return str_contains($lower, 'json_schema')
+            || str_contains($lower, 'response_format')
+            || str_contains($lower, 'schema')
+            || str_contains($lower, 'unsupported');
     }
 
     /**

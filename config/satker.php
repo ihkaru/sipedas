@@ -22,9 +22,10 @@ return [
     'kabupaten' => env('SATKER_KABUPATEN', 'Mempawah'),
     'provinsi' => env('SATKER_PROVINSI', 'Kalimantan Barat'),
     'ibukota' => env('SATKER_IBUKOTA', 'Mempawah'), // Kota kedudukan kantor
-    'alamat' => env('SATKER_ALAMAT', 'Jl. Raden Kusno No. 1, Mempawah'),
+    'alamat' => env('SATKER_ALAMAT', 'Jl. Raden Kusno No. 59, Mempawah'),
     'kodepos' => env('SATKER_KODEPOS', '78912'),
-    'telepon' => env('SATKER_TELEPON', ''),
+    'telepon' => env('SATKER_TELEPON', '(+62561) 691049'),
+    'fax' => env('SATKER_FAX', '(+62561) 6695439'),
     'email' => env('SATKER_EMAIL', 'bps6104@bps.go.id'),
     'website' => env('SATKER_WEBSITE', 'https://mempawahkab.bps.go.id'),
 

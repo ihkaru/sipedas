@@ -98,7 +98,15 @@ class FpBosParserService
         ];
 
         try {
-            $decoded = $this->aiClient->requestJson($messages, 'FpBosParser', 'fp_parser_model', 0.0);
+            $decoded = $this->aiClient->requestJson(
+                $messages,
+                'FpBosParser',
+                'fp_parser_model',
+                0.0,
+                null,
+                $this->fpBosJsonSchema(),
+                fn (array $raw): array => $this->validateRawExtraction($raw),
+            );
         } catch (\Throwable $e) {
             Log::warning('FpBosParserService failed after failover: '.$e->getMessage());
 
@@ -106,6 +114,66 @@ class FpBosParserService
         }
 
         return $this->normalizeResult($decoded);
+    }
+
+    /**
+     * Strict JSON Schema (OpenAI-compatible constrained decoding) for FP BOS extraction.
+     *
+     * @return array<string, mixed>
+     */
+    private function fpBosJsonSchema(): array
+    {
+        return [
+            'name' => 'bps_fp_bos_extraction',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'required' => [
+                    'nomor_form_pembayaran',
+                    'nomor_detail_fa',
+                    'uraian_pengajuan',
+                    'nominal_pengajuan',
+                    'tanggal_surat',
+                    'confidence',
+                    'warnings',
+                ],
+                'properties' => [
+                    'nomor_form_pembayaran' => ['type' => ['string', 'null']],
+                    'nomor_detail_fa' => ['type' => ['string', 'null']],
+                    'uraian_pengajuan' => ['type' => ['string', 'null']],
+                    'nominal_pengajuan' => ['type' => ['integer', 'string', 'null']],
+                    'tanggal_surat' => ['type' => ['string', 'null']],
+                    'confidence' => ['type' => 'number'],
+                    'warnings' => [
+                        'type' => 'array',
+                        'items' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Validasi semantik PHP untuk memastikan output ekstraksi FP BOS tidak cacat struktur.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function validateRawExtraction(array $raw): array
+    {
+        $required = ['nomor_form_pembayaran', 'nomor_detail_fa', 'nominal_pengajuan'];
+        foreach ($required as $key) {
+            if (! array_key_exists($key, $raw)) {
+                throw new RuntimeException("Validasi skema FP BOS gagal: kunci {$key} tidak ditemukan.");
+            }
+        }
+
+        if (isset($raw['warnings']) && ! is_array($raw['warnings'])) {
+            throw new RuntimeException('Validasi skema FP BOS gagal: warnings harus berupa array.');
+        }
+
+        return $raw;
     }
 
     /**

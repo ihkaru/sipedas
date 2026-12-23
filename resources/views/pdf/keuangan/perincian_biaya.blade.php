@@ -10,11 +10,13 @@
   table.data th { background: #eef2f7; }
   .num { text-align: right; }
   .ctr { text-align: center; }
-  .sig { width: 100%; margin-top: 24px; border-collapse: collapse; }
+  .sig { width: 100%; margin-top: 24px; border-collapse: collapse; page-break-inside: avoid; }
   .sig td { width: 50%; text-align: center; vertical-align: top; }
 </style>
 </head>
 <body>
+  @include('pdf.keuangan._kop_bps')
+
   <h2>RINCIAN BIAYA PERJALANAN DINAS</h2>
   <p>Lampiran SPD Nomor: <strong>{{ $nomor_spd }}</strong> | Tanggal: <strong>{{ $tanggal }}</strong></p>
   <table class="data">

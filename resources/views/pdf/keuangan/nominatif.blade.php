@@ -11,11 +11,13 @@
   .num { text-align: right; white-space: nowrap; }
   .ctr { text-align: center; }
   .total td { font-weight: bold; background: #f8fafc; }
-  .sig { width: 100%; border: none; margin-top: 20px; }
+  .sig { width: 100%; border: none; margin-top: 20px; page-break-inside: avoid; }
   .sig td { border: none; width: 50%; text-align: center; vertical-align: top; }
 </style>
 </head>
 <body>
+  @include('pdf.keuangan._kop_bps')
+
   <h2>{{ $judul }}</h2>
   <h3>{{ $subjudul }}</h3>
   <p style="text-align:center;margin:2px 0;font-size:8px;color:#444;">Catatan: Tanpa kolom rekening bank &amp; NPWP (dikelola langsung di SAKTI Supplier / CMS Bank).</p>

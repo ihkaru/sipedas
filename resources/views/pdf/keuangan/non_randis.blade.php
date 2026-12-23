@@ -7,12 +7,12 @@
   h2 { text-align: center; text-decoration: underline; margin-bottom: 18px; }
   table.meta { width: 100%; border-collapse: collapse; margin: 10px 0; }
   table.meta td { padding: 3px 2px; vertical-align: top; }
-  .sig { width: 100%; margin-top: 32px; border-collapse: collapse; }
+  .sig { width: 100%; margin-top: 32px; border-collapse: collapse; page-break-inside: avoid; }
   .sig td { width: 50%; text-align: center; vertical-align: top; }
 </style>
 </head>
 <body>
-  <div style="text-align:center;font-weight:bold;margin-bottom:8px;">BADAN PUSAT STATISTIK<br>{{ strtoupper($satker) }}</div>
+  @include('pdf.keuangan._kop_bps')
   <h2>SURAT PERNYATAAN TIDAK MENGGUNAKAN KENDARAAN DINAS</h2>
   <p>Yang bertanda tangan di bawah ini:</p>
   <table class="meta">

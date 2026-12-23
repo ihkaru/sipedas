@@ -10,11 +10,13 @@
   table.data th { background: #eef2f7; }
   .ctr { text-align: center; }
   .page-break { page-break-before: always; }
-  .sig { width: 100%; margin-top: 24px; border-collapse: collapse; }
+  .sig { width: 100%; margin-top: 24px; border-collapse: collapse; page-break-inside: avoid; }
   .sig td { width: 50%; text-align: center; vertical-align: top; }
 </style>
 </head>
 <body>
+  @include('pdf.keuangan._kop_bps')
+
   <h2>KEPUTUSAN KUASA PENGGUNA ANGGARAN {{ strtoupper($satker) }}</h2>
   <h3>NOMOR: {{ $nomor_sk }}</h3>
   <h3>TENTANG PENETAPAN PETUGAS {{ strtoupper($jabatan) }} — {{ strtoupper($kegiatan_nama) }}</h3>
