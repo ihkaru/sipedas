@@ -8,7 +8,7 @@ importScripts("pok-proto.js");
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
 const BACKOFFICE_POK_URL = "https://backoffice.bps.go.id/v2020/api/bps.backoffice.anggaran.reportpok.ReportpokService/GetReportPOK";
-const EXT_VERSION = "2.2.0";
+const EXT_VERSION = "2.3.0";
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -74,8 +74,10 @@ chrome.webRequest.onBeforeRequest.addListener(
     const raw = details?.requestBody?.raw?.[0]?.bytes;
     if (raw && raw.byteLength > 0) {
       const bytes = new Uint8Array(raw);
+      const reqMeta = PokProto.extractPokRequestMeta(bytes);
       chrome.storage.session.set({
         bo_pok_req_b64: bytesToBase64(bytes),
+        bo_pok_req_meta: reqMeta,
         bo_pok_req_at: Date.now(),
       });
     }
@@ -96,7 +98,7 @@ function checkJwt(token, meta, label, hintUrl) {
 async function getAllSessionStatuses() {
   const res = await chrome.storage.session.get([
     "manmit_jwt", "manmit_jwt_meta",
-    "bo_jwt", "bo_jwt_meta", "bo_pok_req_b64", "bo_pok_req_at",
+    "bo_jwt", "bo_jwt_meta", "bo_pok_req_b64", "bo_pok_req_meta", "bo_pok_req_at",
   ]);
   const manmit = checkJwt(res.manmit_jwt, res.manmit_jwt_meta, "Manmit", "manajemen-mitra.bps.go.id");
   const backoffice = checkJwt(res.bo_jwt, res.bo_jwt_meta, "Backoffice", "backoffice.bps.go.id/#/anggaran/report-pok");
@@ -107,6 +109,7 @@ async function getAllSessionStatuses() {
       meta: backoffice.meta || null,
       reason: backoffice.reason || null,
       has_pok_request: Boolean(res.bo_pok_req_b64),
+      pok_req_meta: res.bo_pok_req_meta || null,
       pok_req_at: res.bo_pok_req_at || null,
     },
   };
@@ -486,7 +489,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const path = msg.mode === "sync"
         ? "/api/v1/integrations/backoffice/pok/sync"
         : "/api/v1/integrations/backoffice/pok/preview";
-      sendResponse({ ok: true, data: await postToDokterV(msg.config, path, payload) });
+      const data = await postToDokterV(msg.config, path, payload);
+      sendResponse({
+        ok: true,
+        data,
+        meta: { tahun: payload.meta?.tahun || null, as_of_date: payload.meta?.as_of_date || null },
+      });
       return;
     }
 

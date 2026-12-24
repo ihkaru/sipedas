@@ -353,8 +353,19 @@
                         <strong class="text-sm text-gray-900 dark:text-white">{{ $pokSnap->judul ?? 'POK Backoffice TA '.$pokSnap->tahun }}</strong>
                         <span class="ml-2 text-gray-500 dark:text-gray-400">Satker {{ $pokSnap->satker_kode }} · {{ $pokSnap->items_count }} item detail · Snapshot read-only</span>
                     </div>
-                    <div class="rounded bg-gray-100 px-2.5 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                        Cut-off: <strong>{{ $pokSnap->as_of_date?->format('Y-m-d') ?? '-' }}</strong> · Disinkronkan {{ $pokSnap->synced_at?->diffForHumans() ?? '-' }}
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if(count($this->pokAvailableYears) > 1)
+                            <select wire:model.live="pokTahunFilter"
+                                class="rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-medium dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                <option value="">TA Terbaru</option>
+                                @foreach($this->pokAvailableYears as $yr)
+                                    <option value="{{ $yr }}">TA {{ $yr }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                        <div class="rounded bg-gray-100 px-2.5 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                            Cut-off: <strong>{{ $pokSnap->as_of_date?->format('Y-m-d') ?? '-' }}</strong> · Disinkronkan {{ $pokSnap->synced_at?->diffForHumans() ?? '-' }}
+                        </div>
                     </div>
                 </div>
 
@@ -383,6 +394,61 @@
                         <div class="mt-1 text-lg font-bold text-gray-900 dark:text-white">Rp {{ number_format((float) $pokSnap->total_sisa, 0, ',', '.') }}</div>
                     </div>
                 </div>
+
+                @php
+                    $pokDiff = $this->pokRevisionDiff;
+                    $pokDiffTotal = ($pokDiff['counts']['new'] ?? 0) + ($pokDiff['counts']['changed'] ?? 0) + ($pokDiff['counts']['removed'] ?? 0);
+                @endphp
+                @if(!empty($pokDiff['has_previous']) && $pokDiffTotal > 0)
+                    <details class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                        <summary class="cursor-pointer font-semibold">
+                            Perubahan vs Snapshot Sebelumnya ({{ $pokDiff['previous_as_of'] ?? '-' }}):
+                            <span class="ml-1 font-normal">
+                                +{{ $pokDiff['counts']['new'] }} baru ·
+                                {{ $pokDiff['counts']['changed'] }} berubah ·
+                                -{{ $pokDiff['counts']['removed'] }} hilang/digeser
+                            </span>
+                        </summary>
+                        <div class="mt-3 overflow-x-auto rounded-lg border border-amber-200 bg-white dark:border-amber-900 dark:bg-gray-900">
+                            <table class="min-w-full divide-y divide-gray-200 text-xs dark:divide-gray-700">
+                                <thead>
+                                    <tr class="text-left text-gray-500 dark:text-gray-400">
+                                        <th class="px-3 py-2">Jenis</th>
+                                        <th class="px-3 py-2">Kode POK &amp; Uraian</th>
+                                        <th class="px-3 py-2">Perubahan (Semula → Menjadi)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                                    @foreach($pokDiff['items'] as $dItem)
+                                        <tr>
+                                            <td class="px-3 py-2 align-top whitespace-nowrap font-semibold">
+                                                @if($dItem['type'] === 'new')
+                                                    <span class="text-teal-700 dark:text-teal-300">Baru</span>
+                                                @elseif($dItem['type'] === 'removed')
+                                                    <span class="text-rose-700 dark:text-rose-300">Hilang</span>
+                                                @else
+                                                    <span class="text-amber-700 dark:text-amber-300">Berubah</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2 align-top">
+                                                <div class="font-mono text-[11px] text-gray-600 dark:text-gray-300">{{ $dItem['kode_pok'] }}</div>
+                                                <div class="text-gray-900 dark:text-gray-100">{{ $dItem['uraian'] }}</div>
+                                            </td>
+                                            <td class="px-3 py-2 align-top text-gray-700 dark:text-gray-300">
+                                                @foreach($dItem['fields'] as $line)
+                                                    <div>{{ $line }}</div>
+                                                @endforeach
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                            @if($pokDiffTotal > count($pokDiff['items']))
+                                <div class="px-3 py-2 text-[11px] text-gray-500">Menampilkan {{ count($pokDiff['items']) }} dari {{ $pokDiffTotal }} perubahan.</div>
+                            @endif
+                        </div>
+                    </details>
+                @endif
 
                 {{-- Filter & Pencarian Item POK --}}
                 <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">

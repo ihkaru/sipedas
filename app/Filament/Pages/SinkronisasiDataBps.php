@@ -100,6 +100,27 @@ class SinkronisasiDataBps extends Page
         return $query->orderByDesc('tahun')->orderByDesc('synced_at')->first();
     }
 
+    /**
+     * @return array<int, int>
+     */
+    public function getPokAvailableYearsProperty(): array
+    {
+        return BackofficePokSnapshot::where('is_latest', true)
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun')
+            ->map(fn ($y) => (int) $y)
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getPokRevisionDiffProperty(): array
+    {
+        return app(BackofficePokSyncService::class)->getSnapshotDiffDetails($this->pokSnapshot, null, 50);
+    }
+
     public function getPokItemsProperty()
     {
         $snapshot = $this->pokSnapshot;

@@ -67,10 +67,19 @@ class BackofficePokSyncService
                 continue;
             }
 
+            $uraianRaw = trim((string) ($row['uraian'] ?? '-'));
             $itemKey = BackofficePokItem::buildItemKey($kodePok);
-            // Hindari duplicate key dalam satu snapshot
+            // Hindari duplicate key dalam satu snapshot secara stabil (pakai uraian sebelum fallback counter).
             if (isset($seenKeys[$itemKey])) {
-                $itemKey = hash('sha256', $kodePok.'#'.($seenKeys[$itemKey]++));
+                $uraianNorm = mb_strtolower(preg_replace('/\s+/', ' ', $uraianRaw) ?? $uraianRaw);
+                $altKey = hash('sha256', $kodePok.'|'.$uraianNorm);
+                if (! isset($seenKeys[$altKey])) {
+                    $itemKey = $altKey;
+                    $seenKeys[$itemKey] = 1;
+                } else {
+                    $itemKey = hash('sha256', $kodePok.'|'.$uraianNorm.'#'.($seenKeys[$altKey]++));
+                    $seenKeys[$itemKey] = 1;
+                }
             } else {
                 $seenKeys[$itemKey] = 1;
             }
@@ -329,6 +338,137 @@ class BackofficePokSyncService
             'changed' => $changed,
             'removed' => $removed,
             'unchanged' => $unchanged,
+        ];
+    }
+
+    /**
+     * Rincian perubahan Semula -> Menjadi antara dua snapshot POK (untuk audit revisi di UI).
+     *
+     * @return array{
+     *     has_previous: bool,
+     *     previous_id: ?int,
+     *     previous_as_of: ?string,
+     *     previous_synced_at: ?string,
+     *     counts: array{new: int, changed: int, removed: int},
+     *     items: array<int, array<string, mixed>>
+     * }
+     */
+    public function getSnapshotDiffDetails(?BackofficePokSnapshot $current, ?BackofficePokSnapshot $previous = null, int $limit = 50): array
+    {
+        if (! $current) {
+            return [
+                'has_previous' => false,
+                'previous_id' => null,
+                'previous_as_of' => null,
+                'previous_synced_at' => null,
+                'counts' => ['new' => 0, 'changed' => 0, 'removed' => 0],
+                'items' => [],
+            ];
+        }
+
+        if ($previous === null) {
+            $previous = BackofficePokSnapshot::query()
+                ->where('satker_kode', $current->satker_kode)
+                ->where('tahun', $current->tahun)
+                ->where('id', '<', $current->id)
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        if (! $previous) {
+            return [
+                'has_previous' => false,
+                'previous_id' => null,
+                'previous_as_of' => null,
+                'previous_synced_at' => null,
+                'counts' => ['new' => 0, 'changed' => 0, 'removed' => 0],
+                'items' => [],
+            ];
+        }
+
+        $cols = ['item_key', 'kode_pok', 'kode_akun', 'uraian', 'volume_label', 'harga_satuan', 'pagu', 'self_blocking', 'booked', 'realisasi', 'sisa'];
+        $currByKey = BackofficePokItem::where('snapshot_id', $current->id)->get($cols)->keyBy('item_key');
+        $prevByKey = BackofficePokItem::where('snapshot_id', $previous->id)->get($cols)->keyBy('item_key');
+
+        $counts = ['new' => 0, 'changed' => 0, 'removed' => 0];
+        $rows = [];
+
+        foreach ($currByKey as $key => $curr) {
+            $prev = $prevByKey->get($key);
+            if (! $prev) {
+                $counts['new']++;
+                if (count($rows) < $limit) {
+                    $rows[] = [
+                        'type' => 'new',
+                        'kode_pok' => $curr->kode_pok,
+                        'kode_akun' => $curr->kode_akun,
+                        'uraian' => $curr->uraian,
+                        'fields' => ['Baru: pagu Rp '.number_format((float) $curr->pagu, 0, ',', '.')],
+                    ];
+                }
+
+                continue;
+            }
+
+            $fields = [];
+            if (abs((float) $prev->pagu - (float) $curr->pagu) >= 0.01) {
+                $fields[] = 'Pagu: Rp '.number_format((float) $prev->pagu, 0, ',', '.').' → Rp '.number_format((float) $curr->pagu, 0, ',', '.');
+            }
+            if (abs((float) $prev->self_blocking - (float) $curr->self_blocking) >= 0.01) {
+                $fields[] = 'Blokir: Rp '.number_format((float) $prev->self_blocking, 0, ',', '.').' → Rp '.number_format((float) $curr->self_blocking, 0, ',', '.');
+            }
+            if (abs((float) $prev->booked - (float) $curr->booked) >= 0.01) {
+                $fields[] = 'Booked: Rp '.number_format((float) $prev->booked, 0, ',', '.').' → Rp '.number_format((float) $curr->booked, 0, ',', '.');
+            }
+            if (abs((float) $prev->realisasi - (float) $curr->realisasi) >= 0.01) {
+                $fields[] = 'Realisasi: Rp '.number_format((float) $prev->realisasi, 0, ',', '.').' → Rp '.number_format((float) $curr->realisasi, 0, ',', '.');
+            }
+            if (abs((float) $prev->harga_satuan - (float) $curr->harga_satuan) >= 0.01) {
+                $fields[] = 'Harga: Rp '.number_format((float) $prev->harga_satuan, 0, ',', '.').' → Rp '.number_format((float) $curr->harga_satuan, 0, ',', '.');
+            }
+            if (trim((string) $prev->volume_label) !== trim((string) $curr->volume_label)) {
+                $fields[] = 'Volume: '.($prev->volume_label ?: '-').' → '.($curr->volume_label ?: '-');
+            }
+            if (trim((string) $prev->uraian) !== trim((string) $curr->uraian)) {
+                $fields[] = 'Uraian berubah';
+            }
+
+            if ($fields !== []) {
+                $counts['changed']++;
+                if (count($rows) < $limit) {
+                    $rows[] = [
+                        'type' => 'changed',
+                        'kode_pok' => $curr->kode_pok,
+                        'kode_akun' => $curr->kode_akun,
+                        'uraian' => $curr->uraian,
+                        'fields' => $fields,
+                    ];
+                }
+            }
+        }
+
+        foreach ($prevByKey as $key => $prev) {
+            if (! $currByKey->has($key)) {
+                $counts['removed']++;
+                if (count($rows) < $limit) {
+                    $rows[] = [
+                        'type' => 'removed',
+                        'kode_pok' => $prev->kode_pok,
+                        'kode_akun' => $prev->kode_akun,
+                        'uraian' => $prev->uraian,
+                        'fields' => ['Dihapus / digeser / digabung (pagu semula Rp '.number_format((float) $prev->pagu, 0, ',', '.').')'],
+                    ];
+                }
+            }
+        }
+
+        return [
+            'has_previous' => true,
+            'previous_id' => $previous->id,
+            'previous_as_of' => $previous->as_of_date?->format('Y-m-d'),
+            'previous_synced_at' => $previous->synced_at?->format('Y-m-d H:i'),
+            'counts' => $counts,
+            'items' => $rows,
         ];
     }
 

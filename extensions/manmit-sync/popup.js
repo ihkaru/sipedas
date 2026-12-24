@@ -61,8 +61,13 @@ async function refreshStatuses() {
   }
 
   if (res.backoffice?.valid && res.backoffice?.has_pok_request) {
-    setBadge("badge-bo", "Backoffice: siap", "badge-ok");
-    $("pok-hint").textContent = "Sesi & parameter Report POK sudah tertangkap. Siap Preview atau Sync!";
+    const pm = res.backoffice.pok_req_meta || {};
+    const infoParts = [];
+    if (pm.as_of_date) infoParts.push(`cut-off ${pm.as_of_date}`);
+    if (pm.mode) infoParts.push(`mode ${pm.mode}`);
+    const infoText = infoParts.length > 0 ? ` (${infoParts.join(" · ")})` : "";
+    setBadge("badge-bo", pm.as_of_date ? `Backoffice: ${pm.as_of_date}` : "Backoffice: siap", "badge-ok");
+    $("pok-hint").textContent = `Sesi & parameter Report POK siap${infoText}. Tahun anggaran mengikuti pilihan aktif di Backoffice (tampil di hasil Preview/Sync).`;
   } else if (res.backoffice?.valid) {
     setBadge("badge-bo", "Backoffice: buka POK", "badge-muted");
     $("pok-hint").textContent = "Sesi aktif. Buka / refresh halaman Report POK di Backoffice agar parameter satker & tahun tertangkap.";
@@ -161,8 +166,9 @@ async function runPok(mode) {
     if (!res?.ok) { showResult(res?.error || "Gagal sync POK.", true); return; }
     const s = res.data?.data?.stats || {};
     const d = s.diff || {};
+    const cutOff = res.meta?.as_of_date ? ` · Cut-off ${res.meta.as_of_date}` : "";
     showResult(
-      `${mode === "preview" ? "PREVIEW POK" : "SYNC POK SELESAI"} (TA ${s.tahun})\n` +
+      `${mode === "preview" ? "PREVIEW POK" : "SYNC POK SELESAI"} (TA ${s.tahun}${cutOff})\n` +
       `Item: ${s.items_valid ?? 0} (baru: ${d.new ?? 0}, ubah: ${d.changed ?? 0}, hapus: ${d.removed ?? 0})\n` +
       `Pagu: ${fmtRp(s.total_pagu)}\n` +
       `Self Blocking: ${fmtRp(s.total_self_blocking)}\n` +

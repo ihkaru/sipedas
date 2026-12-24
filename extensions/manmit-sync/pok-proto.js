@@ -247,6 +247,34 @@
     return { meta, items };
   }
 
+  function extractPokRequestMeta(arrayBufferOrBytes) {
+    try {
+      const raw = arrayBufferOrBytes instanceof Uint8Array
+        ? arrayBufferOrBytes
+        : new Uint8Array(arrayBufferOrBytes);
+      const payload = unframeIfNeeded(raw);
+      const fs = decodeFields(payload);
+      let mode = null;
+      let asOfDate = null;
+      for (const [fn, wt, val] of fs) {
+        if (wt !== "b") continue;
+        if (fn === 1) mode = unwrapScalar(val);
+        else if (fn === 2) {
+          const s = unwrapScalar(val);
+          if (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s)) {
+            asOfDate = s.slice(0, 10);
+          }
+        }
+      }
+      return {
+        mode: mode || null,
+        as_of_date: asOfDate || null,
+      };
+    } catch {
+      return { mode: null, as_of_date: null };
+    }
+  }
+
   function decodeJwtPayload(bearerToken) {
     try {
       const raw = String(bearerToken || "").replace(/^Bearer\s+/i, "").trim();
@@ -260,7 +288,7 @@
     }
   }
 
-  const api = { decodePokResponse, unframeIfNeeded, decodeJwtPayload };
+  const api = { decodePokResponse, extractPokRequestMeta, unframeIfNeeded, decodeJwtPayload };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   } else {
