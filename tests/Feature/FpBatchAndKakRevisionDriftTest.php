@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BackofficePokItem;
 use App\Models\BackofficePokSnapshot;
+use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\KegiatanManmitKakRevision;
@@ -262,5 +263,54 @@ class FpBatchAndKakRevisionDriftTest extends TestCase
         $this->assertCount(2, $progress['pengajuans_list']);
         $this->assertSame(1, $progress['pengajuans_list'][0]['penugasans_count']);
         $this->assertSame(1, $progress['pengajuans_list'][1]['penugasans_count']);
+    }
+
+    public function test_triage_profile_auto_detects_mitra_and_pelatihan_waves_in_correct_phases(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-TRIAGE',
+            'nama' => 'Survei IMK Triage',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+
+        // Day-0 blank: Mitra & Pelatihan hidden by default so UI stays uncluttered
+        $svc = app(RangkaianProgressService::class);
+        $blank = $svc->for($manmit);
+        $this->assertFalse($blank['profile']['has_mitra']);
+        $this->assertFalse($blank['profile']['has_pelatihan']);
+        $praTitlesBlank = array_column($blank['phases'][0]['steps'], 'title');
+        $this->assertCount(2, $praTitlesBlank);
+
+        // User toggles Pelatihan ON + Honor exists -> SPK/SK KPA appear in Fase 1, BAST in Fase 3, Pelatihan Pendataan/Pengolahan appear!
+        Honor::create([
+            'kegiatan_manmit_id' => $manmit->id,
+            'jabatan' => 'PPL',
+            'jenis_honor' => 'PENDATAAN',
+            'satuan_honor' => 'Dokumen',
+            'harga_per_satuan' => 50_000,
+            'tanggal_akhir_kegiatan' => '2026-10-31',
+        ]);
+        Kegiatan::create([
+            'id' => 'imk26-pel-gel1',
+            'nama' => 'Pelatihan Pendataan Gel. 1',
+            'kegiatan_manmit_id' => $manmit->id,
+            'has_translok' => true,
+        ]);
+
+        $auto = $svc->for($manmit->fresh());
+        $this->assertTrue($auto['profile']['has_mitra']);
+        $this->assertTrue($auto['profile']['has_pelatihan']);
+        $this->assertNotEmpty($auto['contract_links']);
+        $this->assertNotEmpty($auto['bast_links']);
+
+        $praTitles = implode(' | ', array_column($auto['phases'][0]['steps'], 'title'));
+        $this->assertStringContainsString('SPK / Kontrak', $praTitles);
+        $this->assertStringContainsString('Pelatihan', $praTitles);
+
+        $pascaTitles = implode(' | ', array_column($auto['phases'][2]['steps'], 'title'));
+        $this->assertStringContainsString('BAST', $pascaTitles);
     }
 }

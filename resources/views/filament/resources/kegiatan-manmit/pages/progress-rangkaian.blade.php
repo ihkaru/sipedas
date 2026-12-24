@@ -10,6 +10,14 @@
         $kakDrift = $progress['kak_drift'] ?? [];
         $kakRevisions = $progress['kak_revisions'] ?? [];
         $kakRevisionsCount = (int) ($progress['kak_revisions_count'] ?? 0);
+        $profile = $progress['profile'] ?? [];
+        $profileItems = [
+            'has_mitra' => 'Mitra (SK KPA / SPK / BAST)',
+            'has_pelatihan' => 'Pelatihan / Briefing (Multi-Gel.)',
+            'has_translok' => 'Translok / Supervisi',
+            'has_jln' => 'Perjadin Luar Kota (SPD)',
+            'has_belanja_lain' => 'Belanja Lain (Cetak/Konsumsi)',
+        ];
 
         $badgeClass = static fn (string $status): string => match ($status) {
             'done' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -99,6 +107,24 @@
             </div>
         </div>
 
+        {{-- Triage Mini (Progressive Disclosure): tampilkan hanya komponen yang dipakai --}}
+        <div class="rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="mr-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Komponen kegiatan ini:</span>
+                @foreach($profileItems as $pKey => $pLabel)
+                    @php $active = (bool) ($profile[$pKey] ?? false); @endphp
+                    <button
+                        type="button"
+                        wire:click="toggleProfile('{{ $pKey }}')"
+                        class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition {{ $active ? 'border-primary-500 bg-primary-50 text-primary-800 dark:border-primary-500 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}"
+                    >
+                        <span>{{ $active ? '✓' : '+' }}</span>
+                        <span>{{ $pLabel }}</span>
+                    </button>
+                @endforeach
+            </div>
+        </div>
+
         {{-- Panduan Ketua Kegiatan: Pra -> Saat -> Pasca --}}
         <x-filament::section
             heading="Panduan Ketua Kegiatan (Dari Awal sampai Cair)"
@@ -156,10 +182,22 @@
                                                 :color="$step['status'] === 'done' ? 'gray' : 'primary'"
                                                 :outlined="$step['status'] === 'done'"
                                                 href="{{ $step['url'] }}"
+                                                :target="! empty($step['target_blank']) ? '_blank' : null"
                                                 class="min-h-[36px]"
                                             >
                                                 {{ $step['action_label'] }}
                                             </x-filament::button>
+                                            @if(! empty($step['extra_links']))
+                                                @foreach($step['extra_links'] as $ex)
+                                                    <a
+                                                        href="{{ $ex['url'] }}"
+                                                        @if(! str_starts_with($ex['label'], '+')) target="_blank" @endif
+                                                        class="inline-flex min-h-[32px] items-center rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                    >
+                                                        {{ $ex['label'] }}
+                                                    </a>
+                                                @endforeach
+                                            @endif
                                         @endif
                                     </div>
                                 </li>

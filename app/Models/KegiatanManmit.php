@@ -31,11 +31,13 @@ class KegiatanManmit extends Model
         'template_kontrak',
         'kak_induk_json',
         'kak_induk_updated_at',
+        'profil_alur_json',
     ];
 
     protected $casts = [
         'kak_induk_json' => 'array',
         'kak_induk_updated_at' => 'datetime',
+        'profil_alur_json' => 'array',
     ];
 
 

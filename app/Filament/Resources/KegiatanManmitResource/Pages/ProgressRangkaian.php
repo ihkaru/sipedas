@@ -58,6 +58,24 @@ class ProgressRangkaian extends Page
         $this->progress = app(RangkaianProgressService::class)->for($this->record);
     }
 
+    /**
+     * Toggle komponen alur kegiatan (progressive disclosure) tanpa modal tambahan.
+     */
+    public function toggleProfile(string $key): void
+    {
+        $allowed = ['has_mitra', 'has_pelatihan', 'has_translok', 'has_jln', 'has_belanja_lain'];
+        if (! in_array($key, $allowed, true)) {
+            return;
+        }
+
+        $current = is_array($this->progress['profile'] ?? null) ? $this->progress['profile'] : [];
+        $saved = is_array($this->record->profil_alur_json) ? $this->record->profil_alur_json : [];
+        $saved[$key] = ! (bool) ($current[$key] ?? false);
+
+        $this->record->forceFill(['profil_alur_json' => $saved])->save();
+        $this->refreshProgress();
+    }
+
     public function kelolaKakAction(): Action
     {
         return Action::make('kelola_kak')
