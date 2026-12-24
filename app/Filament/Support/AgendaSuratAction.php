@@ -8,6 +8,7 @@ use App\Services\Surat\AgendaSuratService;
 use App\Services\Surat\KlasifikasiSuratAdvisorService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -35,10 +36,11 @@ use Illuminate\Support\HtmlString;
 class AgendaSuratAction
 {
     public const PRESET_ALASAN = [
-        'Dokumen disusun pasca-kegiatan (TTD basah)' => 'Dokumen disusun pasca-kegiatan (TTD basah)',
+        'Terlewat / disusun pasca-kegiatan (TTD basah)' => 'Terlewat / disusun pasca-kegiatan (TTD basah)',
         'Penyelarasan arsip / nomor Google Sheet lama' => 'Penyelarasan arsip / nomor Google Sheet lama',
         'Perubahan / revisi dokumen sebelumnya' => 'Perubahan / revisi dokumen sebelumnya',
-        'LAINNYA' => 'Lainnya (ketik manual)',
+        'Kegiatan mendesak di lapangan' => 'Kegiatan mendesak di lapangan',
+        'LAINNYA' => 'Alasan lain (isi sendiri)',
     ];
 
     /**
@@ -314,27 +316,22 @@ class AgendaSuratAction
                         ->live()
                         ->columnSpanFull(),
 
-                    Select::make('alasan_preset')
-                        ->label('Alasan Penyesuaian Tanggal / Sisipan (Pilih Cepat)')
+                    CheckboxList::make('alasan_checklist')
+                        ->label('Alasan Penyesuaian Tanggal / Sisipan (Centang yang sesuai)')
                         ->options(self::PRESET_ALASAN)
-                        ->default('Dokumen disusun pasca-kegiatan (TTD basah)')
+                        ->default(['Terlewat / disusun pasca-kegiatan (TTD basah)'])
+                        ->columns(2)
                         ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault))
+                        ->required(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault))
                         ->live()
-                        ->afterStateUpdated(function (?string $state, Set $set): void {
-                            if ($state && $state !== 'LAINNYA') {
-                                $set('alasan_tanggal_mundur', $state);
-                            } else {
-                                $set('alasan_tanggal_mundur', '');
-                            }
-                        })
                         ->columnSpanFull(),
 
                     TextInput::make('alasan_tanggal_mundur')
-                        ->label('Keterangan Tambahan / Alasan Khusus')
-                        ->default('Dokumen disusun pasca-kegiatan (TTD basah)')
+                        ->label('Alasan Lainnya (Isi Sendiri)')
+                        ->placeholder('Tuliskan alasan singkat penyesuaian tanggal...')
                         ->maxLength(255)
-                        ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && ($get('alasan_preset') ?? 'Dokumen disusun pasca-kegiatan (TTD basah)') === 'LAINNYA')
-                        ->required(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && ($get('alasan_preset') ?? '') === 'LAINNYA')
+                        ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && in_array('LAINNYA', (array) ($get('alasan_checklist') ?? []), true))
+                        ->required(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && in_array('LAINNYA', (array) ($get('alasan_checklist') ?? []), true))
                         ->columnSpanFull(),
 
                     // Toggle TTE hanya ditampilkan bila satker mengaktifkan mode TTE di config
@@ -376,8 +373,18 @@ class AgendaSuratAction
         if ($honorId !== null) {
             $data['honor_id'] = $honorId;
         }
-        if (blank($data['alasan_tanggal_mundur'] ?? null) && filled($data['alasan_preset'] ?? null) && $data['alasan_preset'] !== 'LAINNYA') {
-            $data['alasan_tanggal_mundur'] = (string) $data['alasan_preset'];
+        $reasons = [];
+        foreach ((array) ($data['alasan_checklist'] ?? []) as $item) {
+            if ($item !== 'LAINNYA' && filled($item)) {
+                $reasons[] = trim((string) $item);
+            }
+        }
+        $customReason = trim((string) ($data['alasan_tanggal_mundur'] ?? ''));
+        if ($customReason !== '' && ! in_array($customReason, $reasons, true)) {
+            $reasons[] = $customReason;
+        }
+        if ($reasons !== []) {
+            $data['alasan_tanggal_mundur'] = mb_strimwidth(implode('; ', $reasons), 0, 255, '...');
         }
         if (! isset($data['uses_tte'])) {
             $data['uses_tte'] = (bool) config('satker.agenda_surat.uses_tte_default', false);

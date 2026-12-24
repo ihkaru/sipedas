@@ -113,7 +113,8 @@ class AgendaSuratSheetSyncService
      */
     private function importKlasifikasiRows(array $rows, bool $dryRun): int
     {
-        $count = 0;
+        $now = now()->toDateTimeString();
+        $batch = [];
         foreach ($rows as $rowNum => $row) {
             if ($rowNum === 1) {
                 continue;
@@ -125,22 +126,27 @@ class AgendaSuratSheetSyncService
             }
 
             // Normalisasi spasi "SS 190" -> "SS.190"
-            $kode = preg_replace('/^([A-Z]{2})\s+(\d{3})$/', '$1.$2', $rawKode) ?: $rawKode;
-            if (! preg_match('/^[A-Z]{2}(?:\.[0-9]{2,3})?$/', $kode)) {
+            $kode = preg_replace('/^([A-Z]{2})\s+(\d{2,4})$/', '$1.$2', $rawKode) ?: $rawKode;
+            if (! preg_match('/^[A-Z]{2}(?:\.[0-9]{2,4})?$/', $kode)) {
                 continue;
             }
-            $kelompok = substr($kode, 0, 2);
-
-            if (! $dryRun) {
-                KlasifikasiSurat::updateOrCreate(
-                    ['kode' => $kode],
-                    ['kelompok' => $kelompok, 'uraian' => $uraian, 'aktif' => true],
-                );
-            }
-            $count++;
+            $batch[$kode] = [
+                'kode' => $kode,
+                'kelompok' => substr($kode, 0, 2),
+                'uraian' => $uraian,
+                'aktif' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
         }
 
-        return $count;
+        if (! $dryRun && $batch !== []) {
+            foreach (array_chunk(array_values($batch), 250) as $chunk) {
+                KlasifikasiSurat::upsert($chunk, ['kode'], ['kelompok', 'uraian', 'aktif', 'updated_at']);
+            }
+        }
+
+        return count($batch);
     }
 
     /**
@@ -157,6 +163,9 @@ class AgendaSuratSheetSyncService
         array &$stats,
     ): void {
         $startRow = $layout === 'pesanan' ? 4 : 2;
+        $now = now()->toDateTimeString();
+        $records = [];
+
         foreach ($rows as $rowNum => $row) {
             if ($rowNum < $startRow) {
                 continue;
@@ -222,11 +231,12 @@ class AgendaSuratSheetSyncService
             }
 
             $externalRef = "gsheet:{$tabName}:row:{$rowNum}";
-            $payload = [
+            $records[$externalRef] = [
+                'external_ref' => $externalRef,
                 'nomor' => $nomorData['nomor'],
                 'sub_nomor' => $nomorData['sub_nomor'],
                 'sub_huruf' => $nomorData['sub_huruf'],
-                'tanggal_nomor' => $dateResult['carbon'],
+                'tanggal_nomor' => $dateResult['carbon']->toDateTimeString(),
                 'tahun' => $year,
                 'jenis' => $jenis,
                 'sifat' => $nomorData['sifat'],
@@ -239,28 +249,55 @@ class AgendaSuratSheetSyncService
                 'pembuat' => $parsed['pembuat'] !== null ? mb_strimwidth($parsed['pembuat'], 0, 120, '...') : null,
                 'link_dokumen' => $parsed['link'] !== null ? mb_strimwidth($parsed['link'], 0, 500, '...') : null,
                 'sumber' => 'GSHEET',
-                'meta_json' => [
+                'meta_json' => json_encode([
                     'sheet' => $tabName,
                     'row' => $rowNum,
                     'missing_date' => $dateResult['missing'],
                     'raw_date' => is_scalar($parsed['raw_date']) ? (string) $parsed['raw_date'] : null,
                     'anomalies' => $anomalies,
-                ],
+                ], JSON_UNESCAPED_UNICODE),
+                'created_at' => $now,
+                'updated_at' => $now,
             ];
+        }
 
-            if (! $dryRun) {
-                $existing = NomorSurat::where('external_ref', $externalRef)->first();
-                if ($existing) {
-                    $existing->fill($payload)->save();
-                    $stats['updated']++;
-                } else {
-                    NomorSurat::create(array_merge($payload, ['external_ref' => $externalRef]));
-                    $stats['imported']++;
-                }
+        if ($records === []) {
+            return;
+        }
+
+        if ($dryRun) {
+            $stats['imported'] += count($records);
+
+            return;
+        }
+
+        $existingRefs = NomorSurat::query()
+            ->whereIn('external_ref', array_keys($records))
+            ->pluck('external_ref')
+            ->flip()
+            ->all();
+
+        $updated = 0;
+        $imported = 0;
+        foreach (array_keys($records) as $ref) {
+            if (isset($existingRefs[$ref])) {
+                $updated++;
             } else {
-                $stats['imported']++;
+                $imported++;
             }
         }
+
+        $updateCols = [
+            'nomor', 'sub_nomor', 'sub_huruf', 'tanggal_nomor', 'tahun', 'jenis',
+            'sifat', 'kode_unit', 'kode_klasifikasi', 'nomor_formatted', 'status',
+            'perihal', 'tujuan', 'pembuat', 'link_dokumen', 'sumber', 'meta_json', 'updated_at',
+        ];
+        foreach (array_chunk(array_values($records), 250) as $chunk) {
+            NomorSurat::upsert($chunk, ['external_ref'], $updateCols);
+        }
+
+        $stats['imported'] += $imported;
+        $stats['updated'] += $updated;
     }
 
     /**
