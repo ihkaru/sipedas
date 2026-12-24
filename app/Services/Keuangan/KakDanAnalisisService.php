@@ -564,8 +564,8 @@ class KakDanAnalisisService
                             '(3) Petakan tiap kunci persis ke format KAK BPS A-H: '.
                             'latar_belakang = B. Latar Belakang (1-2 paragraf substansi mengapa kegiatan penting, tanpa pagu rupiah); '.
                             'maksud_tujuan = C. Tujuan (2-3 poin singkat dipisah baris baru, mis. "Tersedianya dukungan anggaran untuk ..."); '.
-                            'keluaran = D. Target/Keluaran (1 frasa SANGAT singkat untuk sel tabel, maks 10 kata, contoh: "122 Dokumen Survei IMK"); '.
-                            'sasaran = E. Petugas Kegiatan (1 kalimat siapa petugasnya, contoh: "Pegawai organik BPS dan Mitra Statistik Kabupaten Mempawah.", BUKAN volume dokumen!); '.
+                            'keluaran = D. Target/Keluaran (1 frasa SANGAT singkat untuk sel tabel, maks 10 kata, format "<jumlah> <satuan output> <nama kegiatan>"); '.
+                            'sasaran = E. Petugas Kegiatan (1 kalimat siapa petugasnya, contoh: "Pegawai organik BPS dan Mitra Statistik.", BUKAN volume dokumen!); '.
                             'ruang_lingkup = F. Catatan singkat tahapan/lokasi pelaksanaan (1 kalimat singkat atau string kosong "", TANPA nominal pagu atau daftar item POK); '.
                             'jadwal_pelaksanaan = kolom Jadwal di tabel F (ringkas saja, contoh: "Januari s.d. Desember 2026", TANPA jam 00:00:00). '.
                             'Balas HANYA SATU objek JSON valid tanpa teks pengantar dan tanpa blok markdown dengan kunci persis: {"latar_belakang":"...","maksud_tujuan":"...","sasaran":"...","ruang_lingkup":"...","keluaran":"...","jadwal_pelaksanaan":"..."}',
