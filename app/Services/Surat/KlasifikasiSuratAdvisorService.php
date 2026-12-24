@@ -38,17 +38,37 @@ class KlasifikasiSuratAdvisorService
         bool $useAi = true,
         ?string $tujuan = null,
     ): array {
+        return $this->recommendStrict($perihal, $pembuat, $jenisHint, $useAi, $tujuan)->toArray();
+    }
+
+    public function recommendStrict(
+        string $perihal,
+        ?string $pembuat = null,
+        ?string $jenisHint = null,
+        bool $useAi = true,
+        ?string $tujuan = null,
+    ): KlasifikasiSuggestion {
         $satkerKode = (string) config('satker.kode', '6104');
         $combinedContext = trim($perihal.' '.($tujuan ?? ''));
         $candidates = $this->findCandidates($combinedContext, $pembuat);
-        $fallback = $this->deterministicRecommend($combinedContext, $pembuat, $jenisHint, $satkerKode, $candidates);
+        $fallbackArray = $this->deterministicRecommend($combinedContext, $pembuat, $jenisHint, $satkerKode, $candidates);
+        $fallback = new KlasifikasiSuggestion(
+            kodeKlasifikasi: (string) $fallbackArray['kode_klasifikasi'],
+            uraianKlasifikasi: (string) $fallbackArray['uraian_klasifikasi'],
+            kodeUnit: (string) $fallbackArray['kode_unit'],
+            jenis: (string) $fallbackArray['jenis'],
+            sifat: (string) $fallbackArray['sifat'],
+            rationale: (string) $fallbackArray['rationale'],
+            source: 'deterministic',
+        );
 
         if (! $useAi || $combinedContext === '' || $candidates->isEmpty()) {
             return $fallback;
         }
 
-        $allowedCodes = $candidates->pluck('kode')->values()->all();
-        $unitOptions = array_keys(config('satker.agenda_surat.units', []));
+        $allowedCodes = array_values(array_map('strval', $candidates->pluck('kode')->all()));
+        $uraianByCode = $candidates->pluck('uraian', 'kode')->map(fn ($v): string => (string) $v)->all();
+        $unitOptions = array_map('strval', array_keys(config('satker.agenda_surat.units', [])));
         if ($unitOptions === []) {
             $unitOptions = ["{$satkerKode}0", "{$satkerKode}1", "{$satkerKode}2", "{$satkerKode}3", "{$satkerKode}4", "{$satkerKode}5", "{$satkerKode}6"];
         }
@@ -56,6 +76,14 @@ class KlasifikasiSuratAdvisorService
         $catalogText = $candidates
             ->map(fn (KlasifikasiSurat $k): string => "- {$k->kode}: {$k->uraian}")
             ->implode("\n");
+
+        $allowedJenis = [
+            Constants::JENIS_NOMOR_SURAT_KELUAR,
+            Constants::JENIS_NOMOR_SK_KPA,
+            Constants::JENIS_NOMOR_SK_KEPALA,
+            Constants::JENIS_NOMOR_SURAT_PESANAN,
+        ];
+        $allowedSifat = ['B', 'R', 'S', 'T'];
 
         $schema = [
             'name' => 'bps_klasifikasi_surat_recommendation',
@@ -66,13 +94,8 @@ class KlasifikasiSuratAdvisorService
                 'properties' => [
                     'kode_klasifikasi' => ['type' => 'string', 'enum' => $allowedCodes],
                     'kode_unit' => ['type' => 'string', 'enum' => $unitOptions],
-                    'jenis' => ['type' => 'string', 'enum' => [
-                        Constants::JENIS_NOMOR_SURAT_KELUAR,
-                        Constants::JENIS_NOMOR_SK_KPA,
-                        Constants::JENIS_NOMOR_SK_KEPALA,
-                        Constants::JENIS_NOMOR_SURAT_PESANAN,
-                    ]],
-                    'sifat' => ['type' => 'string', 'enum' => ['B', 'R', 'S', 'T']],
+                    'jenis' => ['type' => 'string', 'enum' => $allowedJenis],
+                    'sifat' => ['type' => 'string', 'enum' => $allowedSifat],
                     'rationale' => ['type' => 'string'],
                 ],
                 'required' => ['kode_klasifikasi', 'kode_unit', 'jenis', 'sifat', 'rationale'],
@@ -83,15 +106,22 @@ class KlasifikasiSuratAdvisorService
             [
                 'role' => 'system',
                 'content' => "Anda adalah arsiparis resmi BPS (Peraturan BPS No. 1 Tahun 2023). Pilih HANYA kode klasifikasi dari daftar kandidat yang diberikan.\n"
-                    ."Pemetaan unit satker:\n"
+                    ."Aturan jenis register:\n"
+                    ."- Undangan, permohonan, pemberitahuan, pengantar, nota dinas, surat keterangan => JENIS_NOMOR_SURAT_KELUAR\n"
+                    ."- SK KPA / penetapan tim / honor => JENIS_NOMOR_SK_KPA\n"
+                    ."- SK Kepala BPS => JENIS_NOMOR_SK_KEPALA\n"
+                    ."- Surat Pesanan / INAPROC / PBJ => JENIS_NOMOR_SURAT_PESANAN\n"
+                    ."Pemetaan unit satker (prioritaskan Tim Pembuat bila diisi):\n"
                     ."{$satkerKode}0=Pimpinan/Kepala, {$satkerKode}1=Umum/TU/Keuangan/Kepegawaian, {$satkerKode}2=Statistik Sosial, {$satkerKode}3=Statistik Produksi, {$satkerKode}4=Statistik Distribusi, {$satkerKode}5=Nerwilis/PDRB, {$satkerKode}6=IPDS/TI/Diseminasi.\n"
-                    .'Kembalikan JSON sesuai skema.',
+                    .'Kembalikan JSON LENGKAP berisi kode_klasifikasi, kode_unit, jenis, sifat, dan rationale singkat Bahasa Indonesia.',
             ],
             [
                 'role' => 'user',
                 'content' => "Perihal surat: {$perihal}\nTujuan surat: ".($tujuan ?: '-')."\nTim pembuat/hint: ".($pembuat ?: '-')."\nJenis hint: ".($jenisHint ?: '-')."\n\nKandidat kode klasifikasi resmi:\n{$catalogText}",
             ],
         ];
+
+        $pembuatUnit = filled($pembuat) ? $this->inferUnit(mb_strtolower((string) $pembuat), $satkerKode, true) : null;
 
         try {
             $result = $this->aiClient->requestJson(
@@ -101,33 +131,33 @@ class KlasifikasiSuratAdvisorService
                 0.0,
                 25,
                 $schema,
-                function (array $data) use ($allowedCodes, $unitOptions): array {
-                    $code = strtoupper(trim((string) ($data['kode_klasifikasi'] ?? '')));
-                    $unit = trim((string) ($data['kode_unit'] ?? ''));
-                    if (! in_array($code, $allowedCodes, true)) {
-                        throw new \RuntimeException("Kode klasifikasi '{$code}' di luar kandidat resmi.");
-                    }
-                    if (! in_array($unit, $unitOptions, true)) {
-                        $data['kode_unit'] = $unitOptions[1] ?? $unitOptions[0];
-                    }
-
-                    return $data;
+                function (array $data) use ($allowedCodes, $unitOptions, $allowedJenis, $allowedSifat, $uraianByCode, $pembuatUnit, $jenisHint): array {
+                    // Validasi ketat: wajib 5 field lengkap & seluruh enum cocok daftar resmi DB/satker.
+                    // Jika upstream mengembalikan JSON parsial (silent downgrade), langsung ditolak!
+                    return KlasifikasiSuggestion::fromStrictAiPayload(
+                        $data,
+                        $allowedCodes,
+                        $unitOptions,
+                        $allowedJenis,
+                        $allowedSifat,
+                        $uraianByCode,
+                        $pembuatUnit,
+                        $jenisHint,
+                    )->toArray();
                 },
             );
 
-            $chosen = $candidates->firstWhere('kode', $result['kode_klasifikasi']);
-
-            return [
-                'kode_klasifikasi' => (string) $result['kode_klasifikasi'],
-                'uraian_klasifikasi' => (string) ($chosen->uraian ?? $fallback['uraian_klasifikasi']),
-                'kode_unit' => (string) $result['kode_unit'],
-                'jenis' => (string) ($jenisHint ?: $result['jenis']),
-                'sifat' => (string) ($result['sifat'] ?? 'B'),
-                'rationale' => trim((string) ($result['rationale'] ?? $fallback['rationale'])),
-                'source' => 'ai',
-            ];
+            return new KlasifikasiSuggestion(
+                kodeKlasifikasi: (string) $result['kode_klasifikasi'],
+                uraianKlasifikasi: (string) $result['uraian_klasifikasi'],
+                kodeUnit: (string) $result['kode_unit'],
+                jenis: (string) $result['jenis'],
+                sifat: (string) $result['sifat'],
+                rationale: (string) $result['rationale'],
+                source: 'ai',
+            );
         } catch (\Throwable $e) {
-            Log::warning('KlasifikasiSuratAdvisorService fallback to deterministic', [
+            Log::warning('KlasifikasiSuratAdvisorService strict validation rejected AI / fallback to deterministic', [
                 'error' => $e->getMessage(),
             ]);
 
@@ -182,7 +212,8 @@ class KlasifikasiSuratAdvisorService
     private function deterministicRecommend(string $perihal, ?string $pembuat, ?string $jenisHint, string $satkerKode, Collection $candidates): array
     {
         $text = mb_strtolower(trim($perihal.' '.($pembuat ?? '')));
-        $kodeUnit = $this->inferUnit($text, $satkerKode);
+        $pembuatUnit = filled($pembuat) ? $this->inferUnit(mb_strtolower((string) $pembuat), $satkerKode, true) : null;
+        $kodeUnit = $pembuatUnit ?? (string) $this->inferUnit($text, $satkerKode);
         $jenis = $jenisHint ?: $this->inferJenis($text);
         $sifat = (str_contains($text, 'rahasia') || str_contains($text, 'bap pns') || str_contains($text, 'hukuman disiplin')) ? 'R' : 'B';
 
@@ -242,7 +273,7 @@ class KlasifikasiSuratAdvisorService
         return $boosts;
     }
 
-    private function inferUnit(string $text, string $satkerKode): string
+    private function inferUnit(string $text, string $satkerKode, bool $strictNull = false): ?string
     {
         return match (true) {
             str_contains($text, 'neraca') || str_contains($text, 'nerwilis') || str_contains($text, 'pdrb') => "{$satkerKode}5",
@@ -250,8 +281,9 @@ class KlasifikasiSuratAdvisorService
             str_contains($text, 'produksi') || str_contains($text, 'imk') || str_contains($text, 'pertanian') || str_contains($text, 'ubinan') || str_contains($text, 'industri') => "{$satkerKode}3",
             str_contains($text, 'distribusi') || str_contains($text, 'harga') || str_contains($text, 'ihk') || str_contains($text, 'inflasi') || str_contains($text, 'hkd') => "{$satkerKode}4",
             str_contains($text, 'sosial') || str_contains($text, 'susenas') || str_contains($text, 'sakernas') || str_contains($text, 'kemiskinan') => "{$satkerKode}2",
+            str_contains($text, 'umum') || str_contains($text, 'tata usaha') || str_contains($text, 'keuangan') || str_contains($text, 'subbag') => "{$satkerKode}1",
             str_contains($text, 'sk kepala') || str_contains($text, 'kepala bps') => "{$satkerKode}0",
-            default => "{$satkerKode}1",
+            default => $strictNull ? null : "{$satkerKode}1",
         };
     }
 

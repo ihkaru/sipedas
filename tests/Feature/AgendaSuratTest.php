@@ -151,13 +151,15 @@ class AgendaSuratTest extends TestCase
         $mockClient = Mockery::mock(AiJsonClient::class);
         $mockClient->shouldReceive('requestJson')
             ->once()
-            ->andReturn([
-                'kode_klasifikasi' => 'VS.220',
-                'kode_unit' => '61043',
-                'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
-                'sifat' => 'B',
-                'rationale' => 'Pelatihan petugas survei produksi.',
-            ]);
+            ->andReturnUsing(function (array $messages, string $label, $pref, $temp, $timeout, $schema, callable $validator): array {
+                return $validator([
+                    'kode_klasifikasi' => 'VS.220',
+                    'kode_unit' => '61043',
+                    'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+                    'sifat' => 'B',
+                    'rationale' => 'Pelatihan petugas survei produksi.',
+                ]);
+            });
 
         $advisor = new KlasifikasiSuratAdvisorService($mockClient);
         $rec = $advisor->recommend('Undangan Pelatihan Petugas Survei IMK', 'Produksi', null, true);
@@ -174,6 +176,40 @@ class AgendaSuratTest extends TestCase
         $tujuanFallback = $advisor->recommend('Surat Pesanan ATK', 'Umum', null, false, 'Rekanan Penyedia INAPROC');
         $this->assertSame(Constants::JENIS_NOMOR_SURAT_PESANAN, $tujuanFallback['jenis']);
         $this->assertSame('61041', $tujuanFallback['kode_unit']);
+
+        // Regression test: strict validator MUST reject partial AI JSON omitting jenis & rationale
+        $partialMock = Mockery::mock(AiJsonClient::class);
+        $partialMock->shouldReceive('requestJson')
+            ->once()
+            ->andReturnUsing(function (array $messages, string $label, $pref, $temp, $timeout, $schema, callable $validator): array {
+                return $validator([
+                    'kode_klasifikasi' => 'VS.220',
+                    'kode_unit' => '61041',
+                ]);
+            });
+        $partialAdvisor = new KlasifikasiSuratAdvisorService($partialMock);
+        $partialRec = $partialAdvisor->recommend('Undangan Pelatihan Survei IMK', 'Distribusi', null, true, 'Petugas');
+        $this->assertSame('deterministic', $partialRec['source']);
+        $this->assertSame(Constants::JENIS_NOMOR_SURAT_KELUAR, $partialRec['jenis']);
+        $this->assertSame('61044', $partialRec['kode_unit']);
+
+        // Regression test: hallucinated klasifikasi code outside DB enum MUST be rejected
+        $hallucMock = Mockery::mock(AiJsonClient::class);
+        $hallucMock->shouldReceive('requestJson')
+            ->once()
+            ->andReturnUsing(function (array $messages, string $label, $pref, $temp, $timeout, $schema, callable $validator): array {
+                return $validator([
+                    'kode_klasifikasi' => 'ZZ.999',
+                    'kode_unit' => '61044',
+                    'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+                    'sifat' => 'B',
+                    'rationale' => 'Kode halusinasi',
+                ]);
+            });
+        $hallucAdvisor = new KlasifikasiSuratAdvisorService($hallucMock);
+        $hallucRec = $hallucAdvisor->recommend('Undangan Pelatihan Survei IMK', 'Distribusi', null, true, 'Petugas');
+        $this->assertSame('deterministic', $hallucRec['source']);
+        $this->assertSame('VS.220', $hallucRec['kode_klasifikasi']);
     }
 
     public function test_gsheet_sync_is_idempotent_and_flags_anomalies(): void

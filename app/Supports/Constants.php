@@ -73,8 +73,8 @@ class Constants {
         "JENIS_NOMOR_SURAT_BAST" => "Nomor Surat BAST",
     ];
     const JENIS_NOMOR_SURAT_AGENDA_OPTIONS = [
-        "JENIS_NOMOR_SURAT_KELUAR" => "Surat Keluar Dinas",
-        "JENIS_NOMOR_SK_KPA" => "SK KPA",
+        "JENIS_NOMOR_SURAT_KELUAR" => "Surat Keluar Dinas (Undangan, Permohonan, Pemberitahuan, Pengantar, Nota, dll.)",
+        "JENIS_NOMOR_SK_KPA" => "SK KPA (Penetapan Tim / Honor Mitra)",
         "JENIS_NOMOR_SK_KEPALA" => "SK Kepala BPS",
         "JENIS_NOMOR_SURAT_PESANAN" => "Surat Pesanan / PBJ (PL.200)",
         "JENIS_NOMOR_SURAT_TUGAS" => "Surat Tugas (ST)",

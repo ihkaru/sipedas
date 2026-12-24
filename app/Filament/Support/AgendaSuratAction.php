@@ -120,7 +120,7 @@ class AgendaSuratAction
                 ->columns(1),
 
             Section::make('1. Isi Surat & Asistensi AI')
-                ->description('Isi perihal & tujuan dulu, lalu klik "Sarankan Otomatis (AI)" agar kode klasifikasi, unit, sifat, dan jenis terisi otomatis dari 986 kode resmi BPS.')
+                ->description('Isi perihal & tujuan dulu, lalu klik "Sarankan Otomatis (AI)" agar kode klasifikasi, unit, sifat, dan jenis terisi otomatis dari daftar kode arsip resmi BPS.')
                 ->schema([
                     TextInput::make('perihal')
                         ->label('Perihal / Judul Surat')
@@ -207,6 +207,7 @@ class AgendaSuratAction
 
                     Select::make('jenis')
                         ->label('Jenis Register')
+                        ->helperText('Di BPS (PerBPS 1/2023), Surat Undangan, Permohonan, Pemberitahuan, Pengantar, Nota Dinas, dan Keterangan masuk ke 1 register "Surat Keluar Dinas"; pembedanya ada pada Kode Klasifikasi.')
                         ->options(Constants::JENIS_NOMOR_SURAT_AGENDA_OPTIONS)
                         ->default($defaultJenis)
                         ->required()
