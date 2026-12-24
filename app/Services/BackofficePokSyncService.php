@@ -8,6 +8,7 @@ use App\Models\BackofficePokSnapshot;
 use App\Models\BackofficePokSyncRun;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class BackofficePokSyncService
@@ -194,19 +195,39 @@ class BackofficePokSyncService
         $snapshot = null;
 
         if ($isSync) {
-            if ($isUnchanged && $previous) {
-                $previous->update([
-                    'as_of_date' => $asOfDate,
-                    'server_generated_at' => $serverGeneratedAt ?? $previous->server_generated_at,
-                    'synced_at' => now(),
-                ]);
-                $snapshot = $previous;
-            } else {
-                $snapshot = DB::transaction(function () use (
+            // Cegah race condition bila 2 operator menekan Sync POK di detik yang sama:
+            // Cache::lock menyerialisasi lintas request/container, lockForUpdate + re-check
+            // di dalam transaksi menjamin tidak pernah tercipta snapshot kembar / ganda is_latest.
+            $snapshot = Cache::lock("bo-pok-sync:{$satkerKode}:{$tahun}", 30)->block(15, function () use (
+                $tahun, $asOfDate, $serverGeneratedAt, $satkerId, $satkerKode, $satkerNama,
+                $orgKode, $orgNama, $reportMode, $judul, $payloadHash, $totals,
+                $normalizedItems, $nodesCount, $user, $apiKey, &$stats
+            ) {
+                return DB::transaction(function () use (
                     $tahun, $asOfDate, $serverGeneratedAt, $satkerId, $satkerKode, $satkerNama,
                     $orgKode, $orgNama, $reportMode, $judul, $payloadHash, $totals,
-                    $normalizedItems, $nodesCount, $user, $apiKey
+                    $normalizedItems, $nodesCount, $user, $apiKey, &$stats
                 ) {
+                    $lockedLatest = BackofficePokSnapshot::where('satker_kode', $satkerKode)
+                        ->where('tahun', $tahun)
+                        ->where('is_latest', true)
+                        ->orderByDesc('id')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedLatest && $lockedLatest->payload_hash === $payloadHash) {
+                        $lockedLatest->update([
+                            'as_of_date' => $asOfDate,
+                            'server_generated_at' => $serverGeneratedAt ?? $lockedLatest->server_generated_at,
+                            'synced_at' => now(),
+                        ]);
+                        $stats['unchanged'] = true;
+                        $stats['snapshot_created'] = false;
+                        $stats['diff'] = $this->computeDiff($lockedLatest, $normalizedItems);
+
+                        return $lockedLatest;
+                    }
+
                     BackofficePokSnapshot::where('satker_kode', $satkerKode)
                         ->where('tahun', $tahun)
                         ->where('is_latest', true)
@@ -248,11 +269,12 @@ class BackofficePokSyncService
                         DB::table('backoffice_pok_items')->insert($rows);
                     }
 
+                    $stats['unchanged'] = false;
+                    $stats['snapshot_created'] = true;
+
                     return $snap;
                 });
-
-                $stats['snapshot_created'] = true;
-            }
+            });
         }
 
         $run = BackofficePokSyncRun::create([

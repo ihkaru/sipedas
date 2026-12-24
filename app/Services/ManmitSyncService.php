@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Manmit\ManmitKegiatanGrouper;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ManmitSyncService
@@ -539,7 +540,9 @@ class ManmitSyncService
         };
 
         if ($isSync) {
-            DB::transaction($runAction);
+            // Serialisasi sync serentak per satker agar dua operator yang klik bersamaan
+            // tidak saling menabrak UNIQUE(sync_key) / UNIQUE(manmit_kegiatan_id, id_mitra_manmit).
+            Cache::lock("manmit-sync:{$satkerKode}", 45)->block(20, fn () => DB::transaction($runAction));
         } else {
             $runAction();
         }
