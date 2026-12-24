@@ -63,7 +63,7 @@ class AgendaSuratService
 
         if ($isBackdate && in_array($jenis, [Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA, Constants::JENIS_NOMOR_SK_KPA, Constants::JENIS_NOMOR_SURAT_BAST], true)) {
             $extra = $jenis === Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA
-                ? ' Kontrak SAKTI wajib didaftarkan maks. 5 hari kerja sejak tanggal TTD.'
+                ? ' Catatan: pendaftaran kontrak SAKTI tetap maksimal 5 hari kerja sejak tanggal TTD.'
                 : '';
 
             return [
@@ -71,7 +71,7 @@ class AgendaSuratService
                 'is_backdate' => true,
                 'requires_sisipan' => $requiresSisipan,
                 'requires_reason' => true,
-                'message' => 'Peringatan audit (PerBPS 1/2023 & BPK): tanggal lebih awal dari hari ini. Hanya gunakan untuk penyelarasan register historis/TTD basah yang sah dengan alasan terdokumentasi.'.$extra,
+                'message' => 'Mode penyesuaian tanggal lama (non-TTE): nomor tetap dapat diterbitkan sebagai arsip/TTD basah yang rapi. Pilih alasan singkat di bawah untuk jejak administrasi.'.$extra,
             ];
         }
 
@@ -81,7 +81,7 @@ class AgendaSuratService
                 'is_backdate' => $isBackdate,
                 'requires_sisipan' => true,
                 'requires_reason' => true,
-                'message' => 'Tanggal yang dipilih lebih awal dari nomor terakhir pada register, sehingga sistem akan membuat nomor sisipan (.1/.2) agar urutan kronologis tetap terjaga. Cantumkan alasan singkat untuk jejak audit.',
+                'message' => 'Tanggal ini lebih awal dari nomor terakhir, sehingga sistem otomatis membuat nomor sisipan (.1/.2) tepat di dekat nomor pada tanggal tersebut. Pilih alasan singkat untuk jejak administrasi.',
             ];
         }
 
@@ -90,7 +90,53 @@ class AgendaSuratService
             'is_backdate' => false,
             'requires_sisipan' => false,
             'requires_reason' => false,
-            'message' => 'Sesuai urutan kronologis register (PerBPS No. 1 Tahun 2023).',
+            'message' => 'Tepat waktu & urut kronologis. Langsung simpan tanpa perlu alasan tambahan.',
+        ];
+    }
+
+    /**
+     * Prediksi preview nomor beserta informasi jangkar sisipan bila tanggal lebih awal.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{preview: string, is_sisipan: bool, anchor_nomor: string|null, anchor_tanggal: string|null}
+     */
+    public function previewDetail(array $input): array
+    {
+        $jenis = (string) ($input['jenis'] ?? Constants::JENIS_NOMOR_SURAT_KELUAR);
+        $tanggal = Carbon::parse($input['tanggal_nomor'] ?? now()->toDateString());
+        $mode = (string) ($input['mode'] ?? 'auto');
+
+        if ($mode === 'claim_reserved' || $mode === 'manual') {
+            return [
+                'preview' => $this->previewNomor($input),
+                'is_sisipan' => false,
+                'anchor_nomor' => null,
+                'anchor_tanggal' => null,
+            ];
+        }
+
+        [$nomor, $subNomor] = $this->computeNextSlot($jenis, $tanggal, false);
+        $anchorNomor = null;
+        $anchorTanggal = null;
+
+        if ($subNomor !== null) {
+            $anchor = NomorSurat::query()
+                ->where('tahun', $tanggal->year)
+                ->where('jenis', $jenis)
+                ->where('nomor', $nomor)
+                ->whereNull('sub_nomor')
+                ->first();
+            if ($anchor) {
+                $anchorNomor = $anchor->display_nomor;
+                $anchorTanggal = $anchor->tanggal_nomor ? Carbon::parse($anchor->tanggal_nomor)->format('d M Y') : null;
+            }
+        }
+
+        return [
+            'preview' => $this->previewNomor($input),
+            'is_sisipan' => $subNomor !== null,
+            'anchor_nomor' => $anchorNomor,
+            'anchor_tanggal' => $anchorTanggal,
         ];
     }
 

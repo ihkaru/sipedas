@@ -96,6 +96,7 @@ return [
 
     'agenda_surat' => [
         'gsheet_id' => env('SATKER_AGENDA_GSHEET_ID', '1kbvTnpEwlyt6HbtIlD7at-Eg7zgTUt7GUHP9uJx2wgA'),
+        'uses_tte_default' => env('SATKER_AGENDA_USES_TTE', false),
         'units' => [
             env('SATKER_KODE', '6104').'0' => 'Pimpinan / Kepala BPS',
             env('SATKER_KODE', '6104').'1' => 'Subbagian Umum / TU',

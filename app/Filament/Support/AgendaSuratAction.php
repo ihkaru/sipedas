@@ -22,11 +22,25 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
 
 /**
- * Helper Filament bersama untuk alokasi / booking / klaim / input manual nomor surat
- * dengan bantuan AI klasifikasi arsip dan guardrail kepatuhan PerBPS 1/2023 + BSrE.
+ * Helper Filament bersama untuk alokasi / booking / klaim / input manual nomor surat.
+ *
+ * Dirancang ramah untuk dua alur sekaligus:
+ * - Tepat waktu (default): pilih tanggal hari ini -> 1 klik tanpa kolom alasan tambahan.
+ * - Sudah terlewat (non-TTE): otomatis sisipan (.1/.2) dengan preview nomor jangkar,
+ *   preset alasan 1-klik, serta opsi klaim slot di-tag atau input manual dari GSheet.
+ *
+ * Asistensi AI membaca perihal + tujuan + pembuat untuk menyarankan kode klasifikasi,
+ * unit pengolah, jenis register, dan sifat naskah dari tabel resmi `klasifikasi_surats`.
  */
 class AgendaSuratAction
 {
+    public const PRESET_ALASAN = [
+        'Dokumen disusun pasca-kegiatan (TTD basah)' => 'Dokumen disusun pasca-kegiatan (TTD basah)',
+        'Penyelarasan arsip / nomor Google Sheet lama' => 'Penyelarasan arsip / nomor Google Sheet lama',
+        'Perubahan / revisi dokumen sebelumnya' => 'Perubahan / revisi dokumen sebelumnya',
+        'LAINNYA' => 'Lainnya (ketik manual)',
+    ];
+
     /**
      * @param  array<string, mixed>  $defaults
      * @return array<int, mixed>
@@ -35,14 +49,15 @@ class AgendaSuratAction
     {
         $defaultJenis = (string) ($defaults['jenis'] ?? Constants::JENIS_NOMOR_SURAT_KELUAR);
         $defaultUnit = (string) ($defaults['kode_unit'] ?? config('satker.kode_surat', config('satker.kode', '6104').'1'));
+        $enforceTteDefault = (bool) config('satker.agenda_surat.uses_tte_default', false);
 
         return [
-            Section::make('Preview Nomor & Kepatuhan Tanggal')
+            Section::make('Preview Nomor & Status Tanggal')
                 ->schema([
                     Placeholder::make('preview_nomor_box')
                         ->label('Nomor yang akan diterbitkan / dicatat')
                         ->content(function (Get $get): HtmlString {
-                            $preview = app(AgendaSuratService::class)->previewNomor([
+                            $detail = app(AgendaSuratService::class)->previewDetail([
                                 'mode' => $get('mode') ?? 'auto',
                                 'reserved_id' => $get('reserved_id'),
                                 'jenis' => $get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR,
@@ -56,23 +71,39 @@ class AgendaSuratAction
                                 'tanggal_nomor' => $get('tanggal_nomor') ?? now()->toDateString(),
                             ]);
 
+                            $anchorNote = '';
+                            if ($detail['is_sisipan'] && $detail['anchor_nomor'] !== null) {
+                                $anchorNote = '<div class="mt-1 text-xs font-normal text-amber-800 dark:text-amber-200">'
+                                    .'Sisipan otomatis di sebelah <strong>'.e($detail['anchor_nomor']).'</strong>'
+                                    .($detail['anchor_tanggal'] ? ' ('.e($detail['anchor_tanggal']).')' : '')
+                                    .'</div>';
+                            }
+
                             return new HtmlString(
-                                '<div class="rounded-md border border-primary-200 bg-primary-50 px-3 py-2 font-mono text-base font-bold text-primary-900 dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-200">'
-                                .e($preview)
+                                '<div class="rounded-md border border-primary-200 bg-primary-50 px-3 py-2 dark:border-primary-800 dark:bg-primary-950/40">'
+                                .'<div class="font-mono text-base font-bold text-primary-900 dark:text-primary-200">'.e($detail['preview']).'</div>'
+                                .$anchorNote
                                 .'</div>'
                             );
                         }),
 
                     Placeholder::make('compliance_banner')
-                        ->label('Status Kepatuhan Audit')
-                        ->content(function (Get $get): HtmlString {
+                        ->hiddenLabel()
+                        ->content(function (Get $get) use ($enforceTteDefault): HtmlString {
                             $mode = (string) ($get('mode') ?? 'auto');
                             if ($mode === 'claim_reserved') {
-                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Mengklaim slot nomor yang sebelumnya sudah di-tag/dipesan. Jejak pengklaim & waktu klaim dicatat otomatis.</div>');
+                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Mengklaim slot nomor yang sebelumnya di-tag. Pengklaim &amp; waktu klaim dicatat otomatis.</div>');
                             }
+                            if ($mode === 'reserve') {
+                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Slot akan dipesan (status <strong>Di-Tag</strong>) di tanggal pilihan dan bisa diklaim nanti saat perihal/file sudah siap.</div>');
+                            }
+                            if ($mode === 'manual') {
+                                return new HtmlString('<div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Mode manual untuk menyamakan nomor yang sudah terlanjur dipakai/diambil di luar Dokter V (anti-duplikat otomatis).</div>');
+                            }
+
                             $jenis = (string) ($get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR);
                             $tgl = Carbon::parse($get('tanggal_nomor') ?? now()->toDateString());
-                            $usesTte = (bool) ($get('uses_tte') ?? false);
+                            $usesTte = (bool) ($get('uses_tte') ?? $enforceTteDefault);
                             $res = app(AgendaSuratService::class)->evaluateDateCompliance($jenis, $tgl, $usesTte);
 
                             $classes = match ($res['level']) {
@@ -86,19 +117,91 @@ class AgendaSuratAction
                 ])
                 ->columns(1),
 
-            Section::make('Detail Penomoran & Klasifikasi Arsip')
+            Section::make('1. Isi Surat & Asistensi AI')
+                ->description('Isi perihal & tujuan dulu, lalu klik "Sarankan Otomatis (AI)" agar kode klasifikasi, unit, sifat, dan jenis terisi otomatis dari 986 kode resmi BPS.')
+                ->schema([
+                    TextInput::make('perihal')
+                        ->label('Perihal / Judul Surat')
+                        ->placeholder('Contoh: Undangan Pelatihan Petugas Survei IMK 2026')
+                        ->default((string) ($defaults['perihal'] ?? ''))
+                        ->maxLength(500)
+                        ->columnSpanFull(),
+
+                    TextInput::make('tujuan')
+                        ->label('Tujuan Surat')
+                        ->placeholder('Contoh: Mitra Statistik / BPS Provinsi Kalbar / Rekanan')
+                        ->maxLength(255)
+                        ->hintAction(
+                            Action::make('suggest_klasifikasi_ai')
+                                ->label('Sarankan Otomatis (AI)')
+                                ->icon('heroicon-o-sparkles')
+                                ->color('primary')
+                                ->action(function (Get $get, Set $set): void {
+                                    $perihal = trim((string) ($get('perihal') ?? ''));
+                                    $tujuan = trim((string) ($get('tujuan') ?? ''));
+                                    if ($perihal === '' && $tujuan === '') {
+                                        Notification::make()
+                                            ->warning()
+                                            ->title('Isi perihal atau tujuan dulu')
+                                            ->body('AI memerlukan perihal dan/atau tujuan untuk memilih kode klasifikasi yang tepat.')
+                                            ->send();
+
+                                        return;
+                                    }
+                                    $rec = app(KlasifikasiSuratAdvisorService::class)->recommend(
+                                        $perihal,
+                                        (string) ($get('pembuat') ?? ''),
+                                        null,
+                                        true,
+                                        $tujuan !== '' ? $tujuan : null,
+                                    );
+                                    $set('jenis', $rec['jenis']);
+                                    $set('kode_klasifikasi', $rec['kode_klasifikasi']);
+                                    $set('kode_unit', $rec['kode_unit']);
+                                    $set('sifat', $rec['sifat']);
+                                    $set('ai_suggested', $rec['source'] === 'ai');
+                                    $set('ai_rationale', "{$rec['kode_klasifikasi']} ({$rec['uraian_klasifikasi']}) · Unit {$rec['kode_unit']} — {$rec['rationale']}");
+
+                                    Notification::make()
+                                        ->success()
+                                        ->title($rec['source'] === 'ai' ? 'Saran AI diterapkan' : 'Saran cepat diterapkan')
+                                        ->body("{$rec['kode_klasifikasi']} · Unit {$rec['kode_unit']} — {$rec['rationale']}")
+                                        ->send();
+                                })
+                        ),
+
+                    TextInput::make('pembuat')
+                        ->label('Tim Kerja / Pembuat')
+                        ->placeholder('Contoh: Produksi, Neraca, Umum')
+                        ->default((string) ($defaults['pembuat'] ?? ''))
+                        ->maxLength(120),
+
+                    Placeholder::make('ai_rationale_box')
+                        ->hiddenLabel()
+                        ->visible(fn (Get $get): bool => filled($get('ai_rationale')))
+                        ->content(fn (Get $get): HtmlString => new HtmlString(
+                            '<div class="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">'
+                            .'<strong>Saran AI:</strong> '.e((string) $get('ai_rationale'))
+                            .'</div>'
+                        ))
+                        ->columnSpanFull(),
+                ])
+                ->columns(2),
+
+            Section::make('2. Mode, Tanggal & Nomor Surat')
                 ->schema([
                     Select::make('mode')
-                        ->label('Mode Pengambilan')
+                        ->label('Pilih Cara Penomoran')
                         ->options([
-                            'auto' => 'Otomatis (Urut / Sisipan .1)',
+                            'auto' => 'Otomatis (Urut bila tepat waktu / Sisipan .1 bila tanggal lama)',
                             'reserve' => 'Tag / Booking Slot di Tanggal Tertentu',
-                            'claim_reserved' => 'Pakai Slot yang Sudah Di-Tag',
-                            'manual' => 'Manual / Nomor Lama GSheet',
+                            'claim_reserved' => 'Pakai Slot yang Sudah Di-Tag Sebelumnya',
+                            'manual' => 'Manual / Input Nomor dari Google Sheet',
                         ])
                         ->default((string) ($defaults['mode'] ?? 'auto'))
                         ->required()
-                        ->live(),
+                        ->live()
+                        ->columnSpanFull(),
 
                     Select::make('jenis')
                         ->label('Jenis Register')
@@ -107,6 +210,13 @@ class AgendaSuratAction
                         ->required()
                         ->live()
                         ->afterStateUpdated(fn (Set $set) => $set('reserved_id', null)),
+
+                    DatePicker::make('tanggal_nomor')
+                        ->label('Tanggal Surat / Penetapan')
+                        ->default((string) ($defaults['tanggal_nomor'] ?? now()->toDateString()))
+                        ->required(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
+                        ->visible(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
+                        ->live(),
 
                     Select::make('reserved_id')
                         ->label('Pilih Slot Di-Tag yang Tersedia')
@@ -124,62 +234,8 @@ class AgendaSuratAction
                         ->searchable()
                         ->live()
                         ->visible(fn (Get $get): bool => ($get('mode') ?? '') === 'claim_reserved')
-                        ->required(fn (Get $get): bool => ($get('mode') ?? '') === 'claim_reserved'),
-
-                    DatePicker::make('tanggal_nomor')
-                        ->label('Tanggal Surat / Penetapan')
-                        ->default((string) ($defaults['tanggal_nomor'] ?? now()->toDateString()))
-                        ->required(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
-                        ->visible(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
-                        ->live(),
-
-                    Toggle::make('uses_tte')
-                        ->label('Ditandatangani via TTE BSrE / SRIKANDI?')
-                        ->helperText('Jika aktif, tanggal mundur (backdate) diblokir demi integritas timestamp kriptografis.')
-                        ->default(false)
-                        ->visible(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
-                        ->live(),
-
-                    TextInput::make('perihal')
-                        ->label('Perihal / Judul Surat')
-                        ->placeholder('Contoh: Undangan Pelatihan Petugas Survei IMK 2026')
-                        ->default((string) ($defaults['perihal'] ?? ''))
-                        ->maxLength(500)
-                        ->columnSpanFull()
-                        ->hintAction(
-                            Action::make('suggest_klasifikasi_ai')
-                                ->label('Sarankan Klasifikasi & Unit (AI)')
-                                ->icon('heroicon-o-sparkles')
-                                ->color('primary')
-                                ->action(function (Get $get, Set $set): void {
-                                    $perihal = trim((string) ($get('perihal') ?? ''));
-                                    if ($perihal === '') {
-                                        Notification::make()
-                                            ->warning()
-                                            ->title('Isi perihal terlebih dahulu')
-                                            ->body('AI memerlukan perihal agar dapat memilih kode klasifikasi arsip resmi.')
-                                            ->send();
-
-                                        return;
-                                    }
-                                    $rec = app(KlasifikasiSuratAdvisorService::class)->recommend(
-                                        $perihal,
-                                        (string) ($get('pembuat') ?? ''),
-                                        $get('jenis') ? (string) $get('jenis') : null,
-                                        true,
-                                    );
-                                    $set('kode_klasifikasi', $rec['kode_klasifikasi']);
-                                    $set('kode_unit', $rec['kode_unit']);
-                                    $set('sifat', $rec['sifat']);
-                                    $set('ai_suggested', $rec['source'] === 'ai');
-
-                                    Notification::make()
-                                        ->success()
-                                        ->title($rec['source'] === 'ai' ? 'Saran AI diterapkan' : 'Saran deterministik diterapkan')
-                                        ->body("{$rec['kode_klasifikasi']} ({$rec['kode_unit']}) — {$rec['rationale']}")
-                                        ->send();
-                                })
-                        ),
+                        ->required(fn (Get $get): bool => ($get('mode') ?? '') === 'claim_reserved')
+                        ->columnSpanFull(),
 
                     Select::make('kode_unit')
                         ->label('Kode Unit Pengolah')
@@ -193,7 +249,7 @@ class AgendaSuratAction
                         ], true)),
 
                     Select::make('kode_klasifikasi')
-                        ->label('Kode Klasifikasi Arsip')
+                        ->label('Kode Klasifikasi Arsip (Manual / Ubah Saran AI)')
                         ->searchable()
                         ->getSearchResultsUsing(fn (string $search): array => KlasifikasiSurat::query()
                             ->where('aktif', true)
@@ -212,9 +268,7 @@ class AgendaSuratAction
                             return $k ? "{$k->kode} — ".mb_strimwidth($k->uraian, 0, 70, '...') : $value;
                         })
                         ->live()
-                        ->visible(fn (Get $get): bool => in_array($get('jenis'), [
-                            Constants::JENIS_NOMOR_SURAT_KELUAR,
-                        ], true)),
+                        ->visible(fn (Get $get): bool => ($get('jenis') ?? '') === Constants::JENIS_NOMOR_SURAT_KELUAR),
 
                     Select::make('sifat')
                         ->label('Sifat Naskah')
@@ -228,20 +282,10 @@ class AgendaSuratAction
                         ->live()
                         ->visible(fn (Get $get): bool => ($get('jenis') ?? '') === Constants::JENIS_NOMOR_SURAT_KELUAR),
 
-                    TextInput::make('pembuat')
-                        ->label('Tim Kerja / Pembuat')
-                        ->default((string) ($defaults['pembuat'] ?? ''))
-                        ->maxLength(120),
-
-                    TextInput::make('tujuan')
-                        ->label('Tujuan Surat')
-                        ->maxLength(255),
-
                     TextInput::make('link_dokumen')
-                        ->label('Tautan Dokumen (GDrive / Arsip)')
+                        ->label('Tautan Dokumen (GDrive / Arsip, opsional)')
                         ->url()
-                        ->maxLength(500)
-                        ->columnSpanFull(),
+                        ->maxLength(500),
 
                     TextInput::make('nomor')
                         ->label('Nomor Urut Manual')
@@ -264,35 +308,61 @@ class AgendaSuratAction
                         ->live(),
 
                     TextInput::make('nomor_formatted')
-                        ->label('Override String Nomor Lengkap (opsional)')
-                        ->placeholder('Contoh: 016.1/KPA/2026')
+                        ->label('Atau ketik Nomor Surat Lengkap (opsional)')
+                        ->placeholder('Contoh: 016.1/KPA/2026 atau B-122.1/61043/VS.220/2026')
                         ->visible(fn (Get $get): bool => ($get('mode') ?? '') === 'manual')
                         ->live()
                         ->columnSpanFull(),
 
-                    TextInput::make('alasan_tanggal_mundur')
-                        ->label('Alasan Tanggal Mundur / Sisipan (Wajib bila backdate/sisipan)')
-                        ->placeholder('Contoh: Penyelarasan nomor SK/register historis TTD basah pra-migrasi Dokter V')
-                        ->maxLength(255)
-                        ->visible(fn (Get $get): bool => ($get('mode') ?? '') !== 'claim_reserved')
-                        ->required(function (Get $get): bool {
-                            if (($get('mode') ?? '') === 'claim_reserved') {
-                                return false;
+                    Select::make('alasan_preset')
+                        ->label('Alasan Penyesuaian Tanggal / Sisipan (Pilih Cepat)')
+                        ->options(self::PRESET_ALASAN)
+                        ->default('Dokumen disusun pasca-kegiatan (TTD basah)')
+                        ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault))
+                        ->live()
+                        ->afterStateUpdated(function (?string $state, Set $set): void {
+                            if ($state && $state !== 'LAINNYA') {
+                                $set('alasan_tanggal_mundur', $state);
+                            } else {
+                                $set('alasan_tanggal_mundur', '');
                             }
-                            $res = app(AgendaSuratService::class)->evaluateDateCompliance(
-                                (string) ($get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR),
-                                Carbon::parse($get('tanggal_nomor') ?? now()->toDateString()),
-                                (bool) ($get('uses_tte') ?? false),
-                            );
-
-                            return $res['requires_reason'];
                         })
                         ->columnSpanFull(),
 
+                    TextInput::make('alasan_tanggal_mundur')
+                        ->label('Keterangan Tambahan / Alasan Khusus')
+                        ->default('Dokumen disusun pasca-kegiatan (TTD basah)')
+                        ->maxLength(255)
+                        ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && ($get('alasan_preset') ?? 'Dokumen disusun pasca-kegiatan (TTD basah)') === 'LAINNYA')
+                        ->required(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault) && ($get('alasan_preset') ?? '') === 'LAINNYA')
+                        ->columnSpanFull(),
+
+                    // Toggle TTE hanya ditampilkan bila satker mengaktifkan mode TTE di config
+                    Toggle::make('uses_tte')
+                        ->label('Dokumen bertanda tangan TTE BSrE / SRIKANDI?')
+                        ->default($enforceTteDefault)
+                        ->visible($enforceTteDefault)
+                        ->live(),
+
                     Hidden::make('ai_suggested')->default(false),
+                    Hidden::make('ai_rationale')->default(''),
                 ])
                 ->columns(2),
         ];
+    }
+
+    private static function needsReason(Get $get, bool $enforceTteDefault): bool
+    {
+        if (($get('mode') ?? '') === 'claim_reserved') {
+            return false;
+        }
+        $res = app(AgendaSuratService::class)->evaluateDateCompliance(
+            (string) ($get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR),
+            Carbon::parse($get('tanggal_nomor') ?? now()->toDateString()),
+            (bool) ($get('uses_tte') ?? $enforceTteDefault),
+        );
+
+        return $res['requires_reason'];
     }
 
     /**
@@ -305,6 +375,12 @@ class AgendaSuratAction
         }
         if ($honorId !== null) {
             $data['honor_id'] = $honorId;
+        }
+        if (blank($data['alasan_tanggal_mundur'] ?? null) && filled($data['alasan_preset'] ?? null) && $data['alasan_preset'] !== 'LAINNYA') {
+            $data['alasan_tanggal_mundur'] = (string) $data['alasan_preset'];
+        }
+        if (! isset($data['uses_tte'])) {
+            $data['uses_tte'] = (bool) config('satker.agenda_surat.uses_tte_default', false);
         }
 
         try {

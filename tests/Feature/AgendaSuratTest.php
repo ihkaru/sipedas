@@ -56,6 +56,17 @@ class AgendaSuratTest extends TestCase
         $this->assertSame(1, $sisipan->nomor);
         $this->assertSame(1, $sisipan->sub_nomor);
         $this->assertStringContainsString('B-001.1/61043/VS.220/', $sisipan->display_nomor);
+
+        $detail = $service->previewDetail([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+            'tanggal_nomor' => $earlier,
+            'kode_unit' => '61043',
+            'kode_klasifikasi' => 'VS.220',
+        ]);
+        $this->assertTrue($detail['is_sisipan']);
+        $this->assertSame($first->display_nomor, $detail['anchor_nomor']);
+        $this->assertNotNull($detail['anchor_tanggal']);
     }
 
     public function test_backdate_with_tte_is_blocked_and_non_tte_requires_reason(): void
@@ -155,10 +166,14 @@ class AgendaSuratTest extends TestCase
         $this->assertSame('VS.220', $rec['kode_klasifikasi']);
         $this->assertSame('61043', $rec['kode_unit']);
 
-        $fallback = $advisor->recommend('Permintaan data PDRB', 'Neraca', null, false);
+        $fallback = $advisor->recommend('Permintaan data PDRB', 'Neraca', null, false, 'Dinas Penanaman Modal');
         $this->assertSame('deterministic', $fallback['source']);
         $this->assertSame('HM.310', $fallback['kode_klasifikasi']);
         $this->assertSame('61045', $fallback['kode_unit']);
+
+        $tujuanFallback = $advisor->recommend('Surat Pesanan ATK', 'Umum', null, false, 'Rekanan Penyedia INAPROC');
+        $this->assertSame(Constants::JENIS_NOMOR_SURAT_PESANAN, $tujuanFallback['jenis']);
+        $this->assertSame('61041', $tujuanFallback['kode_unit']);
     }
 
     public function test_gsheet_sync_is_idempotent_and_flags_anomalies(): void

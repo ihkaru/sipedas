@@ -31,13 +31,19 @@ class KlasifikasiSuratAdvisorService
      *     source: 'ai'|'deterministic'
      * }
      */
-    public function recommend(string $perihal, ?string $pembuat = null, ?string $jenisHint = null, bool $useAi = true): array
-    {
+    public function recommend(
+        string $perihal,
+        ?string $pembuat = null,
+        ?string $jenisHint = null,
+        bool $useAi = true,
+        ?string $tujuan = null,
+    ): array {
         $satkerKode = (string) config('satker.kode', '6104');
-        $candidates = $this->findCandidates($perihal, $pembuat);
-        $fallback = $this->deterministicRecommend($perihal, $pembuat, $jenisHint, $satkerKode, $candidates);
+        $combinedContext = trim($perihal.' '.($tujuan ?? ''));
+        $candidates = $this->findCandidates($combinedContext, $pembuat);
+        $fallback = $this->deterministicRecommend($combinedContext, $pembuat, $jenisHint, $satkerKode, $candidates);
 
-        if (! $useAi || trim($perihal) === '' || $candidates->isEmpty()) {
+        if (! $useAi || $combinedContext === '' || $candidates->isEmpty()) {
             return $fallback;
         }
 
@@ -83,7 +89,7 @@ class KlasifikasiSuratAdvisorService
             ],
             [
                 'role' => 'user',
-                'content' => "Perihal surat: {$perihal}\nTim pembuat/hint: ".($pembuat ?: '-')."\nJenis hint: ".($jenisHint ?: '-')."\n\nKandidat kode klasifikasi resmi:\n{$catalogText}",
+                'content' => "Perihal surat: {$perihal}\nTujuan surat: ".($tujuan ?: '-')."\nTim pembuat/hint: ".($pembuat ?: '-')."\nJenis hint: ".($jenisHint ?: '-')."\n\nKandidat kode klasifikasi resmi:\n{$catalogText}",
             ],
         ];
 
@@ -217,12 +223,12 @@ class KlasifikasiSuratAdvisorService
             'HM.310' => ['permintaan data', 'pdrb', 'data sektoral', 'penyusunan pdrb'],
             'HM.330' => ['publikasi', 'diseminasi', 'sosialisasi', 'undangan rapat'],
             'VS.220' => ['pelatihan', 'briefing', 'inda', 'survei', 'imk', 'susenas', 'sakernas'],
-            'PL.200' => ['pesanan', 'inaproc', 'pengadaan', 'pembelian', 'sewa'],
+            'PL.200' => ['pesanan', 'inaproc', 'pengadaan', 'pembelian', 'sewa', 'vendor', 'penyedia', 'rekanan', 'katalog'],
             'PL.300' => ['kontrak', 'spk', 'perjanjian kerja', 'mitra'],
-            'KU.200' => ['honor', 'pembayaran', 'spp', 'spm', 'spby', 'anggaran', 'dipa'],
+            'KU.200' => ['honor', 'pembayaran', 'spp', 'spm', 'spby', 'anggaran', 'dipa', 'kppn', 'bendahara'],
             'KP.650' => ['surat tugas', 'penugasan', 'perjalanan dinas', 'supervisi'],
             'KS.200' => ['brs', 'rilis', 'arc'],
-            'KA.500' => ['arsip', 'pemusnahan arsip', 'penilai arsip'],
+            'KA.500' => ['arsip', 'pemusnahan arsip', 'penilai arsip', 'anri'],
         ];
 
         foreach ($map as $code => $keywords) {
