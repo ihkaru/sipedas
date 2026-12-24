@@ -182,8 +182,11 @@ class SinkronisasiDataBps extends Page
         }
 
         return $query
-            ->orderByDesc('last_synced_at')
+            ->orderByRaw('CASE WHEN tgl_mulai IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('tgl_mulai')
+            ->orderByDesc('tgl_selesai')
             ->orderBy('kd_survei')
+            ->orderByDesc('id')
             ->limit(250)
             ->get();
     }

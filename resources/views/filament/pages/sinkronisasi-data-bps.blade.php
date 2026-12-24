@@ -166,7 +166,7 @@
                 <div class="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h3 class="text-base font-semibold text-gray-900 dark:text-white">Daftar Mirror Kegiatan Manmit</h3>
-                        <p class="text-[11px] text-gray-500">Menampilkan {{ $this->manmitKegiatans->count() }} dari {{ $counts['total_manmit_kegiatans'] }} total (maks. 250 hasil filter).</p>
+                        <p class="text-[11px] text-gray-500">Menampilkan {{ $this->manmitKegiatans->count() }} dari {{ $counts['total_manmit_kegiatans'] }} total (maks. 250 hasil filter · diurutkan dari tanggal mulai terbaru).</p>
                     </div>
                     <div class="flex flex-wrap items-end gap-2">
                         <input type="text" wire:model.live.debounce.300ms="manmitSearch" placeholder="Cari kode/nama survei..."
