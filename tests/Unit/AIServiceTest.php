@@ -29,12 +29,102 @@ class AIServiceTest extends TestCase
 
     public function test_aiservice_prepares_execution_environment_and_bounds_timeout(): void
     {
-        $service = new AIService();
-        $effectiveTimeout = $service->prepareExecutionEnvironment();
+        $previousLimit = (int) ini_get('max_execution_time');
 
-        // Effective timeout should be positive and <= configured timeout
-        $this->assertGreaterThan(0, $effectiveTimeout);
-        $this->assertLessThanOrEqual(25, $effectiveTimeout);
+        try {
+            @set_time_limit(0);
+            @ini_set('max_execution_time', '0');
+
+            $service = new AIService();
+            $effectiveTimeout = $service->prepareExecutionEnvironment();
+
+            // Effective timeout should be positive and <= configured timeout
+            $this->assertGreaterThan(0, $effectiveTimeout);
+            $this->assertLessThanOrEqual(25, $effectiveTimeout);
+
+            // Must NEVER downgrade unlimited (0) execution time into a finite worker-poisoning timer
+            $this->assertSame(
+                0,
+                (int) ini_get('max_execution_time'),
+                'prepareExecutionEnvironment() must preserve unlimited (0) max_execution_time'
+            );
+        } finally {
+            @set_time_limit($previousLimit);
+            @ini_set('max_execution_time', (string) $previousLimit);
+        }
+    }
+
+    public function test_aiservice_does_not_mutate_execution_time_inside_frankenphp_worker(): void
+    {
+        $previousLimit = (int) ini_get('max_execution_time');
+        $hadFrankenphpFlag = array_key_exists('FRANKENPHP_WORKER', $_SERVER);
+        $previousFrankenphpFlag = $_SERVER['FRANKENPHP_WORKER'] ?? null;
+
+        try {
+            $_SERVER['FRANKENPHP_WORKER'] = '1';
+            @set_time_limit(30);
+            @ini_set('max_execution_time', '30');
+
+            Config::set('services.ai.timeout', 60);
+            Config::set('services.ai.execution_time_limit', 120);
+
+            $service = new AIService();
+            $effectiveTimeout = $service->prepareExecutionEnvironment();
+
+            $this->assertSame(30, (int) ini_get('max_execution_time'));
+            $this->assertSame(27, $effectiveTimeout);
+        } finally {
+            if ($hadFrankenphpFlag) {
+                $_SERVER['FRANKENPHP_WORKER'] = $previousFrankenphpFlag;
+            } else {
+                unset($_SERVER['FRANKENPHP_WORKER']);
+            }
+            @set_time_limit($previousLimit);
+            @ini_set('max_execution_time', (string) $previousLimit);
+        }
+    }
+
+    public function test_aiservice_extends_smaller_finite_limit_on_non_worker_sapi_without_lowering_higher_limit(): void
+    {
+        $previousLimit = (int) ini_get('max_execution_time');
+        $hadFrankenphpFlag = array_key_exists('FRANKENPHP_WORKER', $_SERVER);
+        $previousFrankenphpFlag = $_SERVER['FRANKENPHP_WORKER'] ?? null;
+        $hadOctaneFlag = array_key_exists('LARAVEL_OCTANE', $_SERVER);
+        $previousOctaneFlag = $_SERVER['LARAVEL_OCTANE'] ?? null;
+
+        try {
+            unset($_SERVER['FRANKENPHP_WORKER'], $_SERVER['LARAVEL_OCTANE']);
+
+            // Case 1: smaller finite limit (30s) should be extended to executionTimeLimit (120s)
+            @set_time_limit(30);
+            @ini_set('max_execution_time', '30');
+            Config::set('services.ai.timeout', 60);
+            Config::set('services.ai.execution_time_limit', 120);
+
+            $service = new AIService();
+            $effectiveTimeout = $service->prepareExecutionEnvironment();
+
+            $this->assertSame(120, (int) ini_get('max_execution_time'));
+            $this->assertSame(60, $effectiveTimeout);
+
+            // Case 2: higher finite limit (300s) must NOT be lowered to 120s
+            @set_time_limit(300);
+            @ini_set('max_execution_time', '300');
+
+            $serviceHigher = new AIService();
+            $serviceHigher->prepareExecutionEnvironment();
+
+            $this->assertSame(300, (int) ini_get('max_execution_time'));
+        } finally {
+            if ($hadFrankenphpFlag) {
+                $_SERVER['FRANKENPHP_WORKER'] = $previousFrankenphpFlag;
+            }
+            if ($hadOctaneFlag) {
+                $_SERVER['LARAVEL_OCTANE'] = $previousOctaneFlag;
+            }
+            @set_time_limit($previousLimit);
+            @ini_set('max_execution_time', (string) $previousLimit);
+        }
     }
 
     public function test_aiservice_generates_structured_report_successfully(): void

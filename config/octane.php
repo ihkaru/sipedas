@@ -1,5 +1,6 @@
 <?php
 
+use App\Listeners\Octane\ResetExecutionTimeLimit;
 use Laravel\Octane\Contracts\OperationTerminated;
 use Laravel\Octane\Events\RequestHandled;
 use Laravel\Octane\Events\RequestReceived;
@@ -101,6 +102,7 @@ return [
         OperationTerminated::class => [
             FlushOnce::class,
             FlushTemporaryContainerInstances::class,
+            ResetExecutionTimeLimit::class,
             // DisconnectFromDatabases::class,
             // CollectGarbage::class,
         ],
