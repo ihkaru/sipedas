@@ -8,7 +8,7 @@
 <body>
   <header>
     <h1>Dokter-V BPS Sync</h1>
-    <span class="ver">v2.0.0</span>
+    <span class="ver">v2.1.0</span>
   </header>
 
   <section class="status-grid">
@@ -49,8 +49,13 @@
 
   <section id="panel-manmit" class="scope">
     <div class="section-title">Cakupan Manajemen Mitra</div>
-    <label class="check"><input id="opt-aktif" type="checkbox" checked /> Kegiatan Aktif</label>
-    <label class="check"><input id="opt-rangkaian" type="checkbox" /> Rangkaian per Survei</label>
+    <label class="check"><input id="opt-aktif" type="checkbox" checked /> Kegiatan Aktif (dashboard)</label>
+    <label class="check"><input id="opt-rangkaian" type="checkbox" checked /> Semua Rangkaian &amp; Status (0, 1, 2)</label>
+    <label class="check"><input id="opt-inactive" type="checkbox" /> Sertakan survei selesai / tidak aktif (<code>list/2</code>)</label>
+    <div class="field" style="margin-top:4px;margin-bottom:6px;">
+      <label for="opt-filter">Filter tahun/kode survei (opsional, pisahkan koma)</label>
+      <input id="opt-filter" type="text" placeholder="cth: 26,27 atau SPKRT27 (kosong = semua)" />
+    </div>
     <label class="check"><input id="opt-peserta" type="checkbox" /> Roster Peserta (non-PII, tidak auto-honor)</label>
     <label class="check warn"><input id="opt-create-new" type="checkbox" /> Buat kegiatan baru (1 induk per survei+periode)</label>
     <label class="check"><input id="opt-split-stage" type="checkbox" /> Pisahkan per tahap (Pendataan/Pengolahan)</label>

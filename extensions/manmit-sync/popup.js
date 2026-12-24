@@ -114,6 +114,9 @@ async function runManmit(mode) {
   const scope = {
     kegiatan_aktif: $("opt-aktif").checked,
     rangkaian: $("opt-rangkaian").checked,
+    include_inactive_surveys: $("opt-inactive").checked,
+    all_statuses: true,
+    survey_filter: $("opt-filter").value.trim(),
     peserta: $("opt-peserta").checked,
     create_new_kegiatan_manmit: $("opt-create-new").checked,
     split_by_stage: $("opt-split-stage").checked,
@@ -125,9 +128,13 @@ async function runManmit(mode) {
     const res = await sendMsg({ type: "RUN_SYNC", config, scope, mode });
     if (!res?.ok) { showResult(res?.error || "Gagal.", true); return; }
     const s = res.data?.data?.stats || {};
+    const dbg = res.debug || {};
+    const srcInfo = scope.rangkaian
+      ? `\nSumber: list/1=${dbg.survei_list_1 ?? 0}, list/2=${dbg.survei_list_2 ?? 0}, discan=${dbg.survei_scanned ?? 0} survei`
+      : "";
     showResult(
       `${mode === "preview" ? "PREVIEW MANMIT" : "SYNC MANMIT SELESAI"}\n` +
-      `Diterima: ${s.kegiatan_total_received ?? 0}\n` +
+      `Diterima: ${s.kegiatan_total_received ?? 0}${srcInfo}\n` +
       `- Baru: ${s.kegiatan_new ?? 0}\n- Update: ${s.kegiatan_updated ?? 0}\n` +
       `- Legacy dilindungi: ${s.kegiatan_legacy_protected ?? 0}\n- Dibuat baru: ${s.kegiatan_created_in_dokterv ?? 0}` +
       ((s.kegiatan_grouped_in_dokterv ?? 0) > 0 ? `\n- Digabung ke induk: ${s.kegiatan_grouped_in_dokterv}` : "") +

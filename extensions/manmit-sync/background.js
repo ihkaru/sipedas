@@ -8,7 +8,7 @@ importScripts("pok-proto.js");
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
 const BACKOFFICE_POK_URL = "https://backoffice.bps.go.id/v2020/api/bps.backoffice.anggaran.reportpok.ReportpokService/GetReportPOK";
-const EXT_VERSION = "2.0.0";
+const EXT_VERSION = "2.1.0";
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -156,6 +156,32 @@ function normalizeKegiatanItem(item, sourceEndpoint) {
   };
 }
 
+async function runWithConcurrency(items, limit, worker) {
+  const results = [];
+  let idx = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = items[idx++];
+      results.push(await worker(current));
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+function parseSurveyFilter(raw) {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function matchesSurveyFilter(kdSurvei, namaSurvei, tokens) {
+  if (!tokens.length) return true;
+  const hay = `${kdSurvei} ${namaSurvei}`.toUpperCase();
+  return tokens.some((t) => hay.includes(t));
+}
+
 async function collectManmitPayload(config, scope) {
   const res = await chrome.storage.session.get(["manmit_jwt", "manmit_jwt_meta"]);
   const session = checkJwt(res.manmit_jwt, res.manmit_jwt_meta, "Manmit", "manajemen-mitra.bps.go.id");
@@ -165,59 +191,124 @@ async function collectManmitPayload(config, scope) {
   const kdProv = String(config.kd_prov || "61").trim();
   const kdKab = String(config.kd_kab || "04").trim();
   const satkerKode = `${kdProv}${kdKab}`;
+  const filterTokens = parseSurveyFilter(scope.survey_filter);
 
   const kegMap = new Map();
+  const surveyMeta = new Map(); // kd_survei -> { nama_survei, status_survei }
+  const debugStats = {
+    survei_list_1: 0,
+    survei_list_2: 0,
+    survei_scanned: 0,
+    keg_requests: 0,
+    keg_errors: 0,
+  };
+
   const addKeg = (item, source) => {
-    if (!item?.kd_survei || !item?.id_kegiatan || !item?.nama_kegiatan) return;
-    const key = `${String(item.kd_survei).toUpperCase()}|${item.id_kegiatan}|${String(item.nama_kegiatan).toLowerCase()}`;
-    if (!kegMap.has(key)) kegMap.set(key, normalizeKegiatanItem(item, source));
+    const kd = String(item?.kd_survei ?? item?.kode_survei ?? "").trim();
+    const idKeg = String(item?.id_kegiatan ?? item?.id_keg ?? "").trim();
+    const namaKeg = String(item?.nama_kegiatan ?? item?.nama_keg ?? item?.nama ?? "").trim();
+    if (!kd || !idKeg || !namaKeg) return;
+    const namaSurvei = String(
+      item?.nama_survei ?? surveyMeta.get(kd)?.nama_survei ?? kd
+    ).trim();
+    if (!matchesSurveyFilter(kd, namaSurvei, filterTokens)) return;
+
+    const key = `${kd.toUpperCase()}|${idKeg}|${namaKeg.toLowerCase()}`;
+    if (!kegMap.has(key)) {
+      kegMap.set(key, normalizeKegiatanItem({
+        ...item,
+        kd_survei: kd,
+        id_kegiatan: idKeg,
+        nama_kegiatan: namaKeg,
+        nama_survei: namaSurvei,
+      }, source));
+    }
   };
 
   if (scope.kegiatan_aktif) {
     const data = await fetchManmit("/api/dashboard/kegiatan-aktif", token);
-    for (const item of data?.data || []) addKeg(item, "kegiatan-aktif");
+    for (const item of data?.data || []) {
+      if (item?.kd_survei && item?.nama_survei) {
+        surveyMeta.set(String(item.kd_survei).trim(), {
+          nama_survei: String(item.nama_survei).trim(),
+          status_survei: "aktif",
+        });
+      }
+      addKeg(item, "kegiatan-aktif");
+    }
   }
 
   if (scope.rangkaian) {
-    const surveyCodes = new Set();
-    for (const k of kegMap.values()) surveyCodes.add(k.kd_survei);
-    try {
-      const s1 = await fetchManmit("/api/survei/list/1", token);
-      for (const s of Array.isArray(s1) ? s1 : s1?.data || []) {
-        if (s?.kd_survei) surveyCodes.add(String(s.kd_survei).trim());
+    // 1. Ambil daftar survei aktif (/survei/list/1) dan opsional selesai/tidak aktif (/survei/list/2)
+    const listTypes = scope.include_inactive_surveys ? [1, 2] : [1];
+    for (const listType of listTypes) {
+      try {
+        const sRes = await fetchManmit(`/api/survei/list/${listType}`, token);
+        const list = Array.isArray(sRes) ? sRes : sRes?.data || [];
+        let added = 0;
+        for (const s of list) {
+          const kd = String(s?.kd_survei ?? s?.kode_survei ?? s?.kode ?? "").trim();
+          if (!kd) continue;
+          const nama = String(s?.nama_survei ?? s?.nama ?? kd).trim();
+          if (!surveyMeta.has(kd)) {
+            surveyMeta.set(kd, {
+              nama_survei: nama,
+              status_survei: listType === 1 ? "aktif" : "selesai",
+            });
+            added++;
+          }
+        }
+        if (listType === 1) debugStats.survei_list_1 = list.length;
+        else debugStats.survei_list_2 = list.length;
+      } catch {
+        // Lanjutkan meski salah satu list gagal
       }
-    } catch { /* fallback ke kd_survei dari kegiatan-aktif */ }
+    }
 
-    for (const kd of Array.from(surveyCodes).slice(0, 40)) {
+    // 2. Scan SELURUH survei (tanpa hardcap 40!) dengan filter opsional kode/tahun
+    const targetSurveys = Array.from(surveyMeta.entries())
+      .filter(([kd, info]) => matchesSurveyFilter(kd, info.nama_survei, filterTokens))
+      .map(([kd]) => kd);
+
+    debugStats.survei_scanned = targetSurveys.length;
+
+    // 3. Tarik SEMUA status kegiatan (0 = belum mulai / lain, 1 = aktif, 2 = selesai)
+    const kegStatuses = scope.all_statuses !== false ? [0, 1, 2] : [1];
+    const tasks = [];
+    for (const kd of targetSurveys) {
+      for (const st of kegStatuses) {
+        tasks.push({ kd, st });
+      }
+    }
+    debugStats.keg_requests = tasks.length;
+
+    await runWithConcurrency(tasks, 6, async ({ kd, st }) => {
       try {
         const listRes = await fetchManmit(
-          `/api/keg/list/ks/${encodeURIComponent(kd)}/2/0/1?p=${encodeURIComponent(kdProv)}&k=${encodeURIComponent(kdKab)}`,
+          `/api/keg/list/ks/${encodeURIComponent(kd)}/2/0/${st}?p=${encodeURIComponent(kdProv)}&k=${encodeURIComponent(kdKab)}`,
           token
         );
         const list = Array.isArray(listRes) ? listRes : listRes?.data || [];
         for (const row of list) {
           addKeg({
+            ...row,
             kd_survei: row?.kd_survei || kd,
-            id_kegiatan: row?.id_kegiatan,
-            nama_kegiatan: row?.nama_kegiatan || row?.nama_keg || row?.nama,
-            nama_survei: row?.nama_survei || kd,
-            tgl_mulai: row?.tgl_mulai,
-            tgl_selesai: row?.tgl_selesai,
-            tgl_rek_mulai: row?.tgl_rek_mulai,
-            tgl_rek_selesai: row?.tgl_rek_selesai,
-            is_cocard_published: row?.is_cocard_published,
-            view_mitra: row?.view_mitra,
-          }, "keg/list/ks");
+            nama_survei: row?.nama_survei || surveyMeta.get(kd)?.nama_survei || kd,
+            tgl_mulai: row?.tgl_mulai ?? row?.tgl_keg_mulai ?? row?.mulai ?? null,
+            tgl_selesai: row?.tgl_selesai ?? row?.tgl_keg_selesai ?? row?.selesai ?? null,
+          }, `keg/list/ks:${st}`);
         }
-      } catch { /* skip per-survei error */ }
-    }
+      } catch {
+        debugStats.keg_errors++;
+      }
+    });
   }
 
   const kegiatans = Array.from(kegMap.values());
   const pesertas = [];
 
   if (scope.peserta && kegiatans.length > 0) {
-    for (const keg of kegiatans) {
+    await runWithConcurrency(kegiatans, 4, async (keg) => {
       try {
         const list = await fetchManmit(
           `/api/mitra/listv3/${encodeURIComponent(keg.kd_survei)}/${encodeURIComponent(keg.id_kegiatan)}/${encodeURIComponent(kdProv)}/${encodeURIComponent(kdKab)}`,
@@ -234,7 +325,7 @@ async function collectManmitPayload(config, scope) {
           });
         }
       } catch { /* skip kegiatan tanpa listv3 */ }
-    }
+    });
   }
 
   return {
@@ -246,6 +337,7 @@ async function collectManmitPayload(config, scope) {
     },
     kegiatans,
     pesertas,
+    _debug: debugStats,
   };
 }
 
@@ -335,8 +427,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     if (msg.type === "RUN_SYNC") {
       const payload = await collectManmitPayload(msg.config, msg.scope);
+      const debug = payload._debug || {};
+      delete payload._debug;
       const path = msg.mode === "sync" ? "/api/v1/integrations/manmit/sync" : "/api/v1/integrations/manmit/preview";
-      sendResponse({ ok: true, data: await postToDokterV(msg.config, path, payload) });
+      const data = await postToDokterV(msg.config, path, payload);
+      sendResponse({ ok: true, data, debug });
       return;
     }
 

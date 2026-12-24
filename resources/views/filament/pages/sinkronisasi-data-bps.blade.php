@@ -163,7 +163,23 @@
             @endif
 
             <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-                <h3 class="text-base font-semibold text-gray-900 dark:text-white">Daftar Mirror Kegiatan Manmit (50 terbaru)</h3>
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-900 dark:text-white">Daftar Mirror Kegiatan Manmit</h3>
+                        <p class="text-[11px] text-gray-500">Menampilkan {{ $this->manmitKegiatans->count() }} dari {{ $counts['total_manmit_kegiatans'] }} total (maks. 250 hasil filter).</p>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-2">
+                        <input type="text" wire:model.live.debounce.300ms="manmitSearch" placeholder="Cari kode/nama survei..."
+                            class="w-56 rounded-lg border border-gray-300 px-3 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                        <select wire:model.live="manmitStatusFilter"
+                            class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                            <option value="">Semua status</option>
+                            @foreach(\App\Models\ManmitKegiatan::statusLabels() as $val => $lbl)
+                                <option value="{{ $val }}">{{ $lbl }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
                 <div class="mt-3 overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-xs dark:divide-gray-700">
                         <thead>

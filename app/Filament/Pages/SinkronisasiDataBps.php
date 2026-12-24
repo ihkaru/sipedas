@@ -39,6 +39,11 @@ class SinkronisasiDataBps extends Page
 
     public ?array $selectedPesertaReport = null;
 
+    // Filter tab Manajemen Mitra
+    public string $manmitSearch = '';
+
+    public string $manmitStatusFilter = '';
+
     // Filter tab POK Backoffice
     public string $pokSearch = '';
 
@@ -152,17 +157,34 @@ class SinkronisasiDataBps extends Page
 
     public function getManmitKegiatansProperty()
     {
-        return ManmitKegiatan::query()
+        $query = ManmitKegiatan::query()
             ->withCount([
                 'pesertas',
                 'pesertas as diterima_count' => fn ($q) => $q->where(function ($sub) {
                     $sub->where('ket_status', 'Diterima')->orWhere('status_manmit', '1');
                 }),
             ])
-            ->with('kegiatanManmit:id,nama')
+            ->with('kegiatanManmit:id,nama');
+
+        if (trim($this->manmitSearch) !== '') {
+            $q = trim($this->manmitSearch);
+            $query->where(function ($sub) use ($q) {
+                $sub->where('kd_survei', 'like', "%{$q}%")
+                    ->orWhere('nama_survei', 'like', "%{$q}%")
+                    ->orWhere('nama_kegiatan', 'like', "%{$q}%")
+                    ->orWhere('kegiatan_manmit_id', 'like', "%{$q}%")
+                    ->orWhere('legacy_candidate_id', 'like', "%{$q}%");
+            });
+        }
+
+        if (trim($this->manmitStatusFilter) !== '') {
+            $query->where('match_status', trim($this->manmitStatusFilter));
+        }
+
+        return $query
             ->orderByDesc('last_synced_at')
             ->orderBy('kd_survei')
-            ->limit(50)
+            ->limit(250)
             ->get();
     }
 
