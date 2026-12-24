@@ -82,10 +82,10 @@ class KeuanganDocumentController extends Controller
     {
         return $service->renderPdf(
             $honor,
-            (string) $request->query('nomor_sk', '.../KPA/'.now()->year),
+            $request->filled('nomor_sk') ? (string) $request->query('nomor_sk') : null,
             (string) $request->query('diktum', 'KESATU'),
-            $request->query('tanggal'),
-            $request->query('tanggal_berlaku'),
+            $request->filled('tanggal') ? (string) $request->query('tanggal') : null,
+            $request->filled('tanggal_berlaku') ? (string) $request->query('tanggal_berlaku') : null,
         );
     }
 

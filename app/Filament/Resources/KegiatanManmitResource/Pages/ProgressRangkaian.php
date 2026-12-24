@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\KegiatanManmitResource\Pages;
 
 use App\Filament\Resources\KegiatanManmitResource;
+use App\Filament\Support\AgendaSuratAction;
+use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
@@ -12,6 +14,7 @@ use App\Services\Keuangan\KakDanAnalisisService;
 use App\Services\Keuangan\KakPokContextService;
 use App\Services\Keuangan\TanggalIndonesiaHelper;
 use App\Services\Rangkaian\RangkaianProgressService;
+use App\Supports\Constants;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -483,10 +486,70 @@ class ProgressRangkaian extends Page
             });
     }
 
+    public function ambilNomorSuratAction(): Action
+    {
+        return Action::make('ambil_nomor_surat')
+            ->label('Ambil / Tag Nomor Surat')
+            ->icon('heroicon-o-hashtag')
+            ->color('gray')
+            ->modalHeading("Agenda Surat — {$this->record->nama}")
+            ->modalDescription('Ambil nomor urut, booking/tag di tanggal tertentu, klaim slot yang di-tag, atau catat nomor manual dari Google Sheet. Dilengkapi saran klasifikasi arsip AI & guardrail audit PerBPS 1/2023 + BSrE.')
+            ->modalWidth('3xl')
+            ->modalSubmitActionLabel('Catat Nomor')
+            ->form(fn (array $arguments): array => AgendaSuratAction::formSchema([
+                'jenis' => (string) ($arguments['jenis'] ?? Constants::JENIS_NOMOR_SURAT_KELUAR),
+                'perihal' => (string) ($arguments['perihal'] ?? $this->record->nama),
+                'tanggal_nomor' => (string) ($arguments['tanggal_nomor'] ?? now()->toDateString()),
+            ]))
+            ->action(function (array $data, array $arguments): void {
+                $honorId = isset($arguments['honor_id']) && is_numeric($arguments['honor_id']) ? (int) $arguments['honor_id'] : null;
+                $record = AgendaSuratAction::execute($data, $this->record->id, $honorId);
+                if ($record !== null) {
+                    $this->refreshProgress();
+                }
+            });
+    }
+
+    public function terbitkanSkKpaAction(): Action
+    {
+        return Action::make('terbitkan_sk_kpa')
+            ->label('Ambil No. SK KPA')
+            ->icon('heroicon-o-document-check')
+            ->color('warning')
+            ->modalHeading('Terbitkan / Tautkan Nomor SK KPA')
+            ->modalDescription('Pilih nomor urut baru, sisipan (.1), slot yang sudah di-tag, atau nomor manual SK KPA lama. Setelah disimpan, PDF SK KPA otomatis memakai nomor & tanggal ini.')
+            ->modalWidth('3xl')
+            ->modalSubmitActionLabel('Simpan Nomor SK KPA')
+            ->form(function (array $arguments): array {
+                $honorId = isset($arguments['honor_id']) ? (int) $arguments['honor_id'] : 0;
+                $honor = $honorId > 0 ? Honor::find($honorId) : null;
+                $perihal = $honor
+                    ? "Penetapan Petugas {$honor->jabatan} ({$honor->jenis_honor}) {$this->record->nama}"
+                    : "SK KPA {$this->record->nama}";
+
+                return AgendaSuratAction::formSchema([
+                    'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+                    'perihal' => $perihal,
+                    'pembuat' => 'KPA',
+                    'tanggal_nomor' => now()->toDateString(),
+                ]);
+            })
+            ->action(function (array $data, array $arguments): void {
+                $honorId = isset($arguments['honor_id']) && is_numeric($arguments['honor_id']) ? (int) $arguments['honor_id'] : null;
+                $data['jenis'] = Constants::JENIS_NOMOR_SK_KPA;
+                $record = AgendaSuratAction::execute($data, $this->record->id, $honorId);
+                if ($record !== null) {
+                    $this->refreshProgress();
+                }
+            });
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             $this->kelolaKakAction(),
+
+            $this->ambilNomorSuratAction(),
 
             Action::make('cetak_kak')
                 ->label('Cetak PDF KAK')

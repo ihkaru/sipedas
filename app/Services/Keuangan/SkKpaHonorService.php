@@ -3,7 +3,9 @@
 namespace App\Services\Keuangan;
 
 use App\Models\Honor;
+use App\Models\NomorSurat;
 use App\Models\Pegawai;
+use App\Supports\Constants;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 
@@ -21,13 +23,26 @@ class SkKpaHonorService
      */
     public function buildPayload(
         Honor $honor,
-        string $nomorSk = 'B-.../61040/KP.000/2026',
+        ?string $nomorSk = null,
         string $diktumLampiran = 'KESATU',
         ?string $tanggalDitetapkan = null,
         ?string $tanggalBerlaku = null,
     ): array {
         $honor->loadMissing(['kegiatanManmit', 'alokasiHonors.mitra']);
-        $isoTanggal = TanggalIndonesiaHelper::isoDate($tanggalDitetapkan ?? $honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
+        $registeredSk = NomorSurat::query()
+            ->where('honor_id', $honor->id)
+            ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+            ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+            ->orderByDesc('id')
+            ->first();
+
+        $resolvedNomorSk = filled($nomorSk)
+            ? trim((string) $nomorSk)
+            : ($registeredSk ? $registeredSk->display_nomor : '.../KPA/'.now()->year);
+        $resolvedTanggalInput = $tanggalDitetapkan
+            ?? ($registeredSk?->tanggal_nomor ? (string) $registeredSk->tanggal_nomor : null)
+            ?? $honor->tanggal_akhir_kegiatan;
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($resolvedTanggalInput, now()->toDateString()) ?? now()->toDateString();
         $isoBerlaku = TanggalIndonesiaHelper::isoDate($tanggalBerlaku ?? $isoTanggal, $isoTanggal) ?? $isoTanggal;
         $kepalaNip = config('satker.pejabat.nip_kepala');
         $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
@@ -61,7 +76,7 @@ class SkKpaHonorService
             'dipa_nomor' => config('satker.dipa_nomor', "SP DIPA-054.01.2.428403/{$tahun}"),
             'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
             'sk_kpa_pusat' => (string) config('satker.sk_kpa_pusat', ''),
-            'nomor_sk' => $nomorSk,
+            'nomor_sk' => $resolvedNomorSk,
             'diktum_lampiran' => strtoupper(trim($diktumLampiran)),
             'kegiatan_nama' => (string) ($honor->kegiatanManmit->nama ?? $honor->id),
             'jabatan' => (string) ($honor->jabatan ?? 'Petugas'),
@@ -77,7 +92,7 @@ class SkKpaHonorService
 
     public function renderPdf(
         Honor $honor,
-        string $nomorSk = 'B-.../61040/KP.000/2026',
+        ?string $nomorSk = null,
         string $diktumLampiran = 'KESATU',
         ?string $tanggalDitetapkan = null,
         ?string $tanggalBerlaku = null,

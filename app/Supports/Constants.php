@@ -60,6 +60,10 @@ class Constants {
     const JENIS_NOMOR_SURAT_PERJALAN_DINAS = "JENIS_NOMOR_SURAT_PERJALAN_DINAS";
     const JENIS_NOMOR_SURAT_PERJANJIAN_KERJA = "JENIS_NOMOR_SURAT_PERJANJIAN_KERJA";
     const JENIS_NOMOR_SURAT_BAST = "JENIS_NOMOR_SURAT_BAST";
+    const JENIS_NOMOR_SURAT_KELUAR = "JENIS_NOMOR_SURAT_KELUAR";
+    const JENIS_NOMOR_SK_KPA = "JENIS_NOMOR_SK_KPA";
+    const JENIS_NOMOR_SK_KEPALA = "JENIS_NOMOR_SK_KEPALA";
+    const JENIS_NOMOR_SURAT_PESANAN = "JENIS_NOMOR_SURAT_PESANAN";
     const JENIS_NOMOR_SURAT_OPTIONS = [
         "JENIS_NOMOR_SURAT_TUGAS" => "Nomor Surat Tugas",
         "JENIS_NOMOR_SURAT_PERJALAN_DINAS" => "Nomor Surat Perjalanan Dinas",
@@ -67,6 +71,26 @@ class Constants {
     const JENIS_NOMOR_SURAT_PERJANJIAN_KERJA_OPTIONS = [
         "JENIS_NOMOR_SURAT_PERJANJIAN_KERJA" => "Nomor Surat Perjanjian Kerja",
         "JENIS_NOMOR_SURAT_BAST" => "Nomor Surat BAST",
+    ];
+    const JENIS_NOMOR_SURAT_AGENDA_OPTIONS = [
+        "JENIS_NOMOR_SURAT_KELUAR" => "Surat Keluar Dinas",
+        "JENIS_NOMOR_SK_KPA" => "SK KPA",
+        "JENIS_NOMOR_SK_KEPALA" => "SK Kepala BPS",
+        "JENIS_NOMOR_SURAT_PESANAN" => "Surat Pesanan / PBJ (PL.200)",
+        "JENIS_NOMOR_SURAT_TUGAS" => "Surat Tugas (ST)",
+        "JENIS_NOMOR_SURAT_PERJALAN_DINAS" => "SPPD / SPD",
+        "JENIS_NOMOR_SURAT_PERJANJIAN_KERJA" => "SPK / Kontrak Mitra",
+        "JENIS_NOMOR_SURAT_BAST" => "BAST Mitra",
+    ];
+    const STATUS_NOMOR_SURAT_TERPAKAI = 'TERPAKAI';
+    const STATUS_NOMOR_SURAT_RESERVED = 'RESERVED';
+    const STATUS_NOMOR_SURAT_PERUBAHAN = 'PERUBAHAN';
+    const STATUS_NOMOR_SURAT_BATAL = 'BATAL';
+    const STATUS_NOMOR_SURAT_OPTIONS = [
+        'TERPAKAI' => 'Terpakai / Aktif',
+        'RESERVED' => 'Di-Tag / Dipesan',
+        'PERUBAHAN' => 'SK Perubahan',
+        'BATAL' => 'Batal (Diarsipkan)',
     ];
 
     const JENIS_PESERTA_SURAT_TUGAS_PEGAWAI = "JENIS_PESERTA_SURAT_TUGAS_PEGAWAI";

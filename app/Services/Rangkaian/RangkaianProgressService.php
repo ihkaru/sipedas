@@ -6,6 +6,7 @@ use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\KegiatanManmitKakRevision;
+use App\Models\NomorSurat;
 use App\Models\Sipancong\AturanJenisBelanja;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakPokContextService;
@@ -116,10 +117,24 @@ class RangkaianProgressService
             ->withSum('alokasiHonors', 'total_honor')
             ->get();
 
+        $honorIds = $honorModels->pluck('id')->all();
+        $skKpaByHonor = $honorIds !== []
+            ? NomorSurat::query()
+                ->whereIn('honor_id', $honorIds)
+                ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+                ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                ->orderByDesc('id')
+                ->get()
+                ->unique('honor_id')
+                ->keyBy('honor_id')
+            : collect();
+
         $totalMitraHonor = 0;
-        $honors = $honorModels->map(function (Honor $h) use (&$totalMitraHonor): array {
+        $honors = $honorModels->map(function (Honor $h) use (&$totalMitraHonor, $skKpaByHonor): array {
             $alokasiCount = (int) ($h->alokasi_honors_count ?? 0);
             $totalMitraHonor += $alokasiCount;
+            /** @var NomorSurat|null $sk */
+            $sk = $skKpaByHonor->get($h->id);
 
             return [
                 'id' => $h->id,
@@ -131,8 +146,33 @@ class RangkaianProgressService
                 'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf']),
                 'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx']),
                 'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id]),
+                'sk_kpa_nomor' => $sk?->display_nomor,
+                'sk_kpa_tanggal' => $sk?->tanggal_nomor ? TanggalIndonesiaHelper::format($sk->tanggal_nomor, '') : null,
+                'sk_kpa_status' => $sk?->status,
             ];
         })->all();
+
+        $agendaSurats = NomorSurat::query()
+            ->where(function ($q) use ($manmit, $honorIds): void {
+                $q->where('kegiatan_manmit_id', $manmit->id);
+                if ($honorIds !== []) {
+                    $q->orWhereIn('honor_id', $honorIds);
+                }
+            })
+            ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+            ->orderByDesc('tanggal_nomor')
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get()
+            ->map(fn (NomorSurat $s): array => [
+                'id' => $s->id,
+                'nomor' => $s->display_nomor,
+                'jenis_label' => Constants::JENIS_NOMOR_SURAT_AGENDA_OPTIONS[$s->jenis] ?? (string) $s->jenis,
+                'tanggal' => $s->tanggal_nomor ? TanggalIndonesiaHelper::format($s->tanggal_nomor, '-') : '-',
+                'status' => $s->status ?? Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+                'perihal' => (string) ($s->perihal ?? '-'),
+                'alasan' => $s->alasan_tanggal_mundur,
+            ])->all();
 
         // 2. Sub-kegiatan + count ST per status (2 queries, O(1))
         $kegiatanModels = Kegiatan::query()
@@ -599,6 +639,7 @@ class RangkaianProgressService
             'kak_revisions' => $kakRevisions,
             'multi_year' => $multiYear,
             'honors' => $honors,
+            'agenda_surats' => $agendaSurats,
             'sub_kegiatans' => $subKegiatans,
             'pengajuans_list' => $pengajuansList,
             'pengajuan_by_case' => array_values($grouped),

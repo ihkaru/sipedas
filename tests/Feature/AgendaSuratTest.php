@@ -1,0 +1,257 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Honor;
+use App\Models\KegiatanManmit;
+use App\Models\KlasifikasiSurat;
+use App\Models\NomorSurat;
+use App\Services\AI\AiJsonClient;
+use App\Services\Keuangan\SkKpaHonorService;
+use App\Services\Surat\AgendaSuratService;
+use App\Services\Surat\AgendaSuratSheetSyncService;
+use App\Services\Surat\KlasifikasiSuratAdvisorService;
+use App\Supports\Constants;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use InvalidArgumentException;
+use Mockery;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+class AgendaSuratTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_auto_numbering_and_sisipan_on_earlier_date(): void
+    {
+        $service = app(AgendaSuratService::class);
+        $today = now()->toDateString();
+        $earlier = now()->subDays(5)->toDateString();
+
+        $first = $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+            'tanggal_nomor' => $today,
+            'kode_unit' => '61043',
+            'kode_klasifikasi' => 'VS.220',
+            'perihal' => 'Undangan Pelatihan IMK',
+        ]);
+
+        $this->assertSame(1, $first->nomor);
+        $this->assertNull($first->sub_nomor);
+        $this->assertStringContainsString('B-001/61043/VS.220/', $first->display_nomor);
+
+        $sisipan = $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+            'tanggal_nomor' => $earlier,
+            'kode_unit' => '61043',
+            'kode_klasifikasi' => 'VS.220',
+            'perihal' => 'Surat susulan arsip basah',
+            'alasan_tanggal_mundur' => 'Penyelarasan register TTD basah pra-migrasi',
+        ]);
+
+        $this->assertSame(1, $sisipan->nomor);
+        $this->assertSame(1, $sisipan->sub_nomor);
+        $this->assertStringContainsString('B-001.1/61043/VS.220/', $sisipan->display_nomor);
+    }
+
+    public function test_backdate_with_tte_is_blocked_and_non_tte_requires_reason(): void
+    {
+        $service = app(AgendaSuratService::class);
+        $yesterday = now()->subDay()->toDateString();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('TTE BSrE');
+        $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => $yesterday,
+            'uses_tte' => true,
+            'perihal' => 'SK KPA IMK',
+        ]);
+    }
+
+    public function test_backdate_without_tte_requires_audit_reason(): void
+    {
+        $service = app(AgendaSuratService::class);
+        $yesterday = now()->subDay()->toDateString();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Alasan tanggal mundur');
+        $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => $yesterday,
+            'uses_tte' => false,
+            'perihal' => 'SK KPA IMK',
+        ]);
+    }
+
+    public function test_reserve_claim_cancel_and_manual_duplicate_guard(): void
+    {
+        $service = app(AgendaSuratService::class);
+        $today = now()->toDateString();
+
+        $reserved = $service->allocate([
+            'mode' => 'reserve',
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => $today,
+            'perihal' => 'Slot cadangan SK Tim',
+        ]);
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_RESERVED, $reserved->status);
+        $this->assertCount(1, $service->availableReservedSlots(Constants::JENIS_NOMOR_SK_KPA, now()->year));
+
+        $claimed = $service->allocate([
+            'mode' => 'claim_reserved',
+            'reserved_id' => $reserved->id,
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => $today,
+            'perihal' => 'SK KPA Petugas IMK',
+        ]);
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_TERPAKAI, $claimed->status);
+        $this->assertSame('SK KPA Petugas IMK', $claimed->perihal);
+
+        try {
+            $service->allocate([
+                'mode' => 'manual',
+                'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+                'tanggal_nomor' => $today,
+                'nomor' => 1,
+                'perihal' => 'Duplikat',
+            ]);
+            $this->fail('Seharusnya menolak nomor duplikat');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('sudah tercatat', $e->getMessage());
+        }
+
+        $cancelled = $service->cancelSlot($claimed, 'Diganti SK perubahan');
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_BATAL, $cancelled->status);
+        $this->assertDatabaseHas('nomor_surats', ['id' => $claimed->id, 'status' => 'BATAL']);
+    }
+
+    public function test_ai_klasifikasi_advisor_constrained_enum_and_fallback(): void
+    {
+        KlasifikasiSurat::create(['kode' => 'VS.220', 'kelompok' => 'VS', 'uraian' => 'Pelatihan Petugas Survei']);
+        KlasifikasiSurat::create(['kode' => 'HM.310', 'kelompok' => 'HM', 'uraian' => 'Permintaan Data dan Publikasi']);
+
+        $mockClient = Mockery::mock(AiJsonClient::class);
+        $mockClient->shouldReceive('requestJson')
+            ->once()
+            ->andReturn([
+                'kode_klasifikasi' => 'VS.220',
+                'kode_unit' => '61043',
+                'jenis' => Constants::JENIS_NOMOR_SURAT_KELUAR,
+                'sifat' => 'B',
+                'rationale' => 'Pelatihan petugas survei produksi.',
+            ]);
+
+        $advisor = new KlasifikasiSuratAdvisorService($mockClient);
+        $rec = $advisor->recommend('Undangan Pelatihan Petugas Survei IMK', 'Produksi', null, true);
+
+        $this->assertSame('ai', $rec['source']);
+        $this->assertSame('VS.220', $rec['kode_klasifikasi']);
+        $this->assertSame('61043', $rec['kode_unit']);
+
+        $fallback = $advisor->recommend('Permintaan data PDRB', 'Neraca', null, false);
+        $this->assertSame('deterministic', $fallback['source']);
+        $this->assertSame('HM.310', $fallback['kode_klasifikasi']);
+        $this->assertSame('61045', $fallback['kode_unit']);
+    }
+
+    public function test_gsheet_sync_is_idempotent_and_flags_anomalies(): void
+    {
+        $tmpPath = tempnam(sys_get_temp_dir(), 'agenda_test_').'.xlsx';
+        $wb = new Spreadsheet;
+
+        $klas = $wb->getActiveSheet();
+        $klas->setTitle('Klasifikasi');
+        $klas->fromArray([
+            ['KODE', 'KLASIFIKASI'],
+            ['SS 190', 'Koordinasi Sensus'],
+            ['VS.220', 'Pelatihan Survei'],
+        ]);
+
+        $sk = $wb->createSheet();
+        $sk->setTitle('Surat Keluar 2026');
+        $sk->fromArray([
+            ['No.', 'Tanggal Surat', 'Nomor Surat', 'Perihal', 'Tujuan', 'Pembuat', 'File'],
+            [1, '2026-01-05', 'B-1/61041/SS.190/2026', 'Koordinasi SE2026', 'BPS Prov', 'Umum', ''],
+            [2, '4 Febuari', 'B-1.1/61043/VS.220/2025', 'Undangan Pelatihan', 'Mitra', 'Produksi', ''],
+            [3, '', 'B-2/61041/HM.310/2026', '', '', 'Umum', ''],
+        ]);
+
+        $skKpa = $wb->createSheet();
+        $skKpa->setTitle('SK_KPA_2026');
+        $skKpa->fromArray([
+            ['No', 'Tanggal Surat', 'Nomor Surat', 'Perihal / keterangan', 'Link Dokumen', 'Status'],
+            [1, '2026-01-02', '001.1/KPA/2026', 'SK Perubahan Tim', '', 'Perubahan'],
+        ]);
+
+        (new Xlsx($wb))->save($tmpPath);
+
+        try {
+            $sync = app(AgendaSuratSheetSyncService::class);
+            $stats1 = $sync->syncFromFile($tmpPath, 2026, false);
+            $this->assertSame(2, $stats1['klasifikasi_upserted']);
+            $this->assertSame(4, $stats1['imported']);
+            $this->assertGreaterThanOrEqual(2, $stats1['anomalies_count']);
+
+            // Idempotent re-run
+            $stats2 = $sync->syncFromFile($tmpPath, 2026, false);
+            $this->assertSame(0, $stats2['imported']);
+            $this->assertSame(4, $stats2['updated']);
+
+            $this->assertDatabaseHas('klasifikasi_surats', ['kode' => 'SS.190']);
+            $this->assertDatabaseHas('nomor_surats', [
+                'nomor' => 2,
+                'status' => Constants::STATUS_NOMOR_SURAT_RESERVED,
+                'sumber' => 'GSHEET',
+            ]);
+            $this->assertDatabaseHas('nomor_surats', [
+                'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+                'sub_nomor' => 1,
+                'status' => Constants::STATUS_NOMOR_SURAT_PERUBAHAN,
+            ]);
+        } finally {
+            @unlink($tmpPath);
+        }
+    }
+
+    public function test_sk_kpa_honor_service_uses_registered_nomor_surat(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-SK-TEST',
+            'nama' => 'Survei IMK Uji SK KPA',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+        $honor = Honor::create([
+            'id' => 'HNR-SK-TEST',
+            'kegiatan_manmit_id' => $manmit->id,
+            'jabatan' => 'PPL',
+            'jenis_honor' => 'PENDATAAN',
+            'harga_per_satuan' => 53000,
+            'satuan_honor' => 'DOK',
+            'tanggal_akhir_kegiatan' => '2026-06-30',
+        ]);
+
+        NomorSurat::create([
+            'nomor' => 17,
+            'sub_nomor' => 1,
+            'tanggal_nomor' => Carbon::parse('2026-06-02'),
+            'tahun' => 2026,
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'nomor_formatted' => '017.1/KPA/2026',
+            'status' => Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+            'honor_id' => $honor->id,
+            'kegiatan_manmit_id' => $manmit->id,
+        ]);
+
+        $payload = app(SkKpaHonorService::class)->buildPayload($honor);
+        $this->assertSame('017.1/KPA/2026', $payload['nomor_sk']);
+        $this->assertStringContainsString('Juni 2026', $payload['tanggal']);
+    }
+}

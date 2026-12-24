@@ -88,6 +88,23 @@ return [
         'sppd' => env('FORMAT_SURAT_SPPD', '{nomor}{sub_nomor}/{kode_surat}/PL.300/{bulan}/{tahun}'),
         'bast' => env('FORMAT_SURAT_BAST', '{nomor}{sub_nomor}/{kode_satker}/BAST/{bulan}/{tahun}'),
         'spk' => env('FORMAT_SURAT_SPK', 'B-{nomor}{sub_nomor}/{kode_surat}/{kode_klasifikasi}/{bulan}/{tahun}'),
+        'surat_keluar' => env('FORMAT_SURAT_KELUAR', '{sifat}-{nomor}{sub_nomor}{sub_huruf}/{kode_unit}/{kode_klasifikasi}/{tahun}'),
+        'sk_kpa' => env('FORMAT_SURAT_SK_KPA', '{nomor}{sub_nomor}{sub_huruf}/KPA/{tahun}'),
+        'sk_kepala' => env('FORMAT_SURAT_SK_KEPALA', '{nomor}{sub_nomor}{sub_huruf}/KP-{kode_satker}/{tahun}'),
+        'surat_pesanan' => env('FORMAT_SURAT_PESANAN', 'B-{nomor}{sub_nomor}{sub_huruf}/{kode_unit}/PL.200/{tahun}'),
+    ],
+
+    'agenda_surat' => [
+        'gsheet_id' => env('SATKER_AGENDA_GSHEET_ID', '1kbvTnpEwlyt6HbtIlD7at-Eg7zgTUt7GUHP9uJx2wgA'),
+        'units' => [
+            env('SATKER_KODE', '6104').'0' => 'Pimpinan / Kepala BPS',
+            env('SATKER_KODE', '6104').'1' => 'Subbagian Umum / TU',
+            env('SATKER_KODE', '6104').'2' => 'Statistik Sosial',
+            env('SATKER_KODE', '6104').'3' => 'Statistik Produksi',
+            env('SATKER_KODE', '6104').'4' => 'Statistik Distribusi',
+            env('SATKER_KODE', '6104').'5' => 'Nerwilis',
+            env('SATKER_KODE', '6104').'6' => 'IPDS',
+        ],
     ],
 
     /*

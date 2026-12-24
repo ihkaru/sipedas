@@ -257,10 +257,22 @@
                                 </div>
                                 <a href="{{ $h['edit_url'] }}" class="shrink-0 text-xs font-medium text-primary-600 hover:underline">Kelola Alokasi</a>
                             </div>
-                            <div class="mt-2 flex flex-wrap gap-3 text-xs">
+                            <div class="mt-2 flex flex-wrap items-center gap-3 text-xs">
                                 <a href="{{ $h['nominatif_pdf_url'] }}" target="_blank" class="font-medium text-primary-600 hover:underline">Nominatif PDF</a>
                                 <a href="{{ $h['nominatif_xlsx_url'] }}" target="_blank" class="font-medium text-emerald-600 hover:underline">Nominatif Excel</a>
                                 <a href="{{ $h['sk_kpa_url'] }}" target="_blank" class="font-medium text-amber-600 hover:underline">SK KPA + Lamp. 1</a>
+                                @if(! empty($h['sk_kpa_nomor']))
+                                    <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                                        {{ $h['sk_kpa_nomor'] }}
+                                    </span>
+                                @endif
+                                <button
+                                    type="button"
+                                    wire:click="mountAction('terbitkan_sk_kpa', { honor_id: {{ (int) $h['id'] }} })"
+                                    class="font-medium text-indigo-600 hover:underline"
+                                >
+                                    {{ ! empty($h['sk_kpa_nomor']) ? 'Ganti No. SK' : '+ No. SK KPA' }}
+                                </button>
                             </div>
                         </div>
                     @empty
@@ -307,6 +319,43 @@
                 </div>
             </x-filament::section>
         </div>
+
+        {{-- Nomor Surat & SK KPA Tertaut --}}
+        @if(! empty($progress['agenda_surats']))
+            <x-filament::section heading="Agenda Nomor Surat & SK KPA Tertaut" collapsible>
+                <x-slot name="afterHeader">
+                    <x-filament::button size="xs" color="gray" outlined wire:click="mountAction('ambil_nomor_surat')">
+                        + Ambil / Tag Nomor
+                    </x-filament::button>
+                </x-slot>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-500 dark:border-gray-800">
+                            <tr>
+                                <th class="py-2 pr-3">Nomor</th>
+                                <th class="px-2 py-2">Jenis</th>
+                                <th class="px-2 py-2">Tanggal</th>
+                                <th class="px-2 py-2">Status</th>
+                                <th class="px-2 py-2">Perihal</th>
+                                <th class="py-2 pl-2">Catatan Audit</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @foreach($progress['agenda_surats'] as $sr)
+                                <tr>
+                                    <td class="py-2 pr-3 font-mono font-semibold text-gray-900 dark:text-white whitespace-nowrap">{{ $sr['nomor'] }}</td>
+                                    <td class="px-2 py-2">{{ $sr['jenis_label'] }}</td>
+                                    <td class="px-2 py-2 whitespace-nowrap">{{ $sr['tanggal'] }}</td>
+                                    <td class="px-2 py-2">{{ $sr['status'] }}</td>
+                                    <td class="px-2 py-2">{{ $sr['perihal'] }}</td>
+                                    <td class="py-2 pl-2 text-amber-700 dark:text-amber-300">{{ $sr['alasan'] ?? '-' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-filament::section>
+        @endif
 
         {{-- Matriks Pengajuan Sipancong per Jenis Belanja --}}
         <x-filament::section heading="Pengajuan Sipancong per Jenis Belanja">
