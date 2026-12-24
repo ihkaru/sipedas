@@ -91,7 +91,7 @@ class ProgressRangkaian extends Page
                 $existing = is_array($this->record->kak_induk_json) ? $this->record->kak_induk_json : [];
                 $savedKeys = is_array($existing['pok_item_keys'] ?? null) ? $existing['pok_item_keys'] : [];
                 $snapshot = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
-                $initialKeys = $savedKeys !== [] ? $savedKeys : $pokCtx->suggestItemKeys($this->record, $snapshot);
+                $initialKeys = $savedKeys;
 
                 $form->fill([
                     'include_zero_pagu' => false,
@@ -121,8 +121,43 @@ class ProgressRangkaian extends Page
 
                         $asOf = TanggalIndonesiaHelper::format($snap->as_of_date);
 
-                        return "Snapshot terbaru: {$snap->judul} (satker {$snap->satker_kode}, as-of {$asOf}, {$snap->items_count} item). Baris terpilih tampil otomatis di tabel G. Sumber Pembiayaan.";
+                        return "Snapshot terbaru: {$snap->judul} (satker {$snap->satker_kode}, as-of {$asOf}, {$snap->items_count} item). Pilihan dimulai kosong agar Anda memilih sendiri baris anggaran yang tepat.";
                     })
+                    ->headerActions([
+                        Action::make('isi_saran_pok')
+                            ->label('Isi Saran Otomatis')
+                            ->icon('heroicon-o-light-bulb')
+                            ->color('gray')
+                            ->action(function (Set $set): void {
+                                $pokCtx = app(KakPokContextService::class);
+                                $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+                                $suggested = $pokCtx->suggestItemKeys($this->record, $snap);
+
+                                if ($suggested === []) {
+                                    Notification::make()
+                                        ->warning()
+                                        ->title('Tidak ada saran otomatis')
+                                        ->body('Silakan cari dan pilih baris POK secara manual menggunakan kata kunci akun atau nama kegiatan.')
+                                        ->send();
+
+                                    return;
+                                }
+
+                                $set('pok_item_keys', $suggested);
+                                Notification::make()
+                                    ->warning()
+                                    ->title(count($suggested).' saran baris POK diisi')
+                                    ->body('Wajib periksa ulang satu per satu — bedakan Tahunan vs Triwulanan, Listing vs Pendataan, serta pastikan sisa pagu relevan.')
+                                    ->send();
+                            }),
+                        Action::make('kosongkan_pok')
+                            ->label('Kosongkan')
+                            ->icon('heroicon-o-x-mark')
+                            ->color('gray')
+                            ->action(function (Set $set): void {
+                                $set('pok_item_keys', []);
+                            }),
+                    ])
                     ->columns(2)
                     ->schema([
                         Toggle::make('include_zero_pagu')
@@ -141,7 +176,7 @@ class ProgressRangkaian extends Page
 
                                 return $pokCtx->itemOptions($snap, (bool) $get('include_zero_pagu'));
                             })
-                            ->helperText('Pastikan hanya memilih baris yang relevan (mis. bedakan Tahunan vs Triwulanan). Angka ditarik 100% dari DB tanpa ditulis ulang AI.')
+                            ->helperText('Dimulai kosong agar Anda memilih sendiri baris anggaran (mis. bedakan Tahunan vs Triwulanan). Klik "Isi Saran Otomatis" di kanan atas jika butuh bantuan pencarian awal. Angka ditarik 100% dari DB.')
                             ->columnSpanFull(),
 
                         DatePicker::make('tanggal_pengesahan')

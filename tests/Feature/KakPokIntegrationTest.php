@@ -184,5 +184,39 @@ class KakPokIntegrationTest extends TestCase
         $this->assertSame('23 Desember 2026', $progress['summary']['kak_as_of_date']);
         $this->assertSame(url('/a/sinkronisasi-data-bps'), $progress['links']['integrasi_manmit']);
         $this->assertSame($snap->id, $edited['pok_snapshot']['id']);
+
+        // Referensi POK pada form Honor: state kosong menampilkan tautan ke KAK Induk
+        $emptyManmit = KegiatanManmit::create([
+            'id' => 'KOSONG26',
+            'nama' => 'Kegiatan Tanpa KAK',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+        ]);
+        $emptyHtml = view('filament.resources.honor.partials.pok-kak-reference', [
+            'manmit' => $emptyManmit,
+            'pokItems' => [],
+            'pokSnapshot' => null,
+            'totalPagu' => 0.0,
+            'totalSisa' => 0.0,
+            'progressUrl' => 'https://admin-stg.dvlpid.my.id/a/kegiatan-manmit/KOSONG26/progress',
+        ])->render();
+        $this->assertStringContainsString('Belum ada rincian POK yang dipilih pada KAK Induk', $emptyHtml);
+        $this->assertStringContainsString('KOSONG26/progress', $emptyHtml);
+
+        // State terisi menampilkan tabel detail POK dengan highlight akun 521213 (Honor)
+        $refHtml = view('filament.resources.honor.partials.pok-kak-reference', [
+            'manmit' => $manmit->fresh(),
+            'pokItems' => $edited['pok_items'],
+            'pokSnapshot' => $edited['pok_snapshot'],
+            'totalPagu' => (float) $edited['total_pagu'],
+            'totalSisa' => (float) $edited['total_sisa'],
+            'progressUrl' => 'https://admin-stg.dvlpid.my.id/a/kegiatan-manmit/IMK26-UJI/progress',
+        ])->render();
+        $this->assertStringContainsString('[521213]', $refHtml);
+        $this->assertStringContainsString('Honor', $refHtml);
+        $this->assertStringContainsString('122 DOK', $refHtml);
+        $this->assertStringContainsString('Rp 53.000', $refHtml);
+        $this->assertStringContainsString('Rp 6.466.000', $refHtml);
+        $this->assertStringContainsString('23 Desember 2026', $refHtml);
     }
 }
