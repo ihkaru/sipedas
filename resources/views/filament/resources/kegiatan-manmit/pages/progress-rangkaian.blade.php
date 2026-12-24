@@ -10,6 +10,7 @@
         $kakDrift = $progress['kak_drift'] ?? [];
         $kakRevisions = $progress['kak_revisions'] ?? [];
         $kakRevisionsCount = (int) ($progress['kak_revisions_count'] ?? 0);
+        $multiYear = $progress['multi_year'] ?? [];
         $profile = $progress['profile'] ?? [];
         $profileItems = [
             'has_mitra' => 'Mitra (SK KPA / SPK / BAST)',
@@ -67,6 +68,35 @@
                 Data snapshot POK Backoffice terakhir lebih dari 7 hari (atau belum tersedia).
                 <a href="{{ $links['integrasi_manmit'] ?? '#' }}" class="font-semibold underline">Sinkronkan POK Backoffice terlebih dahulu</a>
                 bila ada revisi DIPA sebelum menyusun/mencetak ulang KAK.
+            </div>
+        @endif
+
+        {{-- Peringatan Kegiatan Lintas Tahun Anggaran (berbasis WIB, bebas false positive UTC) --}}
+        @if(! empty($multiYear['is_multi_year']))
+            <div class="flex flex-col gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-100 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                    <div class="font-semibold">
+                        Kegiatan lintas tahun anggaran ({{ $multiYear['start_year'] }} &rarr; {{ $multiYear['end_year'] }})
+                        @if(! empty($multiYear['kak_year']))
+                            <span class="ml-1 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">KAK aktif: TA {{ $multiYear['kak_year'] }}</span>
+                        @endif
+                    </div>
+                    <p class="mt-0.5 text-indigo-900/80 dark:text-indigo-200/80">
+                        Sesuai asas tahunan APBN, bendahara memisahkan KAK, Honor, ST, Nominatif, Kuitansi, dan FP BOS per Tahun Anggaran.
+                        Gunakan induk terpisah agar transaksi TA {{ $multiYear['start_year'] }} dan TA {{ $multiYear['end_year'] }} tidak tercampur.
+                    </p>
+                </div>
+                <div class="shrink-0">
+                    @if(! empty($multiYear['continuation_exists']) && ! empty($multiYear['continuation_url']))
+                        <x-filament::button tag="a" size="sm" color="info" href="{{ $multiYear['continuation_url'] }}">
+                            Buka Induk TA {{ $multiYear['end_year'] }} &rarr;
+                        </x-filament::button>
+                    @else
+                        <x-filament::button size="sm" color="info" wire:click="mountAction('buat_induk_ta_berikutnya')">
+                            + Buat Induk TA {{ $multiYear['end_year'] }}
+                        </x-filament::button>
+                    @endif
+                </div>
             </div>
         @endif
 

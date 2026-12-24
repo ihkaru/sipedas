@@ -182,8 +182,8 @@ class ManmitSyncService
                             $actionLabel = 'will_create_in_dokterv';
                             $createdKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
                         } else {
-                            $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan);
-                            $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan);
+                            $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan, $tglMulai);
+                            $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan, $tglMulai);
                             if ($existingParent) {
                                 $actionLabel = 'will_group_in_dokterv';
                                 $createdKmId = $existingParent->id;
@@ -192,7 +192,7 @@ class ManmitSyncService
                                 $createdKmId = $plannedGroupIds[$groupKey];
                             } else {
                                 $actionLabel = 'will_create_in_dokterv';
-                                $createdKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan);
+                                $createdKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan, $tglMulai);
                                 $plannedGroupIds[$groupKey] = $createdKmId;
                             }
                         }
@@ -382,8 +382,8 @@ class ManmitSyncService
                         $actionLabel = 'will_create_in_dokterv';
                         $targetKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
                     } else {
-                        $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan);
-                        $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan);
+                        $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan, $tglMulai);
+                        $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan, $tglMulai);
                         if ($existingParent) {
                             $actionLabel = 'will_group_in_dokterv';
                             $targetKmId = $existingParent->id;
@@ -392,7 +392,7 @@ class ManmitSyncService
                             $targetKmId = $plannedGroupIds[$groupKey];
                         } else {
                             $actionLabel = 'will_create_in_dokterv';
-                            $targetKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan);
+                            $targetKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan, $tglMulai);
                             $plannedGroupIds[$groupKey] = $targetKmId;
                         }
                     }
@@ -625,7 +625,8 @@ class ManmitSyncService
     {
         if (! $splitByStage) {
             $grouper = app(ManmitKegiatanGrouper::class);
-            $existingParent = $grouper->findExistingCreatedParent($mk->kd_survei, $mk->nama_kegiatan);
+            $tglMulaiStr = $mk->tgl_mulai?->format('Y-m-d');
+            $existingParent = $grouper->findExistingCreatedParent($mk->kd_survei, $mk->nama_kegiatan, $tglMulaiStr);
 
             if ($existingParent) {
                 $mk->update([
@@ -644,7 +645,7 @@ class ManmitSyncService
                 return ['km' => $existingParent->fresh(), 'created' => false];
             }
 
-            $newId = ManmitKegiatanGrouper::generateGroupedId($mk->kd_survei, $mk->nama_kegiatan);
+            $newId = ManmitKegiatanGrouper::generateGroupedId($mk->kd_survei, $mk->nama_kegiatan, $tglMulaiStr);
             $nama = self::formatKegiatanManmitNama($mk, false);
         } else {
             $newId = $this->generateNewKegiatanManmitId($mk->kd_survei, $mk->id_kegiatan, $mk->sync_key);

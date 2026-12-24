@@ -642,5 +642,14 @@ class ManmitSyncApiTest extends TestCase
         $this->assertSame('2026-12-31 00:00:00', $sph->tgl_akhir_pelaksanaan);
         $this->assertSame(2, ManmitKegiatan::where('kegiatan_manmit_id', 'SPH26-TW-TW4')->count());
         $this->assertDatabaseHas('honors', ['id' => 'HPI26-PPL', 'kegiatan_manmit_id' => $hpiPengolahan->kegiatan_manmit_id]);
+
+        // Tahun mulai berbeda tidak boleh digabung ke 1 induk yang sama (contoh: UBINAN26 Des 2025 vs Jan 2026)
+        $k2025 = ManmitKegiatanGrouper::buildGroupKey('UBINAN26', 'Updating/Listing - Subround I', '2025-12-15');
+        $k2026 = ManmitKegiatanGrouper::buildGroupKey('UBINAN26', 'Pendataan - Subround I', '2026-01-01');
+        $this->assertNotSame($k2025, $k2026);
+
+        // Bila kode survei mengandung tahun berbeda dari tgl_mulai (SPKRT27 mulai Nov 2026), ID diberi sufiks -2026
+        $this->assertSame('SPKRT27-2026', ManmitKegiatanGrouper::generateGroupedId('SPKRT27', 'Pendataan', '2026-11-01'));
+        $this->assertSame('SPKRT27', ManmitKegiatanGrouper::generateGroupedId('SPKRT27', 'Pendataan', '2027-02-01'));
     }
 }

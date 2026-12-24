@@ -430,6 +430,58 @@ class ProgressRangkaian extends Page
             });
     }
 
+    public function buatIndukTaBerikutnyaAction(): Action
+    {
+        return Action::make('buat_induk_ta_berikutnya')
+            ->label('Buat Induk TA Berikutnya')
+            ->icon('heroicon-o-calendar-days')
+            ->color('info')
+            ->requiresConfirmation()
+            ->modalHeading(function (): string {
+                $my = $this->progress['multi_year'] ?? [];
+
+                return 'Buat Induk Terpisah untuk TA '.($my['end_year'] ?? '-').'?';
+            })
+            ->modalDescription(function (): string {
+                $my = $this->progress['multi_year'] ?? [];
+                $nextYear = $my['end_year'] ?? '-';
+                $contId = $my['continuation_id'] ?? '-';
+                $endDate = $my['end_date'] ?? '-';
+
+                return "Membuat KegiatanManmit terpisah ({$contId}) untuk periode {$nextYear}-01-01 s.d. {$endDate} agar KAK, Honor, ST, Nominatif, Kuitansi, dan FP BOS TA {$nextYear} tidak tercampur dengan TA ".($my['start_year'] ?? '-').'. Data rangkaian ini tetap utuh.';
+            })
+            ->action(function (): void {
+                $my = $this->progress['multi_year'] ?? [];
+                if (empty($my['is_multi_year']) || empty($my['continuation_id']) || empty($my['end_year'])) {
+                    return;
+                }
+
+                $contId = (string) $my['continuation_id'];
+                $nextYear = (int) $my['end_year'];
+                $endDate = (string) ($my['end_date'] ?? "{$nextYear}-12-31");
+
+                if (! KegiatanManmit::where('id', $contId)->exists()) {
+                    $cleanNama = preg_replace('/\s*-\s*TA\s*20\d{2}$/i', '', trim((string) $this->record->nama)) ?? trim((string) $this->record->nama);
+                    KegiatanManmit::create([
+                        'id' => $contId,
+                        'nama' => "{$cleanNama} - TA {$nextYear}",
+                        'tgl_mulai_pelaksanaan' => "{$nextYear}-01-01 00:00:00",
+                        'tgl_akhir_pelaksanaan' => "{$endDate} 00:00:00",
+                        'jenis_kegiatan' => $this->record->jenis_kegiatan,
+                        'frekuensi_kegiatan' => $this->record->frekuensi_kegiatan,
+                    ]);
+                }
+
+                Notification::make()
+                    ->success()
+                    ->title("Induk TA {$nextYear} siap digunakan")
+                    ->body("Dialihkan ke {$contId}.")
+                    ->send();
+
+                $this->redirect(KegiatanManmitResource::getUrl('progress', ['record' => $contId]));
+            });
+    }
+
     protected function getHeaderActions(): array
     {
         return [

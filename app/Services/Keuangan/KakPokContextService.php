@@ -5,6 +5,7 @@ namespace App\Services\Keuangan;
 use App\Models\BackofficePokItem;
 use App\Models\BackofficePokSnapshot;
 use App\Models\KegiatanManmit;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -100,21 +101,58 @@ class KakPokContextService
     }
 
     /**
-     * Deteksi apakah rentang pelaksanaan kegiatan melintasi lebih dari 1 Tahun Anggaran.
+     * Parse tanggal/timestamp ke kalender WIB (Asia/Jakarta).
+     * Mencegah artefak UTC "2026-12-31 17:00:00" terbaca sebagai tahun 2026 padahal 2027-01-01 WIB.
+     */
+    public function parseWibDate(?string $value): ?CarbonImmutable
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $raw = trim($value);
+        try {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1 || str_ends_with($raw, '00:00:00')) {
+                return CarbonImmutable::parse(substr($raw, 0, 10), 'Asia/Jakarta')->startOfDay();
+            }
+
+            return CarbonImmutable::parse($raw, 'UTC')->setTimezone('Asia/Jakarta');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Deteksi rentang lintas Tahun Anggaran (berbasis WIB, abaikan tanggal terbalik legacy).
+     *
+     * @return array{start_year: int, end_year: int, start_date: string, end_date: string}|null
+     */
+    public function multiYearRange(KegiatanManmit $manmit): ?array
+    {
+        $start = $this->parseWibDate($manmit->tgl_mulai_pelaksanaan);
+        $end = $this->parseWibDate($manmit->tgl_akhir_pelaksanaan);
+        if ($start === null || $end === null) {
+            return null;
+        }
+
+        if ($end->lt($start) || $start->year === $end->year) {
+            return null;
+        }
+
+        return [
+            'start_year' => $start->year,
+            'end_year' => $end->year,
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+        ];
+    }
+
+    /**
+     * Deteksi apakah rentang pelaksanaan kegiatan melintasi lebih dari 1 Tahun Anggaran (WIB).
      */
     public function isMultiYear(KegiatanManmit $manmit): bool
     {
-        if (empty($manmit->tgl_mulai_pelaksanaan) || empty($manmit->tgl_akhir_pelaksanaan)) {
-            return false;
-        }
-
-        $start = strtotime((string) $manmit->tgl_mulai_pelaksanaan);
-        $end = strtotime((string) $manmit->tgl_akhir_pelaksanaan);
-        if ($start === false || $end === false) {
-            return false;
-        }
-
-        return date('Y', $start) !== date('Y', $end);
+        return $this->multiYearRange($manmit) !== null;
     }
 
     /**
@@ -827,11 +865,9 @@ class KakPokContextService
 
     public function yearFromManmit(KegiatanManmit $manmit): ?int
     {
-        if (! empty($manmit->tgl_mulai_pelaksanaan)) {
-            $ts = strtotime((string) $manmit->tgl_mulai_pelaksanaan);
-            if ($ts !== false) {
-                return (int) date('Y', $ts);
-            }
+        $start = $this->parseWibDate($manmit->tgl_mulai_pelaksanaan);
+        if ($start !== null) {
+            return $start->year;
         }
 
         if (preg_match('/20(\d{2})/', (string) $manmit->nama, $m)) {

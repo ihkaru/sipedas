@@ -35,6 +35,17 @@ class RangkaianProgressService
      *     kak_drift: array<string, mixed>,
      *     kak_revisions_count: int,
      *     kak_revisions: list<array<string, mixed>>,
+     *     multi_year: array{
+     *         is_multi_year: bool,
+     *         start_year: int|null,
+     *         end_year: int|null,
+     *         start_date: string|null,
+     *         end_date: string|null,
+     *         kak_year: int|null,
+     *         continuation_id: string|null,
+     *         continuation_exists: bool,
+     *         continuation_url: string|null
+     *     },
      *     honors: list<array<string, mixed>>,
      *     sub_kegiatans: list<array<string, mixed>>,
      *     pengajuans_list: list<array<string, mixed>>,
@@ -525,7 +536,38 @@ class RangkaianProgressService
             ],
         ];
 
-        $kakDrift = (new KakPokContextService)->detectRevisionDrift($manmit);
+        $pokCtx = new KakPokContextService;
+        $kakDrift = $pokCtx->detectRevisionDrift($manmit);
+        $multiRange = $pokCtx->multiYearRange($manmit);
+        $multiYear = [
+            'is_multi_year' => false,
+            'start_year' => null,
+            'end_year' => null,
+            'start_date' => null,
+            'end_date' => null,
+            'kak_year' => isset($manmit->kak_induk_json['pok_snapshot']['tahun']) ? (int) $manmit->kak_induk_json['pok_snapshot']['tahun'] : null,
+            'continuation_id' => null,
+            'continuation_exists' => false,
+            'continuation_url' => null,
+        ];
+        if ($multiRange !== null) {
+            $nextYear = $multiRange['end_year'];
+            $baseId = preg_replace('/-TA20\d{2}$/', '', (string) $manmit->id) ?: (string) $manmit->id;
+            $suffix = "-TA{$nextYear}";
+            $contId = substr($baseId, 0, max(1, 60 - strlen($suffix))).$suffix;
+            $contExists = KegiatanManmit::where('id', $contId)->exists();
+            $multiYear = [
+                'is_multi_year' => true,
+                'start_year' => $multiRange['start_year'],
+                'end_year' => $multiRange['end_year'],
+                'start_date' => $multiRange['start_date'],
+                'end_date' => $multiRange['end_date'],
+                'kak_year' => $multiYear['kak_year'],
+                'continuation_id' => $contId,
+                'continuation_exists' => $contExists,
+                'continuation_url' => $contExists ? url("/a/kegiatan-manmit/{$contId}/progress") : null,
+            ];
+        }
         $kakRevisions = KegiatanManmitKakRevision::query()
             ->where('kegiatan_manmit_id', $manmit->id)
             ->orderByDesc('version_number')
@@ -555,6 +597,7 @@ class RangkaianProgressService
             'kak_drift' => $kakDrift,
             'kak_revisions_count' => $kakRevisionsCount,
             'kak_revisions' => $kakRevisions,
+            'multi_year' => $multiYear,
             'honors' => $honors,
             'sub_kegiatans' => $subKegiatans,
             'pengajuans_list' => $pengajuansList,

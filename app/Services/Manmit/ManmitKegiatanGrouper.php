@@ -10,27 +10,43 @@ use Illuminate\Support\Facades\DB;
 class ManmitKegiatanGrouper
 {
     /**
-     * Kunci grup kanonik per survei + periode (mengabaikan tahap Pendataan/Pengolahan/Updating).
+     * Kunci grup kanonik per survei + periode (+ tahun mulai bila tersedia agar
+     * tahap lintas tahun seperti Des 2025 vs Jan 2026 tidak tergabung ke 1 induk).
      */
-    public static function buildGroupKey(string $kdSurvei, string $namaKegiatan): string
+    public static function buildGroupKey(string $kdSurvei, string $namaKegiatan, ?string $tglMulai = null): string
     {
         $kd = strtoupper(trim($kdSurvei));
         $period = ManmitSyncService::parseManmitPeriod($namaKegiatan);
         $num = $period['number'] ?? 0;
+        $year = self::extractYear($tglMulai);
 
-        return "{$kd}|{$period['type']}:{$num}";
+        $base = "{$kd}|{$period['type']}:{$num}";
+
+        return $year !== null ? "{$base}|{$year}" : $base;
     }
 
     /**
      * ID KegiatanManmit yang ringkas dan mudah dibaca untuk 1 survei + periode.
      * Bila berbenturan dengan record lain di luar grup ini, tambahkan akhiran hash pendek.
      */
-    public static function generateGroupedId(string $kdSurvei, string $namaKegiatan): string
+    public static function generateGroupedId(string $kdSurvei, string $namaKegiatan, ?string $tglMulai = null): string
     {
         $cleanKd = preg_replace('/[^A-Z0-9\-]/', '', strtoupper(trim($kdSurvei))) ?: 'MANMIT';
         $period = ManmitSyncService::parseManmitPeriod($namaKegiatan);
+        $year = self::extractYear($tglMulai);
 
-        $suffix = match ($period['type']) {
+        $yearSuffix = '';
+        if ($year !== null) {
+            $yy = substr((string) $year, -2);
+            $hasYearInCode = str_contains($cleanKd, (string) $year)
+                || preg_match('/(?:^|[^0-9])'.$yy.'(?:[^0-9]|$)/', $cleanKd) === 1
+                || preg_match('/[A-Z]'.$yy.'(?:[^0-9]|$)/', $cleanKd) === 1;
+            if (! $hasYearInCode) {
+                $yearSuffix = "-{$year}";
+            }
+        }
+
+        $suffix = $yearSuffix.match ($period['type']) {
             'bulanan' => $period['month_name'] ? '-'.strtoupper($period['month_name']) : '',
             'triwulanan' => $period['number'] ? "-TW{$period['number']}" : '',
             'subround' => $period['number'] ? "-SR{$period['number']}" : '',
@@ -39,7 +55,7 @@ class ManmitKegiatanGrouper
         };
 
         $baseId = substr($cleanKd, 0, max(1, 60 - strlen($suffix))).$suffix;
-        $groupKey = self::buildGroupKey($kdSurvei, $namaKegiatan);
+        $groupKey = self::buildGroupKey($kdSurvei, $namaKegiatan, $tglMulai);
 
         $existing = KegiatanManmit::find($baseId);
         if (! $existing) {
@@ -49,8 +65,8 @@ class ManmitKegiatanGrouper
         // Aman digunakan ulang bila sudah dimiliki grup yang sama.
         $sameGroupExists = ManmitKegiatan::where('kegiatan_manmit_id', $baseId)
             ->where('match_status', ManmitKegiatan::STATUS_CREATED_NEW)
-            ->get(['kd_survei', 'nama_kegiatan'])
-            ->contains(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan) === $groupKey);
+            ->get(['kd_survei', 'nama_kegiatan', 'tgl_mulai'])
+            ->contains(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan, $mk->tgl_mulai?->format('Y-m-d')) === $groupKey);
 
         if ($sameGroupExists) {
             return $baseId;
@@ -62,19 +78,19 @@ class ManmitKegiatanGrouper
     }
 
     /**
-     * Cari KegiatanManmit induk yang sudah dibuat dari Manmit pada survei + periode yang sama.
+     * Cari KegiatanManmit induk yang sudah dibuat dari Manmit pada survei + periode (+ tahun) yang sama.
      * Tidak pernah mengembalikan record legacy atau link manual (ditangani oleh findLegacyCandidate).
      */
-    public function findExistingCreatedParent(string $kdSurvei, string $namaKegiatan): ?KegiatanManmit
+    public function findExistingCreatedParent(string $kdSurvei, string $namaKegiatan, ?string $tglMulai = null): ?KegiatanManmit
     {
-        $groupKey = self::buildGroupKey($kdSurvei, $namaKegiatan);
+        $groupKey = self::buildGroupKey($kdSurvei, $namaKegiatan, $tglMulai);
 
         $candidates = ManmitKegiatan::query()
             ->whereRaw('UPPER(kd_survei) = ?', [strtoupper(trim($kdSurvei))])
             ->where('match_status', ManmitKegiatan::STATUS_CREATED_NEW)
             ->whereNotNull('kegiatan_manmit_id')
-            ->get(['kd_survei', 'nama_kegiatan', 'kegiatan_manmit_id'])
-            ->filter(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan) === $groupKey);
+            ->get(['kd_survei', 'nama_kegiatan', 'tgl_mulai', 'kegiatan_manmit_id'])
+            ->filter(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan, $mk->tgl_mulai?->format('Y-m-d')) === $groupKey);
 
         if ($candidates->isEmpty()) {
             return null;
@@ -90,6 +106,19 @@ class ManmitKegiatanGrouper
         $parentId = $sorted->first()?->kegiatan_manmit_id;
 
         return $parentId ? KegiatanManmit::find($parentId) : null;
+    }
+
+    private static function extractYear(?string $tglMulai): ?int
+    {
+        if ($tglMulai === null || trim($tglMulai) === '') {
+            return null;
+        }
+
+        if (preg_match('/^(20\d{2})-\d{2}-\d{2}/', trim($tglMulai), $m) === 1) {
+            return (int) $m[1];
+        }
+
+        return null;
     }
 
     /**
@@ -180,7 +209,7 @@ class ManmitKegiatanGrouper
             ->orderBy('id_kegiatan')
             ->get();
 
-        $grouped = $rows->groupBy(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan));
+        $grouped = $rows->groupBy(fn (ManmitKegiatan $mk) => self::buildGroupKey($mk->kd_survei, $mk->nama_kegiatan, $mk->tgl_mulai?->format('Y-m-d')));
         $result = [];
 
         foreach ($grouped as $groupKey => $members) {
@@ -202,7 +231,7 @@ class ManmitKegiatanGrouper
             $result[] = [
                 'group_key' => $groupKey,
                 'kd_survei' => $first->kd_survei,
-                'target_id' => self::generateGroupedId($first->kd_survei, $first->nama_kegiatan),
+                'target_id' => self::generateGroupedId($first->kd_survei, $first->nama_kegiatan, $first->tgl_mulai?->format('Y-m-d')),
                 'target_nama' => ManmitSyncService::formatKegiatanManmitNama($first, false),
                 'mirror_ids' => $members->pluck('id')->all(),
                 'old_km_ids' => $oldKmIds,

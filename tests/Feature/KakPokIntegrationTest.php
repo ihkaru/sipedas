@@ -401,4 +401,53 @@ class KakPokIntegrationTest extends TestCase
         $this->assertStringContainsString('pengganti/pecahan/gabungan', $allFieldsText);
         $this->assertStringContainsString('blokir/self-blocking bertambah', $allFieldsText);
     }
+
+    public function test_wib_timezone_eliminates_utc_dec31_false_positives_in_multi_year_detection(): void
+    {
+        $svc = app(KakPokContextService::class);
+
+        // Artefak UTC: 2025-12-31 17:00:00 UTC = 2026-01-01 00:00:00 WIB (bukan lintas tahun!)
+        $hdJan = KegiatanManmit::create([
+            'id' => 'HD26-JANUARI-test',
+            'nama' => '(HD26) HD 2026 Januari',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'BULANAN',
+            'tgl_mulai_pelaksanaan' => '2025-12-31 17:00:00',
+            'tgl_akhir_pelaksanaan' => '2026-01-17 17:00:00',
+        ]);
+        $this->assertFalse($svc->isMultiYear($hdJan));
+        $this->assertSame(2026, $svc->yearFromManmit($hdJan));
+
+        // Tanggal legacy terbalik tidak boleh dianggap lintas tahun
+        $reversed = KegiatanManmit::create([
+            'id' => 'VHTS24-REV',
+            'nama' => 'VHTS 2024',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'BULANAN',
+            'tgl_mulai_pelaksanaan' => '2025-11-30 10:00:00',
+            'tgl_akhir_pelaksanaan' => '2024-12-11 10:00:00',
+        ]);
+        $this->assertFalse($svc->isMultiYear($reversed));
+
+        // Lintas tahun nyata (24 Des 2026 -> 15 Jan 2027 WIB)
+        $spunp = KegiatanManmit::create([
+            'id' => 'SPUNP26-TW-TW4',
+            'nama' => '(SPUNP26-TW) Survei Pola Usaha Non Pertanian TW 4',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TRIWULANAN',
+            'tgl_mulai_pelaksanaan' => '2026-12-23 17:00:00',
+            'tgl_akhir_pelaksanaan' => '2027-01-14 17:00:00',
+        ]);
+        $this->assertTrue($svc->isMultiYear($spunp));
+        $range = $svc->multiYearRange($spunp);
+        $this->assertSame(2026, $range['start_year']);
+        $this->assertSame(2027, $range['end_year']);
+        $this->assertSame('2026-12-24', $range['start_date']);
+        $this->assertSame('2027-01-15', $range['end_date']);
+
+        $progress = app(RangkaianProgressService::class)->for($spunp);
+        $this->assertTrue($progress['multi_year']['is_multi_year']);
+        $this->assertSame('SPUNP26-TW-TW4-TA2027', $progress['multi_year']['continuation_id']);
+        $this->assertFalse($progress['multi_year']['continuation_exists']);
+    }
 }
