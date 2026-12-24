@@ -5,8 +5,10 @@ namespace App\Services\Rangkaian;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
+use App\Models\KegiatanManmitKakRevision;
 use App\Models\Sipancong\AturanJenisBelanja;
 use App\Models\Sipancong\Pengajuan;
+use App\Services\Keuangan\KakPokContextService;
 use App\Services\Keuangan\TanggalIndonesiaHelper;
 use App\Supports\Constants;
 use App\Supports\PembayaranConstants;
@@ -26,8 +28,12 @@ class RangkaianProgressService
      *     manmit: KegiatanManmit,
      *     has_kak_induk: bool,
      *     kak_is_ai: bool,
+     *     kak_drift: array<string, mixed>,
+     *     kak_revisions_count: int,
+     *     kak_revisions: list<array<string, mixed>>,
      *     honors: list<array<string, mixed>>,
      *     sub_kegiatans: list<array<string, mixed>>,
+     *     pengajuans_list: list<array<string, mixed>>,
      *     pengajuan_by_case: list<array<string, mixed>>,
      *     summary: array{
      *         total_pengajuan: int,
@@ -41,7 +47,11 @@ class RangkaianProgressService
      *         stages_total: int,
      *         st_total: int,
      *         st_dikumpulkan: int,
-     *         st_dicairkan: int
+     *         st_dicairkan: int,
+     *         kak_pok_count: int,
+     *         kak_total_pagu: float,
+     *         kak_total_sisa: float,
+     *         kak_as_of_date: string|null
      *     },
      *     links: array<string, string>,
      *     phases: list<array{
@@ -167,15 +177,17 @@ class RangkaianProgressService
             ];
         })->all();
 
-        // 3. Pengajuan Sipancong grouped by jenis_belanja_kode (1 query)
+        // 3. Pengajuan Sipancong grouped by jenis_belanja_kode + list per FP (1 query withCount)
         $pengajuans = Pengajuan::query()
             ->where('kegiatan_manmit_id', $manmit->id)
+            ->withCount('penugasans')
             ->orderByDesc('created_at')
             ->get([
                 'id',
                 'nomor_pengajuan',
                 'nomor_form_pembayaran',
                 'nomor_detail_fa',
+                'nomor_bukti_kuitansi',
                 'uraian_pengajuan',
                 'nominal_pengajuan',
                 'jenis_belanja_kode',
@@ -192,6 +204,7 @@ class RangkaianProgressService
         $bendaharaCount = 0;
         $revisiCount = 0;
         $grouped = [];
+        $pengajuansList = [];
 
         foreach ($pengajuans as $p) {
             $kode = $p->jenis_belanja_kode ?: 'BELUM_DIKLASIFIKASI';
@@ -201,16 +214,37 @@ class RangkaianProgressService
             if ((int) $p->posisi_dokumen_id === PembayaranConstants::POSISI_SELESAI || PembayaranConstants::isSelesaiDibayar($p->status_pembayaran_id)) {
                 $cairCount++;
                 $bucket = 'cair';
+                $statusLabel = 'Cair';
             } elseif ((int) $p->posisi_dokumen_id === PembayaranConstants::POSISI_PPSPM) {
                 $ppspmCount++;
                 $bucket = 'ppspm';
+                $statusLabel = 'PPSPM';
             } elseif ((int) $p->posisi_dokumen_id === PembayaranConstants::POSISI_BENDAHARA) {
                 $bendaharaCount++;
                 $bucket = 'bendahara';
+                $statusLabel = 'Siap Cair';
             } else {
                 $revisiCount++;
                 $bucket = 'pengaju';
+                $statusLabel = 'Perbaikan';
             }
+
+            $pengajuansList[] = [
+                'id' => $p->id,
+                'nomor_fp' => (string) ($p->nomor_form_pembayaran ?: '-'),
+                'nomor_fa' => (string) ($p->nomor_detail_fa ?: '-'),
+                'nomor_bukti' => (string) ($p->nomor_bukti_kuitansi ?: ''),
+                'uraian' => mb_strimwidth((string) ($p->uraian_pengajuan ?: '-'), 0, 80, '...'),
+                'nominal' => $nominal,
+                'status_label' => $statusLabel,
+                'bucket' => $bucket,
+                'penugasans_count' => (int) ($p->penugasans_count ?? 0),
+                'ak_url' => route('keuangan.analisis-kebutuhan.pengajuan', ['pengajuan' => $p->id]),
+                'nominatif_pdf_url' => route('keuangan.nominatif.pengajuan', ['pengajuan' => $p->id, 'format' => 'pdf']),
+                'nominatif_xlsx_url' => route('keuangan.nominatif.pengajuan', ['pengajuan' => $p->id, 'format' => 'xlsx']),
+                'kuitansi_url' => route('keuangan.kuitansi.pengajuan', ['pengajuan' => $p->id]),
+                'gdrive_url' => $p->link_folder_dokumen,
+            ];
 
             if (! isset($grouped[$kode])) {
                 $grouped[$kode] = [
@@ -373,14 +407,36 @@ class RangkaianProgressService
             ],
         ];
 
+        $kakDrift = (new KakPokContextService)->detectRevisionDrift($manmit);
+        $kakRevisions = KegiatanManmitKakRevision::query()
+            ->where('kegiatan_manmit_id', $manmit->id)
+            ->orderByDesc('version_number')
+            ->limit(5)
+            ->get(['id', 'version_number', 'pok_as_of_date', 'total_pagu', 'reason', 'created_at'])
+            ->map(static fn (KegiatanManmitKakRevision $rev): array => [
+                'id' => $rev->id,
+                'version' => $rev->version_number,
+                'as_of' => TanggalIndonesiaHelper::format($rev->pok_as_of_date, '-'),
+                'total_pagu' => (float) $rev->total_pagu,
+                'reason' => (string) ($rev->reason ?: 'Revisi KAK'),
+                'created_at' => TanggalIndonesiaHelper::format($rev->created_at, '-'),
+            ])->all();
+        $kakRevisionsCount = KegiatanManmitKakRevision::query()
+            ->where('kegiatan_manmit_id', $manmit->id)
+            ->count();
+
         $nextActions = $this->buildNextActions($manmit, $hasKakInduk, ! empty($honors), ! empty($subKegiatans), $ppspmCount, $bendaharaCount, $revisiCount, $links);
 
         return [
             'manmit' => $manmit,
             'has_kak_induk' => $hasKakInduk,
             'kak_is_ai' => $kakIsAi,
+            'kak_drift' => $kakDrift,
+            'kak_revisions_count' => $kakRevisionsCount,
+            'kak_revisions' => $kakRevisions,
             'honors' => $honors,
             'sub_kegiatans' => $subKegiatans,
+            'pengajuans_list' => $pengajuansList,
             'pengajuan_by_case' => array_values($grouped),
             'summary' => [
                 'total_pengajuan' => $totalPengajuan,

@@ -60,6 +60,15 @@ class KegiatanManmit extends Model
     }
 
     /**
+     * @return HasMany<KegiatanManmitKakRevision, $this>
+     */
+    public function kakRevisions(): HasMany
+    {
+        return $this->hasMany(KegiatanManmitKakRevision::class, 'kegiatan_manmit_id', 'id')
+            ->orderByDesc('version_number');
+    }
+
+    /**
      * Buat ID unik untuk Rangkaian (kegiatan_manmits.id) dari teks dalam tanda kurung atau slug nama.
      */
     public static function generateUniqueId(string $nama): string

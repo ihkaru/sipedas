@@ -517,6 +517,110 @@ class KakPokContextService
         return implode("\n", $lines);
     }
 
+    /**
+     * Deteksi apakah rincian POK pada KAK tersimpan sudah berbeda dari snapshot POK Backoffice terbaru.
+     * Digunakan untuk mengingatkan Ketua Kegiatan agar menyinkronkan Backoffice & merevisi KAK.
+     *
+     * @return array{
+     *     has_drift: bool,
+     *     snapshot_available: bool,
+     *     sync_is_stale: bool,
+     *     saved_snapshot_id: int|null,
+     *     saved_as_of: string|null,
+     *     latest_snapshot_id: int|null,
+     *     latest_as_of: string|null,
+     *     latest_synced_at: string|null,
+     *     changed_count: int,
+     *     changes: list<array{kode_akun: string, uraian: string, fields: list<string>}>
+     * }
+     */
+    public function detectRevisionDrift(KegiatanManmit $manmit): array
+    {
+        $kak = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        $savedItems = is_array($kak['pok_items'] ?? null) ? $kak['pok_items'] : [];
+        $savedSnap = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : [];
+        $latestSnap = $this->latestSnapshot($this->yearFromManmit($manmit));
+
+        $syncIsStale = $latestSnap === null
+            || $latestSnap->synced_at === null
+            || $latestSnap->synced_at->lt(now()->subDays(7));
+
+        if ($savedItems === [] || $latestSnap === null) {
+            return [
+                'has_drift' => false,
+                'snapshot_available' => $latestSnap !== null,
+                'sync_is_stale' => $syncIsStale,
+                'saved_snapshot_id' => isset($savedSnap['id']) ? (int) $savedSnap['id'] : null,
+                'saved_as_of' => TanggalIndonesiaHelper::format($savedSnap['as_of_date'] ?? null, '') ?: null,
+                'latest_snapshot_id' => $latestSnap?->id,
+                'latest_as_of' => $latestSnap ? (TanggalIndonesiaHelper::format($latestSnap->as_of_date, '') ?: null) : null,
+                'latest_synced_at' => $latestSnap?->synced_at?->toDateTimeString(),
+                'changed_count' => 0,
+                'changes' => [],
+            ];
+        }
+
+        $keys = array_values(array_unique(array_filter(array_map(
+            static fn ($i): string => trim((string) ($i['item_key'] ?? '')),
+            $savedItems
+        ), static fn (string $k): bool => $k !== '')));
+
+        $latestMap = BackofficePokItem::query()
+            ->where('snapshot_id', $latestSnap->id)
+            ->whereIn('item_key', $keys)
+            ->get()
+            ->keyBy('item_key');
+
+        $changes = [];
+        foreach ($savedItems as $old) {
+            $key = trim((string) ($old['item_key'] ?? ''));
+            if ($key === '') {
+                continue;
+            }
+            $kodeAkun = (string) ($old['kode_akun'] ?? '-');
+            $uraian = mb_strimwidth((string) ($old['uraian'] ?? '-'), 0, 70, '...');
+            $new = $latestMap->get($key);
+
+            if ($new === null) {
+                $changes[] = ['kode_akun' => $kodeAkun, 'uraian' => $uraian, 'fields' => ['baris dihapus di POK terbaru']];
+
+                continue;
+            }
+
+            $fields = [];
+            if (abs((float) ($old['pagu'] ?? 0) - (float) $new->pagu) >= 0.01) {
+                $fields[] = 'pagu (Rp '.number_format((float) ($old['pagu'] ?? 0), 0, ',', '.').' → Rp '.number_format((float) $new->pagu, 0, ',', '.').')';
+            }
+            if (abs((float) ($old['harga_satuan'] ?? 0) - (float) $new->harga_satuan) >= 0.01) {
+                $fields[] = 'harga satuan';
+            }
+            if (trim((string) ($old['volume_label'] ?? '')) !== '' && trim((string) $new->volume_label) !== ''
+                && strtoupper(trim((string) ($old['volume_label'] ?? ''))) !== strtoupper(trim((string) $new->volume_label))) {
+                $fields[] = 'volume ('.trim((string) ($old['volume_label'] ?? '')).' → '.trim((string) $new->volume_label).')';
+            }
+            if (trim((string) ($old['uraian'] ?? '')) !== trim((string) $new->uraian)) {
+                $fields[] = 'uraian';
+            }
+
+            if ($fields !== []) {
+                $changes[] = ['kode_akun' => $kodeAkun, 'uraian' => $uraian, 'fields' => $fields];
+            }
+        }
+
+        return [
+            'has_drift' => $changes !== [],
+            'snapshot_available' => true,
+            'sync_is_stale' => $syncIsStale,
+            'saved_snapshot_id' => isset($savedSnap['id']) ? (int) $savedSnap['id'] : null,
+            'saved_as_of' => TanggalIndonesiaHelper::format($savedSnap['as_of_date'] ?? null, '') ?: null,
+            'latest_snapshot_id' => $latestSnap->id,
+            'latest_as_of' => TanggalIndonesiaHelper::format($latestSnap->as_of_date, '') ?: null,
+            'latest_synced_at' => $latestSnap->synced_at?->toDateTimeString(),
+            'changed_count' => count($changes),
+            'changes' => $changes,
+        ];
+    }
+
     public function yearFromManmit(KegiatanManmit $manmit): ?int
     {
         if (! empty($manmit->tgl_mulai_pelaksanaan)) {

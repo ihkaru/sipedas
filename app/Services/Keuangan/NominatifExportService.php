@@ -5,6 +5,7 @@ namespace App\Services\Keuangan;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\Pegawai;
+use App\Models\Sipancong\Pengajuan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -201,6 +202,95 @@ class NominatifExportService
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
             'total_volume' => array_sum(array_column($rows, 'volume')),
+            'total_bruto' => $totalBruto,
+            'total_pph21' => $totalPph,
+            'total_netto' => $totalNetto,
+            'terbilang_netto' => strtoupper(TerbilangHelper::rupiah($totalNetto)),
+        ];
+    }
+
+    /**
+     * Daftar Nominatif spesifik untuk 1 pengajuan FP BOS (hanya ST/penugasan yang masuk batch FP tersebut).
+     *
+     * @return array<string, mixed>
+     */
+    public function buildFromPengajuan(Pengajuan $pengajuan, float $tarifPerUnit = 0.0, float $pph21Rate = 0.0): array
+    {
+        $pengajuan->loadMissing(['kegiatanManmit', 'penugasans.pegawai', 'penugasans.mitra']);
+        $penugasans = $pengajuan->penugasans;
+
+        $totalVol = 0;
+        $volById = [];
+        foreach ($penugasans as $p) {
+            $vol = max(1, (int) (($p->tgl_mulai_tugas && $p->tgl_akhir_tugas)
+                ? (Carbon::parse($p->tgl_mulai_tugas)->diffInDays(Carbon::parse($p->tgl_akhir_tugas)) + 1)
+                : 1));
+            $volById[$p->id] = $vol;
+            $totalVol += $vol;
+        }
+
+        // Bila tarif tidak diisi, hitung otomatis dari nominal FP / total hari agar selalu sinkron dengan BOS
+        $effectiveTarif = $tarifPerUnit > 0
+            ? $tarifPerUnit
+            : ($totalVol > 0 ? round(((float) ($pengajuan->nominal_pengajuan ?? 0)) / $totalVol) : 0.0);
+
+        $rows = [];
+        $no = 1;
+        $totalBruto = 0.0;
+        $totalPph = 0.0;
+        $totalNetto = 0.0;
+
+        foreach ($penugasans as $p) {
+            $volume = (float) ($volById[$p->id] ?? 1);
+            $bruto = $volume * $effectiveTarif;
+            $pph = round($bruto * $pph21Rate);
+            $netto = $bruto - $pph;
+
+            $isMitra = $p->mitra !== null;
+            $rows[] = [
+                'no' => $no++,
+                'nama' => $isMitra ? (string) ($p->mitra->nama_1 ?? '-') : (string) ($p->pegawai->nama ?? '-'),
+                'identitas' => $isMitra ? (string) ($p->mitra->id_sobat ?? '-') : (string) ($p->pegawai->nip ?? '-'),
+                'peran' => $isMitra ? 'Mitra Statistik' : (string) ($p->pegawai->jabatan ?? 'Pegawai'),
+                'volume' => $volume,
+                'tarif' => $effectiveTarif,
+                'bruto' => $bruto,
+                'pph21_rate' => $pph21Rate,
+                'pph21' => $pph,
+                'netto' => $netto,
+                'nomor_rekening' => $this->resolveRekening($isMitra ? $p->mitra : $p->pegawai),
+            ];
+
+            $totalBruto += $bruto;
+            $totalPph += $pph;
+            $totalNetto += $netto;
+        }
+
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
+        $minTgl = $penugasans->pluck('tgl_mulai_tugas')->filter()->sort()->first() ?? $isoTanggal;
+        $maxTgl = $penugasans->pluck('tgl_akhir_tugas')->filter()->sort()->last() ?? $minTgl;
+        $periode = TanggalIndonesiaHelper::range($minTgl, $maxTgl);
+        $jenisKode = strtoupper((string) ($pengajuan->jenis_belanja_kode ?? ''));
+        $isHonor = str_contains($jenisKode, 'HONOR');
+        $pokMeta = $this->extractPokMeta(
+            $pengajuan->kegiatanManmit?->kak_induk_json,
+            $isHonor ? '521213' : '524113',
+            $isHonor ? 'Belanja Honor Output Kegiatan' : 'Belanja Perjalanan Dinas Dalam Kota',
+            $periode,
+            (int) substr($isoTanggal, 0, 4)
+        );
+
+        return [
+            'judul' => 'DAFTAR PENERIMAAN',
+            'subjudul' => trim(($pengajuan->uraian_pengajuan ?: "FP-{$pengajuan->nomor_form_pembayaran}")." (FP {$pengajuan->nomor_form_pembayaran})"),
+            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'pok_meta' => $pokMeta,
+            'satuan_label' => 'Hari',
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
+            'rows' => $rows,
+            'total_volume' => (float) $totalVol,
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,
             'total_netto' => $totalNetto,

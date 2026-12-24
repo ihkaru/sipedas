@@ -278,6 +278,17 @@ class Penugasan extends Model
         return $this->belongsTo(Kegiatan::class, 'kegiatan_id', 'id');
     }
 
+    /**
+     * Pengajuan FP BOS yang memuat penugasan ini (mencegah duplikasi data ST).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<\App\Models\Sipancong\Pengajuan, $this>
+     */
+    public function pengajuans(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Sipancong\Pengajuan::class, 'sp_pengajuan_penugasan', 'penugasan_id', 'pengajuan_id')
+            ->withTimestamps();
+    }
+
     public function satuSurat(): HasMany
     {
         return $this->hasMany(Penugasan::class, 'surat_tugas_id', 'surat_tugas_id');

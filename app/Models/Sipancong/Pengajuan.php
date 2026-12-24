@@ -5,9 +5,11 @@ namespace App\Models\Sipancong;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Models\Penugasan;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
@@ -40,6 +42,17 @@ class Pengajuan extends Model implements HasMedia
     public function aturanJenisBelanja(): BelongsTo
     {
         return $this->belongsTo(AturanJenisBelanja::class, 'jenis_belanja_kode', 'kode');
+    }
+
+    /**
+     * Batch penugasan (ST/SPD) yang masuk ke dalam 1 pengajuan FP BOS ini (tanpa duplikasi data ST).
+     *
+     * @return BelongsToMany<Penugasan, $this>
+     */
+    public function penugasans(): BelongsToMany
+    {
+        return $this->belongsToMany(Penugasan::class, 'sp_pengajuan_penugasan', 'pengajuan_id', 'penugasan_id')
+            ->withTimestamps();
     }
 
     public function pegawai()

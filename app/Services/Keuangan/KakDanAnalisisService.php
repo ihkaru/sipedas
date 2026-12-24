@@ -4,6 +4,7 @@ namespace App\Services\Keuangan;
 
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
+use App\Models\KegiatanManmitKakRevision;
 use App\Models\Pegawai;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\AI\AiJsonClient;
@@ -147,12 +148,143 @@ class KakDanAnalisisService
             ]
         );
 
+        $existing = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        if ($existing !== [] && ! empty($existing['latar_belakang']) && $this->kakPayloadChanged($existing, $payload)) {
+            $this->archiveKakRevision($manmit, $existing, (string) ($data['revision_reason'] ?? 'Pembaruan KAK / POK'));
+        }
+
         $manmit->forceFill([
             'kak_induk_json' => $payload,
             'kak_induk_updated_at' => now(),
         ])->save();
 
         return $payload;
+    }
+
+    /**
+     * Arsipkan KAK lama lalu segarkan seluruh baris POK dari snapshot Backoffice terbaru (tanpa mengulang AI).
+     *
+     * @return array<string, mixed>
+     */
+    public function refreshPokAndArchive(KegiatanManmit $manmit, ?string $reason = null): array
+    {
+        $existing = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        if ($existing === []) {
+            return $this->ensureKakInduk($manmit, true, false);
+        }
+
+        $existing['revision_reason'] = $reason ?? 'Sinkronisasi ulang snapshot POK Backoffice terbaru';
+
+        return $this->saveManualKak($manmit, $existing);
+    }
+
+    /**
+     * Render Analisis Kebutuhan Anggaran 1:1 per pengajuan FP BOS (hanya ST/nominal batch tersebut).
+     */
+    public function renderAnalisisKebutuhanFromPengajuan(Pengajuan $pengajuan): Response
+    {
+        $pengajuan->loadMissing(['kegiatanManmit', 'kegiatan.pj', 'penugasans.pegawai', 'penugasans.mitra']);
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
+        $stCollection = $pengajuan->penugasans;
+        $jumlahSt = $stCollection->count();
+
+        $hasPegawai = $stCollection->contains(static fn ($p): bool => $p->pegawai !== null);
+        $hasMitra = $stCollection->contains(static fn ($p): bool => $p->mitra !== null);
+        $satker = (string) config('satker.nama', 'BPS Kabupaten Mempawah');
+        $pelaksana = match (true) {
+            $hasPegawai && $hasMitra => "Pegawai organik dan Mitra Statistik pada {$satker}.",
+            $hasMitra => "Mitra Statistik pada {$satker}.",
+            default => "Fungsional dan Struktural pada {$satker}.",
+        };
+
+        $kepalaNip = config('satker.pejabat.nip_kepala');
+        $kpa = $kepalaNip ? Pegawai::where('nip', $kepalaNip)->first() : null;
+        $pokItems = is_array($pengajuan->kegiatanManmit?->kak_induk_json['pok_items'] ?? null)
+            ? $pengajuan->kegiatanManmit->kak_induk_json['pok_items']
+            : [];
+
+        $jenisKode = strtoupper((string) ($pengajuan->jenis_belanja_kode ?? ''));
+        $isPerjadin = str_contains($jenisKode, 'TRANSLOK') || str_contains($jenisKode, 'JLN') || $jumlahSt > 0;
+        $matchedPok = $this->pokContext->findBestItemForAkun(
+            $pokItems,
+            $isPerjadin ? ['524113', '524111', '524119'] : ['521213', '521211']
+        );
+
+        $nominal = (float) ($pengajuan->nominal_pengajuan ?? 0);
+        $namaKeg = (string) ($pengajuan->uraian_pengajuan ?: ($pengajuan->kegiatan->nama ?? "FP-{$pengajuan->nomor_form_pembayaran}"));
+        $virtualKeg = $pengajuan->kegiatan ?? new Kegiatan(['id' => "fp-{$pengajuan->id}", 'nama' => $namaKeg]);
+        if ($pengajuan->kegiatan === null) {
+            $virtualKeg->nama = $namaKeg;
+        }
+
+        $minTgl = $stCollection->pluck('tgl_mulai_tugas')->filter()->sort()->first() ?? $isoTanggal;
+        $maxTgl = $stCollection->pluck('tgl_akhir_tugas')->filter()->sort()->last() ?? $minTgl;
+
+        return Pdf::loadView('pdf.keuangan.analisis_kebutuhan', [
+            'satker' => $satker,
+            'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'judul_sub' => $isPerjadin ? 'PERJALANAN DINAS BIASA/DALAM KOTA' : 'PELAKSANAAN KEGIATAN',
+            'is_perjadin' => $isPerjadin,
+            'kegiatan' => $virtualKeg,
+            'manmit' => $pengajuan->kegiatanManmit,
+            'pelaksana' => $pelaksana,
+            'pok_item' => $matchedPok,
+            'pok_items' => $pokItems,
+            'periode' => TanggalIndonesiaHelper::range($minTgl, $maxTgl),
+            'estimasi_nominal' => $nominal,
+            'terbilang' => TerbilangHelper::rupiah($nominal),
+            'uraian_singkat' => "Pengajuan FP {$pengajuan->nomor_form_pembayaran} (FA {$pengajuan->nomor_detail_fa}): {$namaKeg}.",
+            'jumlah_penugasan' => $jumlahSt,
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'kpa' => $kpa,
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
+        ])->setPaper('a4', 'portrait')->stream("analisis_kebutuhan_fp_{$pengajuan->id}.pdf");
+    }
+
+    /**
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
+     */
+    private function kakPayloadChanged(array $old, array $new): bool
+    {
+        if ((int) ($old['pok_snapshot']['id'] ?? 0) !== (int) ($new['pok_snapshot']['id'] ?? 0)) {
+            return true;
+        }
+        if (abs((float) ($old['total_pagu'] ?? 0) - (float) ($new['total_pagu'] ?? 0)) >= 0.01) {
+            return true;
+        }
+
+        foreach (['latar_belakang', 'maksud_tujuan', 'sasaran', 'ruang_lingkup', 'keluaran', 'jadwal_pelaksanaan', 'dasar_hukum'] as $key) {
+            if (trim((string) ($old[$key] ?? '')) !== trim((string) ($new[$key] ?? ''))) {
+                return true;
+            }
+        }
+
+        return ($old['pok_item_keys'] ?? []) !== ($new['pok_item_keys'] ?? []);
+    }
+
+    /**
+     * @param  array<string, mixed>  $previousPayload
+     */
+    private function archiveKakRevision(KegiatanManmit $manmit, array $previousPayload, string $reason): void
+    {
+        $nextVersion = ((int) KegiatanManmitKakRevision::query()
+            ->where('kegiatan_manmit_id', $manmit->id)
+            ->max('version_number')) + 1;
+
+        $snap = is_array($previousPayload['pok_snapshot'] ?? null) ? $previousPayload['pok_snapshot'] : [];
+
+        KegiatanManmitKakRevision::create([
+            'kegiatan_manmit_id' => $manmit->id,
+            'version_number' => $nextVersion,
+            'pok_snapshot_id' => isset($snap['id']) ? (int) $snap['id'] : null,
+            'pok_as_of_date' => TanggalIndonesiaHelper::isoDate($snap['as_of_date'] ?? null, null),
+            'total_pagu' => (float) ($previousPayload['total_pagu'] ?? 0),
+            'total_sisa' => (float) ($previousPayload['total_sisa'] ?? 0),
+            'reason' => mb_strimwidth($reason, 0, 250, '...'),
+            'kak_payload_json' => $previousPayload,
+            'created_by_user_id' => auth()->id(),
+        ]);
     }
 
     public function renderKakIndukPdf(KegiatanManmit $manmit): Response

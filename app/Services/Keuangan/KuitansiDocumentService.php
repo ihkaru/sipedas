@@ -4,6 +4,7 @@ namespace App\Services\Keuangan;
 
 use App\Models\Kegiatan;
 use App\Models\Pegawai;
+use App\Models\Penugasan;
 use App\Models\Sipancong\Pengajuan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
@@ -95,5 +96,78 @@ class KuitansiDocumentService
         return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
             ->setPaper('a4', 'portrait')
             ->stream("kuitansi_{$kegiatan->id}.pdf");
+    }
+
+    /**
+     * Render Kuitansi 1:1 per pengajuan FP BOS (hanya penerima di dalam batch FP tersebut).
+     */
+    public function renderFromPengajuan(Pengajuan $pengajuan, ?float $nominalOverride = null, ?string $nomorBukti = null): Response
+    {
+        $pengajuan->loadMissing(['penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
+        $tgl = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
+        $stList = $pengajuan->penugasans;
+        $first = $stList->first();
+
+        $nominal = ($nominalOverride !== null && $nominalOverride > 0)
+            ? $nominalOverride
+            : (float) ($pengajuan->nominal_pengajuan ?? 0);
+
+        $namaPenerima = null;
+        $identitasPenerima = null;
+        if ($stList->count() === 1 && $first !== null) {
+            $namaPenerima = $first->mitra->nama_1 ?? $first->pegawai->nama ?? null;
+            $identitasPenerima = $first->mitra !== null
+                ? ('ID Sobat. '.$first->mitra->id_sobat)
+                : ($first->pegawai?->nip ? ('NIP. '.$first->pegawai->nip) : '-');
+        }
+
+        $lokasi = $stList
+            ->flatMap(static fn ($p) => $p->tujuanSuratTugas->pluck('nama_tempat_tujuan'))
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
+        $payload = $this->buildPayload(
+            keperluan: (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran FP {$pengajuan->nomor_form_pembayaran}"),
+            nominal: $nominal,
+            tanggal: $tgl,
+            namaPenerima: $namaPenerima,
+            identitasPenerima: $identitasPenerima,
+            nomorBukti: $nomorBukti ?? ($pengajuan->nomor_bukti_kuitansi ?: "FP-{$pengajuan->nomor_form_pembayaran}"),
+            nomorSt: $first->suratTugas->nomor_surat_tugas ?? '-',
+            tanggalSt: $first->tgl_pengajuan_tugas ?? $tgl,
+            lokasiTugas: $lokasi !== '' ? $lokasi : null,
+        );
+
+        return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
+            ->setPaper('a4', 'portrait')
+            ->stream("kuitansi_fp_{$pengajuan->id}.pdf");
+    }
+
+    /**
+     * Render Kuitansi perorangan untuk 1 Surat Tugas / Penugasan (ideal untuk Translok / JLN).
+     */
+    public function renderFromPenugasan(Penugasan $penugasan, float $nominal = 0, ?string $nomorBukti = null): Response
+    {
+        $penugasan->loadMissing(['pegawai', 'mitra', 'kegiatan', 'suratTugas', 'tujuanSuratTugas']);
+        $tgl = TanggalIndonesiaHelper::isoDate($penugasan->tgl_akhir_tugas, now()->toDateString()) ?? now()->toDateString();
+        $isMitra = $penugasan->mitra !== null;
+        $lokasi = $penugasan->tujuanSuratTugas->pluck('nama_tempat_tujuan')->filter()->implode(', ');
+
+        $payload = $this->buildPayload(
+            keperluan: 'Biaya '.($penugasan->kegiatan->nama ?? $penugasan->maksud_perjadin ?? 'Perjalanan Dinas'),
+            nominal: $nominal,
+            tanggal: $tgl,
+            namaPenerima: $isMitra ? ($penugasan->mitra->nama_1 ?? '-') : ($penugasan->pegawai->nama ?? '-'),
+            identitasPenerima: $isMitra ? ('ID Sobat. '.($penugasan->mitra->id_sobat ?? '-')) : ('NIP. '.($penugasan->pegawai->nip ?? '-')),
+            nomorBukti: $nomorBukti ?? '-',
+            nomorSt: $penugasan->suratTugas->nomor_surat_tugas ?? '-',
+            tanggalSt: $penugasan->tgl_pengajuan_tugas ?? $penugasan->tgl_mulai_tugas ?? $tgl,
+            lokasiTugas: $lokasi !== '' ? $lokasi : null,
+        );
+
+        return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
+            ->setPaper('a4', 'portrait')
+            ->stream("kuitansi_st_{$penugasan->id}.pdf");
     }
 }

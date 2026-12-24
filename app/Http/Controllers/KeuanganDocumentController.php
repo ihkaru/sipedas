@@ -6,6 +6,7 @@ use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Penugasan;
+use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakDanAnalisisService;
 use App\Services\Keuangan\KuitansiDocumentService;
 use App\Services\Keuangan\NominatifExportService;
@@ -107,5 +108,39 @@ class KeuanganDocumentController extends Controller
         }
 
         return $service->renderDprPdf($penugasan, $pengeluaran);
+    }
+
+    public function analisisKebutuhanPengajuan(Pengajuan $pengajuan, KakDanAnalisisService $service): Response
+    {
+        return $service->renderAnalisisKebutuhanFromPengajuan($pengajuan);
+    }
+
+    public function nominatifPengajuan(Request $request, Pengajuan $pengajuan, NominatifExportService $service): Response
+    {
+        $tarif = (float) $request->query('tarif', 0);
+        $rate = (float) $request->query('pph21_rate', 0);
+        $data = $service->buildFromPengajuan($pengajuan, $tarif, $rate);
+
+        if (strtolower((string) $request->query('format', 'pdf')) === 'xlsx') {
+            return $service->downloadExcel($data, "nominatif_fp_{$pengajuan->id}.xlsx");
+        }
+
+        return $service->renderPdf($data, "nominatif_fp_{$pengajuan->id}.pdf");
+    }
+
+    public function kuitansiPengajuan(Request $request, Pengajuan $pengajuan, KuitansiDocumentService $service): Response
+    {
+        $nominal = $request->filled('nominal') ? (float) $request->query('nominal') : null;
+
+        return $service->renderFromPengajuan($pengajuan, $nominal, $request->query('nomor_bukti'));
+    }
+
+    public function kuitansiPenugasan(Request $request, Penugasan $penugasan, KuitansiDocumentService $service): Response
+    {
+        return $service->renderFromPenugasan(
+            $penugasan,
+            (float) $request->query('nominal', 0),
+            $request->query('nomor_bukti'),
+        );
     }
 }

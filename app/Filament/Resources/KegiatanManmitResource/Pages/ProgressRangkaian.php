@@ -6,6 +6,7 @@ use App\Filament\Resources\KegiatanManmitResource;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Models\Penugasan;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakDanAnalisisService;
 use App\Services\Keuangan\KakPokContextService;
@@ -24,6 +25,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
 
 class ProgressRangkaian extends Page
 {
@@ -234,6 +236,112 @@ class ProgressRangkaian extends Page
                     ->body($pokCount > 0
                         ? "{$pokCount} baris POK ditautkan (Total Pagu Rp {$pagu}). Siap dicetak PDF."
                         : 'Narasi tersimpan. Anda dapat menautkan baris POK kapan saja lewat Edit KAK / POK.')
+                    ->send();
+            });
+    }
+
+    public function refreshPokKakAction(): Action
+    {
+        return Action::make('refresh_pok_kak')
+            ->label('Perbarui Angka POK (Arsipkan KAK Lama)')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Sinkronkan KAK dengan Snapshot POK Terbaru?')
+            ->modalDescription('Versi KAK saat ini akan diarsipkan otomatis ke Riwayat Revisi, lalu angka pagu/volume/harga satuan pada tabel G akan diperbarui dari snapshot POK Backoffice terbaru.')
+            ->action(function (): void {
+                $saved = app(KakDanAnalisisService::class)->refreshPokAndArchive($this->record);
+                $this->refreshProgress();
+
+                $pagu = number_format((float) ($saved['total_pagu'] ?? 0), 0, ',', '.');
+                Notification::make()
+                    ->success()
+                    ->title('KAK diperbarui ke POK terbaru')
+                    ->body("Versi lama sudah diarsipkan. Total Pagu terkini: Rp {$pagu}.")
+                    ->send();
+            });
+    }
+
+    public function kelolaBatchFpAction(): Action
+    {
+        return Action::make('kelola_batch_fp')
+            ->label('Kelola ST Batch FP')
+            ->icon('heroicon-o-list-bullet')
+            ->color('info')
+            ->modalHeading('Tautkan Surat Tugas (ST) ke Pengajuan FP')
+            ->modalDescription('Pilih ST yang termasuk dalam batch pencairan FP ini agar Analisis Kebutuhan, Daftar Nominatif, dan Kuitansi otomatis tercetak tepat per FP tanpa duplikasi data ST.')
+            ->modalWidth('3xl')
+            ->mountUsing(function (Schema $form, array $arguments): void {
+                $pengajuanId = (int) ($arguments['pengajuan_id'] ?? 0);
+                $pengajuan = Pengajuan::query()->with('penugasans:id')->find($pengajuanId);
+
+                $form->fill([
+                    'pengajuan_id' => $pengajuanId,
+                    'nomor_bukti_kuitansi' => (string) ($pengajuan->nomor_bukti_kuitansi ?? ''),
+                    'penugasan_ids' => $pengajuan !== null ? $pengajuan->penugasans->pluck('id')->all() : [],
+                ]);
+            })
+            ->form([
+                Hidden::make('pengajuan_id'),
+                TextInput::make('nomor_bukti_kuitansi')
+                    ->label('Nomor Bukti Kuitansi (Opsional)')
+                    ->placeholder('Biarkan kosong untuk memakai No. FP otomatis'),
+                Select::make('penugasan_ids')
+                    ->label('Pilih ST / Penugasan dalam Batch FP ini')
+                    ->multiple()
+                    ->searchable()
+                    ->options(function (Get $get): array {
+                        $currentFpId = (int) ($get('pengajuan_id') ?? 0);
+                        $kegIds = Kegiatan::query()->where('kegiatan_manmit_id', $this->record->id)->pluck('id')->all();
+                        if ($kegIds === []) {
+                            return [];
+                        }
+
+                        // Peta ST yang sudah tertaut ke FP lain agar tidak dobel bayar
+                        $otherLinks = DB::table('sp_pengajuan_penugasan as pp')
+                            ->join('sp_pengajuan as sp', 'sp.id', '=', 'pp.pengajuan_id')
+                            ->where('pp.pengajuan_id', '!=', $currentFpId)
+                            ->where('sp.kegiatan_manmit_id', $this->record->id)
+                            ->pluck('sp.nomor_form_pembayaran', 'pp.penugasan_id')
+                            ->all();
+
+                        return Penugasan::query()
+                            ->with(['pegawai:nip,nama', 'mitra:id_sobat,nama_1', 'suratTugas:id,nomor_surat_tugas', 'kegiatan:id,nama'])
+                            ->whereIn('kegiatan_id', $kegIds)
+                            ->orderByDesc('tgl_mulai_tugas')
+                            ->limit(250)
+                            ->get()
+                            ->mapWithKeys(static function (Penugasan $p) use ($otherLinks): array {
+                                $nama = $p->mitra->nama_1 ?? $p->pegawai->nama ?? '-';
+                                $st = $p->suratTugas->nomor_surat_tugas ?? "ST#{$p->id}";
+                                $tgl = TanggalIndonesiaHelper::range($p->tgl_mulai_tugas, $p->tgl_akhir_tugas);
+                                $warn = isset($otherLinks[$p->id]) ? " [SUDAH DI FP {$otherLinks[$p->id]}]" : '';
+
+                                return [$p->id => "{$st} — {$nama} ({$tgl}) · ".($p->kegiatan->nama ?? '').$warn];
+                            })->all();
+                    })
+                    ->helperText('Label [SUDAH DI FP ...] menandai ST yang sudah terikat ke FP lain supaya tidak terjadi pembayaran ganda.')
+                    ->columnSpanFull(),
+            ])
+            ->action(function (array $data): void {
+                $pengajuan = Pengajuan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->findOrFail((int) ($data['pengajuan_id'] ?? 0));
+
+                $ids = array_values(array_unique(array_map('intval', is_array($data['penugasan_ids'] ?? null) ? $data['penugasan_ids'] : [])));
+                $pengajuan->penugasans()->sync($ids);
+                $pengajuan->forceFill([
+                    'nomor_bukti_kuitansi' => trim((string) ($data['nomor_bukti_kuitansi'] ?? '')) !== ''
+                        ? trim((string) $data['nomor_bukti_kuitansi'])
+                        : null,
+                ])->save();
+
+                $this->refreshProgress();
+
+                Notification::make()
+                    ->success()
+                    ->title('Batch ST berhasil diperbarui')
+                    ->body(count($ids)." ST tertaut ke FP {$pengajuan->nomor_form_pembayaran}. AK, Nominatif & Kuitansi kini spesifik per FP ini.")
                     ->send();
             });
     }

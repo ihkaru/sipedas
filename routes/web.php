@@ -92,6 +92,14 @@ Route::middleware('auth')->group(function () {
         ->name('keuangan.perincian-biaya.penugasan');
     Route::get('/keuangan/dpr/penugasan/{penugasan}', [KeuanganDocumentController::class, 'dprPenugasan'])
         ->name('keuangan.dpr.penugasan');
+    Route::get('/keuangan/analisis-kebutuhan/pengajuan/{pengajuan}', [KeuanganDocumentController::class, 'analisisKebutuhanPengajuan'])
+        ->name('keuangan.analisis-kebutuhan.pengajuan');
+    Route::get('/keuangan/nominatif/pengajuan/{pengajuan}', [KeuanganDocumentController::class, 'nominatifPengajuan'])
+        ->name('keuangan.nominatif.pengajuan');
+    Route::get('/keuangan/kuitansi/pengajuan/{pengajuan}', [KeuanganDocumentController::class, 'kuitansiPengajuan'])
+        ->name('keuangan.kuitansi.pengajuan');
+    Route::get('/keuangan/kuitansi/penugasan/{penugasan}', [KeuanganDocumentController::class, 'kuitansiPenugasan'])
+        ->name('keuangan.kuitansi.penugasan');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');

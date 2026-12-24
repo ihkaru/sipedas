@@ -6,6 +6,10 @@
         $honors = $progress['honors'] ?? [];
         $subKegiatans = $progress['sub_kegiatans'] ?? [];
         $cases = $progress['pengajuan_by_case'] ?? [];
+        $pengajuansList = $progress['pengajuans_list'] ?? [];
+        $kakDrift = $progress['kak_drift'] ?? [];
+        $kakRevisions = $progress['kak_revisions'] ?? [];
+        $kakRevisionsCount = (int) ($progress['kak_revisions_count'] ?? 0);
 
         $badgeClass = static fn (string $status): string => match ($status) {
             'done' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -20,6 +24,44 @@
     @endphp
 
     <div class="space-y-6">
+        {{-- Peringatan Revisi POK / Sinkronisasi Backoffice --}}
+        @if(! empty($kakDrift['has_drift']))
+            <div class="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/40">
+                <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <div class="text-sm font-bold text-amber-900 dark:text-amber-200">
+                            Terdeteksi Revisi POK pada {{ $kakDrift['changed_count'] ?? 0 }} baris setelah KAK dibuat
+                        </div>
+                        <p class="mt-0.5 text-xs text-amber-800 dark:text-amber-300">
+                            KAK saat ini merujuk snapshot {{ $kakDrift['saved_as_of'] ?? '-' }}, sedangkan POK terbaru as-of {{ $kakDrift['latest_as_of'] ?? '-' }}.
+                            Versi KAK lama akan otomatis diarsipkan saat diperbarui.
+                        </p>
+                        @if(! empty($kakDrift['changes']))
+                            <ul class="mt-2 list-disc space-y-0.5 pl-4 text-xs text-amber-900 dark:text-amber-200">
+                                @foreach(array_slice($kakDrift['changes'], 0, 4) as $chg)
+                                    <li><strong>[{{ $chg['kode_akun'] }}]</strong> {{ $chg['uraian'] }} &mdash; {{ implode(', ', $chg['fields']) }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <x-filament::button tag="a" size="sm" color="gray" outlined href="{{ $links['integrasi_manmit'] ?? '#' }}">
+                            1. Sinkronkan POK
+                        </x-filament::button>
+                        <x-filament::button size="sm" color="warning" wire:click="mountAction('refresh_pok_kak')">
+                            2. Perbarui KAK (Arsipkan Lama)
+                        </x-filament::button>
+                    </div>
+                </div>
+            </div>
+        @elseif(! empty($kakDrift['sync_is_stale']))
+            <div class="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
+                Data snapshot POK Backoffice terakhir lebih dari 7 hari (atau belum tersedia).
+                <a href="{{ $links['integrasi_manmit'] ?? '#' }}" class="font-semibold underline">Sinkronkan POK Backoffice terlebih dahulu</a>
+                bila ada revisi DIPA sebelum menyusun/mencetak ulang KAK.
+            </div>
+        @endif
+
         {{-- Ringkasan Eksekutif (angka jujur & terpisah antara Tahap vs Pencairan) --}}
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
@@ -245,5 +287,80 @@
                 </table>
             </div>
         </x-filament::section>
+
+        {{-- Daftar Pengajuan (FP BOS) per Batch — Cetak Dokumen 1:1 per FP --}}
+        @if(! empty($pengajuansList))
+            <x-filament::section
+                heading="Dokumen per Pengajuan FP BOS ({{ count($pengajuansList) }} FP)"
+                description="Satu survei bisa memiliki banyak FP (lintas bulan / kasus / batch ST). Klik Kelola ST agar AK, Nominatif & Kuitansi hanya memuat penerima pada FP tersebut."
+            >
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-gray-200 uppercase tracking-wide text-gray-500 dark:border-gray-800">
+                            <tr>
+                                <th class="py-2 pr-2">No. FP / FA</th>
+                                <th class="px-2 py-2">Uraian</th>
+                                <th class="px-2 py-2 text-right">Nilai (Rp)</th>
+                                <th class="px-2 py-2 text-center">ST Batch</th>
+                                <th class="px-2 py-2 text-center">Status</th>
+                                <th class="py-2 pl-2 text-right">Cetak / Kelola</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @foreach($pengajuansList as $fp)
+                                <tr>
+                                    <td class="py-2 pr-2 whitespace-nowrap">
+                                        <div class="font-semibold text-gray-900 dark:text-white">FP {{ $fp['nomor_fp'] }}</div>
+                                        <div class="text-[11px] text-gray-500">FA {{ $fp['nomor_fa'] }}</div>
+                                    </td>
+                                    <td class="px-2 py-2 text-gray-700 dark:text-gray-300">{{ $fp['uraian'] }}</td>
+                                    <td class="px-2 py-2 text-right font-medium tabular-nums">{{ number_format($fp['nominal'], 0, ',', '.') }}</td>
+                                    <td class="px-2 py-2 text-center tabular-nums">
+                                        <span class="rounded-full px-2 py-0.5 text-[11px] font-medium {{ $fp['penugasans_count'] > 0 ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400' }}">
+                                            {{ $fp['penugasans_count'] }} ST
+                                        </span>
+                                    </td>
+                                    <td class="px-2 py-2 text-center whitespace-nowrap">
+                                        <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $fp['bucket'] === 'cair' ? 'bg-emerald-100 text-emerald-800' : ($fp['bucket'] === 'bendahara' ? 'bg-blue-100 text-blue-800' : ($fp['bucket'] === 'ppspm' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')) }}">
+                                            {{ $fp['status_label'] }}
+                                        </span>
+                                    </td>
+                                    <td class="py-2 pl-2 text-right whitespace-nowrap">
+                                        <div class="inline-flex flex-wrap justify-end gap-2">
+                                            <button type="button" wire:click="mountAction('kelola_batch_fp', { pengajuan_id: {{ $fp['id'] }} })" class="font-semibold text-indigo-600 hover:underline">Kelola ST</button>
+                                            <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
+                                            <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-600 hover:underline">Nominatif</a>
+                                            <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-600 hover:underline">Kuitansi</a>
+                                            @if(! empty($fp['gdrive_url']))
+                                                <a href="{{ $fp['gdrive_url'] }}" target="_blank" class="text-primary-600 hover:underline">GDrive</a>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-filament::section>
+        @endif
+
+        {{-- Arsip Riwayat Revisi KAK (tampil bila sudah pernah diperbarui) --}}
+        @if($kakRevisionsCount > 0)
+            <x-filament::section heading="Riwayat Revisi KAK ({{ $kakRevisionsCount }} versi arsip)" collapsible collapsed>
+                <div class="divide-y divide-gray-100 text-xs dark:divide-gray-800">
+                    @foreach($kakRevisions as $rev)
+                        <div class="flex flex-wrap items-center justify-between gap-2 py-2">
+                            <div>
+                                <span class="font-semibold text-gray-900 dark:text-white">Versi {{ $rev['version'] }}</span>
+                                <span class="text-gray-500">&middot; {{ $rev['reason'] }} &middot; POK as-of {{ $rev['as_of'] }}</span>
+                            </div>
+                            <div class="tabular-nums text-gray-600 dark:text-gray-300">
+                                Rp {{ number_format($rev['total_pagu'], 0, ',', '.') }} &middot; Diarsipkan {{ $rev['created_at'] }}
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </x-filament::section>
+        @endif
     </div>
 </x-filament-panels::page>
