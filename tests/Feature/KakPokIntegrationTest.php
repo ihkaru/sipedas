@@ -219,4 +219,186 @@ class KakPokIntegrationTest extends TestCase
         $this->assertStringContainsString('Rp 6.466.000', $refHtml);
         $this->assertStringContainsString('23 Desember 2026', $refHtml);
     }
+
+    public function test_suggestions_rank_by_frequency_block_status_and_multi_year_selection(): void
+    {
+        $snap2026 = $this->seedSnapshotAndItems();
+        // Tambah item triwulanan & item terblokir penuh di 2026
+        BackofficePokItem::create([
+            'snapshot_id' => $snap2026->id,
+            'item_key' => BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 6'),
+            'kode_pok' => 'GG 2904 BMA 006 005 A 521213 6',
+            'kode_akun' => '521213',
+            'uraian' => 'honor petugas pendataan lapangan survei imk triwulanan',
+            'volume_label' => '158 DOK',
+            'harga_satuan' => 53000,
+            'pagu' => 8374000,
+            'sisa' => 8374000,
+        ]);
+        BackofficePokItem::create([
+            'snapshot_id' => $snap2026->id,
+            'item_key' => BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 99'),
+            'kode_pok' => 'GG 2904 BMA 006 005 A 521213 99',
+            'kode_akun' => '521213',
+            'uraian' => 'honor petugas pendataan lapangan survei imk tahunan (cadangan)',
+            'volume_label' => '10 DOK',
+            'harga_satuan' => 53000,
+            'pagu' => 530000,
+            'self_blocking' => 530000,
+            'sisa' => 0,
+        ]);
+
+        // Tambah snapshot TA 2027 untuk menguji kegiatan lintas tahun (SPKRT 2027)
+        $snap2027 = BackofficePokSnapshot::create([
+            'tahun' => 2027,
+            'as_of_date' => '2027-01-05',
+            'satker_kode' => '6104',
+            'satker_nama' => 'BPS Kabupaten Mempawah',
+            'judul' => 'POK TA 2027',
+            'payload_hash' => hash('sha256', 'snap-2027'),
+            'total_pagu' => 5_000_000,
+            'total_sisa' => 5_000_000,
+            'items_count' => 1,
+            'is_latest' => true,
+            'synced_at' => now(),
+        ]);
+        $key2027 = BackofficePokItem::buildItemKey('GG 2904 BMA 099 005 A 521213 1');
+        BackofficePokItem::create([
+            'snapshot_id' => $snap2027->id,
+            'item_key' => $key2027,
+            'kode_pok' => 'GG 2904 BMA 099 005 A 521213 1',
+            'kode_ro' => '099',
+            'kode_komponen' => '005',
+            'kode_subkomponen' => 'A',
+            'kode_akun' => '521213',
+            'uraian' => 'honor petugas pendataan lapangan spkrt tahunan 2027',
+            'volume_label' => '50 DOK',
+            'harga_satuan' => 100000,
+            'pagu' => 5000000,
+            'sisa' => 5000000,
+        ]);
+
+        $svc = app(KakPokContextService::class);
+
+        $imkTahunan = KegiatanManmit::create([
+            'id' => 'IMK26-UJI',
+            'nama' => '(IMK26-UJI) Survei IMK 2026',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+
+        $suggested = $svc->suggestItemKeys($imkTahunan, $snap2026);
+        $this->assertSame([BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 5')], $suggested);
+        $this->assertSame([2027, 2026], $svc->availableYears());
+
+        // Kegiatan lintas tahun: SPKRT 2027 mulai Des 2026 s.d. Jun 2027
+        $spkrt = KegiatanManmit::create([
+            'id' => 'SPKRT27',
+            'nama' => '(SPKRT27) Survei SPKRT 2027',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-11-01',
+            'tgl_akhir_pelaksanaan' => '2027-06-30',
+        ]);
+        $this->assertTrue($svc->isMultiYear($spkrt));
+        $this->assertSame(2026, $svc->defaultPokYear($spkrt, '2026-12-20'));
+        $this->assertSame(2027, $svc->defaultPokYear($spkrt, '2027-01-10'));
+
+        $kakSvc = app(KakDanAnalisisService::class);
+        $saved2026 = $kakSvc->saveManualKak($spkrt, [
+            'pok_tahun' => 2026,
+            'pok_item_keys' => [BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 5')],
+            'tanggal_pengesahan' => '2026-12-20',
+            'latar_belakang' => 'Persiapan dan pelatihan SPKRT.',
+            'maksud_tujuan' => 'Menyiapkan petugas.',
+            'keluaran' => 'Petugas terlatih.',
+            'sasaran' => 'Mitra.',
+            'jadwal_pelaksanaan' => 'Nov-Des 2026',
+        ]);
+        $this->assertSame(2026, $saved2026['pok_snapshot']['tahun']);
+        // Drift harus membandingkan terhadap TA 2026 yang tersimpan (bukan lompat ke 2027!)
+        $drift = $svc->detectRevisionDrift($spkrt->fresh());
+        $this->assertFalse($drift['has_drift']);
+        $this->assertSame($snap2026->id, $drift['latest_snapshot_id']);
+    }
+
+    public function test_drift_detection_handles_self_blocking_zero_pagu_and_split_replacement(): void
+    {
+        $snap1 = $this->seedSnapshotAndItems();
+        $key5 = BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 5');
+        $key2 = BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 524113 2');
+
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-DRIFT',
+            'nama' => '(IMK26-DRIFT) Survei IMK 2026',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+
+        app(KakDanAnalisisService::class)->saveManualKak($manmit, [
+            'pok_tahun' => 2026,
+            'pok_item_keys' => [$key5, $key2],
+            'latar_belakang' => 'Awal.',
+            'maksud_tujuan' => 'Tujuan.',
+            'keluaran' => 'Keluaran.',
+            'sasaran' => 'Sasaran.',
+            'jadwal_pelaksanaan' => '2026',
+        ]);
+
+        // Snapshot revisi baru: key5 dipecah/diganti nomor urut baru di RO.Komp.Sub.Akun sama,
+        // sedangkan key2 kena self_blocking!
+        $snap1->update(['is_latest' => false]);
+        $snap2 = BackofficePokSnapshot::create([
+            'tahun' => 2026,
+            'as_of_date' => '2026-12-24',
+            'satker_kode' => '6104',
+            'satker_nama' => 'BPS Kabupaten Mempawah',
+            'judul' => 'POK TA 2026 Rev 2',
+            'payload_hash' => hash('sha256', 'snap-rev2'),
+            'total_pagu' => 8_166_000,
+            'total_sisa' => 1_000_000,
+            'items_count' => 2,
+            'is_latest' => true,
+            'synced_at' => now(),
+        ]);
+
+        // key5 hilang, diganti 2 rincian pecahan pada prefix 006.005.A.521213
+        BackofficePokItem::create([
+            'snapshot_id' => $snap2->id,
+            'item_key' => BackofficePokItem::buildItemKey('GG 2904 BMA 006 005 A 521213 5A'),
+            'kode_pok' => 'GG 2904 BMA 006 005 A 521213 5A',
+            'kode_ro' => '006',
+            'kode_komponen' => '005',
+            'kode_subkomponen' => 'A',
+            'kode_akun' => '521213',
+            'uraian' => 'honor pendataan imk tahunan termin 1',
+            'pagu' => 3233000,
+            'sisa' => 3233000,
+        ]);
+        // key2 tetap ada tapi diblokir Rp 700.000
+        BackofficePokItem::create([
+            'snapshot_id' => $snap2->id,
+            'item_key' => $key2,
+            'kode_pok' => 'GG 2904 BMA 006 005 A 524113 2',
+            'kode_akun' => '524113',
+            'uraian' => 'transport lokal supervisi survei lain',
+            'volume_label' => '10 OT',
+            'harga_satuan' => 170000,
+            'pagu' => 1700000,
+            'self_blocking' => 700000,
+            'sisa' => 1000000,
+        ]);
+
+        $drift = app(KakPokContextService::class)->detectRevisionDrift($manmit->fresh());
+        $this->assertTrue($drift['has_drift']);
+        $this->assertSame(2, $drift['changed_count']);
+
+        $allFieldsText = implode(' | ', array_merge(...array_column($drift['changes'], 'fields')));
+        $this->assertStringContainsString('pengganti/pecahan/gabungan', $allFieldsText);
+        $this->assertStringContainsString('blokir/self-blocking bertambah', $allFieldsText);
+    }
 }

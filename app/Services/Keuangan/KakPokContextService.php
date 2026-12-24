@@ -83,13 +83,80 @@ class KakPokContextService
     }
 
     /**
-     * Sarankan item_key POK aktif (pagu > 0) yang cocok dengan nama/kode rangkaian.
+     * Daftar tahun anggaran snapshot POK yang tersedia (terbaru lebih dulu).
+     *
+     * @return list<int>
+     */
+    public function availableYears(): array
+    {
+        return BackofficePokSnapshot::query()
+            ->where('is_latest', true)
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun')
+            ->map(static fn ($y): int => (int) $y)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Deteksi apakah rentang pelaksanaan kegiatan melintasi lebih dari 1 Tahun Anggaran.
+     */
+    public function isMultiYear(KegiatanManmit $manmit): bool
+    {
+        if (empty($manmit->tgl_mulai_pelaksanaan) || empty($manmit->tgl_akhir_pelaksanaan)) {
+            return false;
+        }
+
+        $start = strtotime((string) $manmit->tgl_mulai_pelaksanaan);
+        $end = strtotime((string) $manmit->tgl_akhir_pelaksanaan);
+        if ($start === false || $end === false) {
+            return false;
+        }
+
+        return date('Y', $start) !== date('Y', $end);
+    }
+
+    /**
+     * Tentukan TA POK default secara deterministik:
+     * 1. TA yang sudah tersimpan pada KAK (tidak boleh berpindah TA diam-diam).
+     * 2. Tahun tanggal pengesahan KAK (bila snapshot TA tersebut tersedia).
+     * 3. Tahun dari rentang/nama kegiatan.
+     *
+     * @param  array<string, mixed>|null  $savedSnapshot
+     */
+    public function defaultPokYear(KegiatanManmit $manmit, ?string $tanggalPengesahan = null, ?array $savedSnapshot = null): ?int
+    {
+        if (isset($savedSnapshot['tahun']) && (int) $savedSnapshot['tahun'] > 2000) {
+            return (int) $savedSnapshot['tahun'];
+        }
+
+        if ($tanggalPengesahan !== null && trim($tanggalPengesahan) !== '') {
+            $ts = strtotime($tanggalPengesahan);
+            if ($ts !== false) {
+                $pengesahanYear = (int) date('Y', $ts);
+                if (BackofficePokSnapshot::query()->where('is_latest', true)->where('tahun', $pengesahanYear)->exists()) {
+                    return $pengesahanYear;
+                }
+            }
+        }
+
+        return $this->yearFromManmit($manmit);
+    }
+
+    /**
+     * Sarankan item_key POK aktif yang relevan dengan nama, frekuensi, ketersediaan sisa/blokir,
+     * serta Tahun Anggaran (TA) snapshot yang dipilih / tanggal pengesahan KAK.
      *
      * @return list<string>
      */
-    public function suggestItemKeys(KegiatanManmit $manmit, ?BackofficePokSnapshot $snapshot = null, int $limit = 10): array
-    {
-        $snap = $snapshot ?? $this->latestSnapshot($this->yearFromManmit($manmit));
+    public function suggestItemKeys(
+        KegiatanManmit $manmit,
+        ?BackofficePokSnapshot $snapshot = null,
+        int $limit = 10,
+        ?string $tanggalPengesahan = null
+    ): array {
+        $snap = $snapshot ?? $this->latestSnapshot($this->defaultPokYear($manmit, $tanggalPengesahan));
         if ($snap === null) {
             return [];
         }
@@ -99,7 +166,7 @@ class KakPokContextService
             return [];
         }
 
-        $items = BackofficePokItem::query()
+        $candidates = BackofficePokItem::query()
             ->where('snapshot_id', $snap->id)
             ->where('pagu', '>', 0)
             ->where(function ($q) use ($keywords): void {
@@ -112,11 +179,89 @@ class KakPokContextService
                 }
             })
             ->orderBy('kode_pok')
-            ->limit($limit)
-            ->pluck('item_key')
-            ->all();
+            ->limit(60)
+            ->get();
 
-        return array_values(array_map('strval', $items));
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+
+        $frek = strtoupper(trim((string) $manmit->frekuensi_kegiatan));
+        $namaUpper = strtoupper(trim((string) $manmit->nama));
+        $wantsListing = str_contains($namaUpper, 'LISTING') || str_contains($namaUpper, 'PEMUTAKHIRAN');
+        $primaryKw = $keywords[0] ?? '';
+
+        $scored = $candidates->map(function (BackofficePokItem $item) use ($frek, $wantsListing, $primaryKw): array {
+            $uraianUpper = strtoupper(trim((string) $item->uraian));
+            $score = 0;
+
+            if ($primaryKw !== '' && str_contains($uraianUpper, $primaryKw)) {
+                $score += 10;
+            }
+
+            $isTahunan = str_contains($uraianUpper, 'TAHUNAN');
+            $isTriwulan = preg_match('/\b(TRIWULAN|TRIWULANAN|TW\s*[1-4]|TW\s*(?:IV|III|II|I))\b/', $uraianUpper) === 1;
+            $isBulanan = str_contains($uraianUpper, 'BULANAN');
+            $isSubround = preg_match('/\b(SUBROUND|SR\s*[1-3])\b/', $uraianUpper) === 1;
+
+            if ($frek === 'TAHUNAN') {
+                if ($isTahunan) {
+                    $score += 20;
+                }
+                if ($isTriwulan || $isBulanan || $isSubround) {
+                    $score -= 18;
+                }
+            } elseif ($frek === 'TRIWULANAN') {
+                if ($isTriwulan) {
+                    $score += 20;
+                }
+                if ($isTahunan) {
+                    $score -= 15;
+                }
+            } elseif ($frek === 'BULANAN') {
+                if ($isBulanan) {
+                    $score += 20;
+                }
+                if ($isTahunan || $isTriwulan) {
+                    $score -= 15;
+                }
+            } elseif ($frek === 'SUBROUND') {
+                if ($isSubround) {
+                    $score += 20;
+                }
+                if ($isTahunan) {
+                    $score -= 15;
+                }
+            }
+
+            if (str_contains($uraianUpper, 'LISTING') && ! $wantsListing) {
+                $score -= 6;
+            }
+
+            $pagu = (float) $item->pagu;
+            $blocked = (float) $item->self_blocking;
+            $sisa = (float) $item->sisa;
+
+            if ($blocked >= $pagu && $pagu > 0) {
+                return ['item' => $item, 'score' => -100];
+            }
+
+            if ($sisa > 0) {
+                $score += 8;
+            }
+
+            return ['item' => $item, 'score' => $score];
+        });
+
+        $positive = $scored->filter(static fn (array $row): bool => $row['score'] > 0);
+        $pool = $positive->isNotEmpty() ? $positive : $scored->filter(static fn (array $row): bool => $row['score'] >= 0);
+
+        return $pool
+            ->sortByDesc(static fn (array $row): array => [$row['score'], (float) $row['item']->sisa, -strcmp((string) $row['item']->kode_pok, '')])
+            ->take($limit)
+            ->map(static fn (array $row): string => (string) $row['item']->item_key)
+            ->values()
+            ->all();
     }
 
     /**
@@ -146,6 +291,7 @@ class KakPokContextService
             'uraian',
             'volume_label',
             'pagu',
+            'self_blocking',
             'sisa',
         ])->mapWithKeys(static function (BackofficePokItem $item): array {
             $uraian = mb_strimwidth(trim((string) $item->uraian), 0, 72, '...');
@@ -153,9 +299,11 @@ class KakPokContextService
             $pagu = number_format((float) $item->pagu, 0, ',', '.');
             $sisa = number_format((float) $item->sisa, 0, ',', '.');
             $volText = $vol !== '' ? " · {$vol}" : '';
+            $blocked = (float) $item->self_blocking;
+            $blockText = $blocked > 0 ? ' [BLOKIR Rp '.number_format($blocked, 0, ',', '.').']' : '';
 
             return [
-                $item->item_key => "[{$item->kode_akun} · RO {$item->kode_ro}.{$item->kode_komponen}] {$uraian}{$volText} · Pagu Rp {$pagu} (Sisa Rp {$sisa})",
+                $item->item_key => "[{$item->kode_akun} · RO {$item->kode_ro}.{$item->kode_komponen}] {$uraian}{$volText}{$blockText} · Pagu Rp {$pagu} (Sisa Rp {$sisa})",
             ];
         })->all();
     }
@@ -258,6 +406,7 @@ class KakPokContextService
                 'harga_satuan' => (float) $row->harga_satuan,
                 'pagu_awal' => $row->pagu_awal !== null ? (float) $row->pagu_awal : null,
                 'pagu' => $pagu,
+                'self_blocking' => (float) $row->self_blocking,
                 'realisasi' => $realisasi,
                 'sisa' => $sisa,
             ];
@@ -539,7 +688,9 @@ class KakPokContextService
         $kak = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
         $savedItems = is_array($kak['pok_items'] ?? null) ? $kak['pok_items'] : [];
         $savedSnap = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : [];
-        $latestSnap = $this->latestSnapshot($this->yearFromManmit($manmit));
+        // Bandingkan terhadap TA snapshot yang tersimpan pada KAK (bukan menebak ulang dari tgl_mulai)
+        $targetYear = $this->defaultPokYear($manmit, $kak['tanggal_pengesahan'] ?? null, $savedSnap);
+        $latestSnap = $this->latestSnapshot($targetYear);
 
         $syncIsStale = $latestSnap === null
             || $latestSnap->synced_at === null
@@ -571,6 +722,9 @@ class KakPokContextService
             ->get()
             ->keyBy('item_key');
 
+        $allLatestByPrefix = null;
+        $savedKeySet = array_flip($keys);
+
         $changes = [];
         foreach ($savedItems as $old) {
             $key = trim((string) ($old['item_key'] ?? ''));
@@ -582,17 +736,67 @@ class KakPokContextService
             $new = $latestMap->get($key);
 
             if ($new === null) {
-                $changes[] = ['kode_akun' => $kodeAkun, 'uraian' => $uraian, 'fields' => ['baris dihapus di POK terbaru']];
+                if ($allLatestByPrefix === null) {
+                    $allLatestByPrefix = BackofficePokItem::query()
+                        ->where('snapshot_id', $latestSnap->id)
+                        ->get(['item_key', 'kode_ro', 'kode_komponen', 'kode_subkomponen', 'kode_akun', 'uraian', 'pagu'])
+                        ->groupBy(static fn (BackofficePokItem $it): string => implode('.', [
+                            trim((string) $it->kode_ro),
+                            trim((string) $it->kode_komponen),
+                            trim((string) $it->kode_subkomponen),
+                            trim((string) $it->kode_akun),
+                        ]));
+                }
+
+                $prefix = implode('.', [
+                    trim((string) ($old['kode_ro'] ?? '')),
+                    trim((string) ($old['kode_komponen'] ?? '')),
+                    trim((string) ($old['kode_subkomponen'] ?? '')),
+                    trim((string) ($old['kode_akun'] ?? '')),
+                ]);
+
+                $replacements = ($allLatestByPrefix->get($prefix) ?? collect())
+                    ->filter(static fn (BackofficePokItem $it): bool => ! isset($savedKeySet[$it->item_key]) && (float) $it->pagu > 0)
+                    ->values();
+
+                if ($replacements->isNotEmpty()) {
+                    $sample = mb_strimwidth(trim((string) $replacements->first()->uraian), 0, 48, '...');
+                    $cnt = $replacements->count();
+                    $changes[] = [
+                        'kode_akun' => $kodeAkun,
+                        'uraian' => $uraian,
+                        'fields' => ["baris hilang — terdeteksi {$cnt} rincian pengganti/pecahan/gabungan pada akun yang sama (mis. \"{$sample}\")"],
+                    ];
+                } else {
+                    $changes[] = ['kode_akun' => $kodeAkun, 'uraian' => $uraian, 'fields' => ['baris dihapus di POK terbaru']];
+                }
 
                 continue;
             }
 
             $fields = [];
-            if (abs((float) ($old['pagu'] ?? 0) - (float) $new->pagu) >= 0.01) {
-                $fields[] = 'pagu (Rp '.number_format((float) ($old['pagu'] ?? 0), 0, ',', '.').' → Rp '.number_format((float) $new->pagu, 0, ',', '.').')';
+            $oldPagu = (float) ($old['pagu'] ?? 0);
+            $newPagu = (float) $new->pagu;
+            if (abs($oldPagu - $newPagu) >= 0.01) {
+                $fields[] = $newPagu <= 0.0 && $oldPagu > 0.0
+                    ? 'pagu menjadi Rp 0 (dibatalkan/digeser)'
+                    : 'pagu (Rp '.number_format($oldPagu, 0, ',', '.').' → Rp '.number_format($newPagu, 0, ',', '.').')';
             }
+
+            if (array_key_exists('self_blocking', $old)) {
+                $oldBlock = (float) ($old['self_blocking'] ?? 0);
+                $newBlock = (float) $new->self_blocking;
+                if (abs($oldBlock - $newBlock) >= 0.01) {
+                    $fields[] = $newBlock > $oldBlock
+                        ? 'blokir/self-blocking bertambah (Rp '.number_format($oldBlock, 0, ',', '.').' → Rp '.number_format($newBlock, 0, ',', '.').')'
+                        : 'blokir/self-blocking dibuka/berkurang (Rp '.number_format($oldBlock, 0, ',', '.').' → Rp '.number_format($newBlock, 0, ',', '.').')';
+                }
+            } elseif ((float) $new->self_blocking > 0.01) {
+                $fields[] = 'terdapat blokir/self-blocking Rp '.number_format((float) $new->self_blocking, 0, ',', '.');
+            }
+
             if (abs((float) ($old['harga_satuan'] ?? 0) - (float) $new->harga_satuan) >= 0.01) {
-                $fields[] = 'harga satuan';
+                $fields[] = 'harga satuan (Rp '.number_format((float) ($old['harga_satuan'] ?? 0), 0, ',', '.').' → Rp '.number_format((float) $new->harga_satuan, 0, ',', '.').')';
             }
             if (trim((string) ($old['volume_label'] ?? '')) !== '' && trim((string) $new->volume_label) !== ''
                 && strtoupper(trim((string) ($old['volume_label'] ?? ''))) !== strtoupper(trim((string) $new->volume_label))) {

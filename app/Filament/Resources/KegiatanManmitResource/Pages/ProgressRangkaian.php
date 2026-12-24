@@ -90,13 +90,16 @@ class ProgressRangkaian extends Page
                 $pokCtx = app(KakPokContextService::class);
                 $existing = is_array($this->record->kak_induk_json) ? $this->record->kak_induk_json : [];
                 $savedKeys = is_array($existing['pok_item_keys'] ?? null) ? $existing['pok_item_keys'] : [];
-                $snapshot = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+                $savedSnap = is_array($existing['pok_snapshot'] ?? null) ? $existing['pok_snapshot'] : null;
+                $tanggalPengesahan = (string) ($existing['tanggal_pengesahan'] ?? now()->toDateString());
+                $defaultYear = $pokCtx->defaultPokYear($this->record, $tanggalPengesahan, $savedSnap);
                 $initialKeys = $savedKeys;
 
                 $form->fill([
+                    'pok_tahun' => $defaultYear,
                     'include_zero_pagu' => false,
                     'pok_item_keys' => $initialKeys,
-                    'tanggal_pengesahan' => (string) ($existing['tanggal_pengesahan'] ?? now()->toDateString()),
+                    'tanggal_pengesahan' => $tanggalPengesahan,
                     'pj_nip' => (string) ($existing['pj_nip'] ?? ($this->record->kegiatans()->whereNotNull('pj_kegiatan_id')->value('pj_kegiatan_id') ?? '')),
                     'lokasi_kegiatan' => (string) ($existing['lokasi_kegiatan'] ?? config('satker.kabkot', 'Kabupaten Mempawah')),
                     'dasar_hukum' => (string) ($existing['dasar_hukum'] ?? ''),
@@ -128,15 +131,16 @@ class ProgressRangkaian extends Page
                             ->label('Isi Saran Otomatis')
                             ->icon('heroicon-o-light-bulb')
                             ->color('gray')
-                            ->action(function (Set $set): void {
+                            ->action(function (Get $get, Set $set): void {
                                 $pokCtx = app(KakPokContextService::class);
-                                $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
-                                $suggested = $pokCtx->suggestItemKeys($this->record, $snap);
+                                $chosenYear = $get('pok_tahun') ? (int) $get('pok_tahun') : $pokCtx->defaultPokYear($this->record, $get('tanggal_pengesahan'));
+                                $snap = $pokCtx->latestSnapshot($chosenYear);
+                                $suggested = $pokCtx->suggestItemKeys($this->record, $snap, 10, $get('tanggal_pengesahan'));
 
                                 if ($suggested === []) {
                                     Notification::make()
                                         ->warning()
-                                        ->title('Tidak ada saran otomatis')
+                                        ->title('Tidak ada saran otomatis untuk TA '.($chosenYear ?? '-'))
                                         ->body('Silakan cari dan pilih baris POK secara manual menggunakan kata kunci akun atau nama kegiatan.')
                                         ->send();
 
@@ -146,8 +150,8 @@ class ProgressRangkaian extends Page
                                 $set('pok_item_keys', $suggested);
                                 Notification::make()
                                     ->warning()
-                                    ->title(count($suggested).' saran baris POK diisi')
-                                    ->body('Wajib periksa ulang satu per satu — bedakan Tahunan vs Triwulanan, Listing vs Pendataan, serta pastikan sisa pagu relevan.')
+                                    ->title(count($suggested).' saran baris POK TA '.($snap !== null ? $snap->tahun : $chosenYear).' diisi')
+                                    ->body('Saran sudah disaring menurut TA, frekuensi kegiatan, dan status blokir/sisa. Tetap periksa ulang satu per satu sebelum menyimpan.')
                                     ->send();
                             }),
                         Action::make('kosongkan_pok')
@@ -160,11 +164,36 @@ class ProgressRangkaian extends Page
                     ])
                     ->columns(2)
                     ->schema([
+                        Select::make('pok_tahun')
+                            ->label('Tahun Anggaran (TA) POK')
+                            ->options(function (): array {
+                                $years = app(KakPokContextService::class)->availableYears();
+                                $opts = [];
+                                foreach ($years as $y) {
+                                    $opts[$y] = "TA {$y}";
+                                }
+
+                                return $opts;
+                            })
+                            ->live()
+                            ->afterStateUpdated(function (Set $set): void {
+                                // Cegah pencampuran baris POK antar tahun anggaran dalam 1 KAK.
+                                $set('pok_item_keys', []);
+                            })
+                            ->helperText(function (): string {
+                                $pokCtx = app(KakPokContextService::class);
+                                if ($pokCtx->isMultiYear($this->record)) {
+                                    return 'Kegiatan ini lintas tahun anggaran. Sesuai asas tahunan APBN, bendahara memisahkan KAK/SPJ per TA — pilih satu TA untuk KAK ini atau buat KegiatanManmit terpisah per TA.';
+                                }
+
+                                return 'Pilih TA snapshot POK. Mengganti TA otomatis mengosongkan pilihan baris agar tidak tercampur lintas tahun.';
+                            })
+                            ->placeholder('Belum ada snapshot POK'),
+
                         Toggle::make('include_zero_pagu')
                             ->label('Tampilkan juga item revisi berpagu Rp 0')
                             ->default(false)
-                            ->live()
-                            ->columnSpanFull(),
+                            ->live(),
 
                         Select::make('pok_item_keys')
                             ->label('Baris Rincian POK untuk Tabel G (Sumber Pembiayaan)')
@@ -172,7 +201,8 @@ class ProgressRangkaian extends Page
                             ->searchable()
                             ->options(function (Get $get): array {
                                 $pokCtx = app(KakPokContextService::class);
-                                $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
+                                $chosenYear = $get('pok_tahun') ? (int) $get('pok_tahun') : $pokCtx->defaultPokYear($this->record, $get('tanggal_pengesahan'));
+                                $snap = $pokCtx->latestSnapshot($chosenYear);
 
                                 return $pokCtx->itemOptions($snap, (bool) $get('include_zero_pagu'));
                             })
@@ -224,6 +254,7 @@ class ProgressRangkaian extends Page
                                     true,
                                     (string) ($get('konteks_tambahan') ?? ''),
                                     (string) ($get('lokasi_kegiatan') ?? ''),
+                                    $get('pok_tahun') ? (int) $get('pok_tahun') : null,
                                 );
 
                                 $set('latar_belakang', $draft['latar_belakang']);

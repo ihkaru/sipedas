@@ -29,7 +29,7 @@ class KakDanAnalisisService
     /**
      * Dapatkan atau buat draf KAK Induk 1x per KegiatanManmit (dengan AI opsional + POK deterministik).
      *
-     * @param  array{dasar_hukum?: string, pok_item_keys?: list<string>, konteks_tambahan?: string, lokasi_kegiatan?: string, tanggal_pengesahan?: string, pj_nip?: string}  $context
+     * @param  array{dasar_hukum?: string, pok_item_keys?: list<string>, pok_tahun?: int|null, konteks_tambahan?: string, lokasi_kegiatan?: string, tanggal_pengesahan?: string, pj_nip?: string}  $context
      * @return array<string, mixed>
      */
     public function ensureKakInduk(
@@ -48,11 +48,15 @@ class KakDanAnalisisService
         $lokasiKegiatan = trim((string) ($context['lokasi_kegiatan'] ?? ($existing['lokasi_kegiatan'] ?? '')));
         $tanggalPengesahan = trim((string) ($context['tanggal_pengesahan'] ?? ($existing['tanggal_pengesahan'] ?? '')));
         $pjNip = trim((string) ($context['pj_nip'] ?? ($existing['pj_nip'] ?? '')));
+        $savedSnap = is_array($existing['pok_snapshot'] ?? null) ? $existing['pok_snapshot'] : null;
+        $pokTahun = isset($context['pok_tahun']) && (int) $context['pok_tahun'] > 2000
+            ? (int) $context['pok_tahun']
+            : $this->pokContext->defaultPokYear($manmit, $tanggalPengesahan !== '' ? $tanggalPengesahan : null, $savedSnap);
         $itemKeys = isset($context['pok_item_keys']) && is_array($context['pok_item_keys'])
             ? $context['pok_item_keys']
             : (is_array($existing['pok_item_keys'] ?? null) ? $existing['pok_item_keys'] : []);
 
-        $draft = $this->generateDraft($manmit, $dasarHukum, $itemKeys, $useAi, $konteksTambahan, $lokasiKegiatan);
+        $draft = $this->generateDraft($manmit, $dasarHukum, $itemKeys, $useAi, $konteksTambahan, $lokasiKegiatan, $pokTahun);
         $draft['tanggal_pengesahan'] = $tanggalPengesahan;
         $draft['pj_nip'] = $pjNip;
 
@@ -77,8 +81,15 @@ class KakDanAnalisisService
         bool $useAi = true,
         string $konteksTambahan = '',
         string $lokasiKegiatan = '',
+        ?int $pokTahun = null,
     ): array {
-        $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+        $existingSnap = is_array($manmit->kak_induk_json['pok_snapshot'] ?? null)
+            ? $manmit->kak_induk_json['pok_snapshot']
+            : null;
+        $targetYear = ($pokTahun !== null && $pokTahun > 2000)
+            ? $pokTahun
+            : $this->pokContext->defaultPokYear($manmit, null, $existingSnap);
+        $snapshot = $this->pokContext->latestSnapshot($targetYear);
         $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
 
         $fallback = $this->deterministicKak($manmit, $dasarHukum, $pokSummary, $lokasiKegiatan);
@@ -124,7 +135,12 @@ class KakDanAnalisisService
         $tanggalPengesahan = trim((string) (TanggalIndonesiaHelper::isoDate($data['tanggal_pengesahan'] ?? null, '') ?? ''));
         $pjNip = trim((string) ($data['pj_nip'] ?? ''));
         $pokItemKeys = is_array($data['pok_item_keys'] ?? null) ? $data['pok_item_keys'] : [];
-        $snapshot = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+        $existing = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        $existingSnap = is_array($existing['pok_snapshot'] ?? null) ? $existing['pok_snapshot'] : null;
+        $pokTahun = isset($data['pok_tahun']) && (int) $data['pok_tahun'] > 2000
+            ? (int) $data['pok_tahun']
+            : $this->pokContext->defaultPokYear($manmit, $tanggalPengesahan !== '' ? $tanggalPengesahan : null, $existingSnap);
+        $snapshot = $this->pokContext->latestSnapshot($pokTahun);
         $pokSummary = $this->pokContext->resolveSelectedItems($pokItemKeys, $snapshot);
 
         $wasAi = (bool) ($data['sumber_ai'] ?? ($manmit->kak_induk_json['sumber_ai'] ?? false));
@@ -148,7 +164,6 @@ class KakDanAnalisisService
             ]
         );
 
-        $existing = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
         if ($existing !== [] && ! empty($existing['latar_belakang']) && $this->kakPayloadChanged($existing, $payload)) {
             $this->archiveKakRevision($manmit, $existing, (string) ($data['revision_reason'] ?? 'Pembaruan KAK / POK'));
         }
@@ -174,6 +189,9 @@ class KakDanAnalisisService
         }
 
         $existing['revision_reason'] = $reason ?? 'Sinkronisasi ulang snapshot POK Backoffice terbaru';
+        if (isset($existing['pok_snapshot']['tahun']) && (int) $existing['pok_snapshot']['tahun'] > 2000) {
+            $existing['pok_tahun'] = (int) $existing['pok_snapshot']['tahun'];
+        }
 
         return $this->saveManualKak($manmit, $existing);
     }
