@@ -130,7 +130,11 @@ async function runManmit(mode) {
     const s = res.data?.data?.stats || {};
     const dbg = res.debug || {};
     const srcInfo = scope.rangkaian
-      ? `\nSumber: list/1=${dbg.survei_list_1 ?? 0}, list/2=${dbg.survei_list_2 ?? 0}, discan=${dbg.survei_scanned ?? 0} survei`
+      ? `\nSumber: list/1=${dbg.survei_list_1 ?? 0}, list/2=${dbg.survei_list_2 ?? 0}, discan=${dbg.survei_scanned ?? 0} survei, keg_rows=${dbg.keg_rows_found ?? 0}` +
+        ((dbg.keg_errors ?? 0) > 0 ? `, err=${dbg.keg_errors}` : "") +
+        ((dbg.survei_list_1 ?? 0) === 0 && dbg.survei_list_1_keys ? `\n[debug list/1 keys: ${dbg.survei_list_1_keys}]` : "") +
+        (scope.include_inactive_surveys && (dbg.survei_list_2 ?? 0) === 0 && dbg.survei_list_2_keys ? `\n[debug list/2 keys: ${dbg.survei_list_2_keys}]` : "") +
+        (dbg.survei_list_1 > 0 && dbg.survei_scanned === 0 && dbg.survei_sample_keys ? `\n[debug survei item keys: ${dbg.survei_sample_keys}]` : "")
       : "";
     showResult(
       `${mode === "preview" ? "PREVIEW MANMIT" : "SYNC MANMIT SELESAI"}\n` +

@@ -8,7 +8,7 @@ importScripts("pok-proto.js");
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
 const BACKOFFICE_POK_URL = "https://backoffice.bps.go.id/v2020/api/bps.backoffice.anggaran.reportpok.ReportpokService/GetReportPOK";
-const EXT_VERSION = "2.1.0";
+const EXT_VERSION = "2.1.1";
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -140,6 +140,33 @@ function stripSensitiveMitraFields(row) {
   };
 }
 
+function extractArray(res, preferredKeys = []) {
+  if (Array.isArray(res)) return res;
+  if (!res || typeof res !== "object") return [];
+  for (const key of preferredKeys) {
+    if (Array.isArray(res[key])) return res[key];
+  }
+  if (Array.isArray(res.data)) return res.data;
+  if (res.data && typeof res.data === "object") {
+    for (const key of preferredKeys) {
+      if (Array.isArray(res.data[key])) return res.data[key];
+    }
+    for (const val of Object.values(res.data)) {
+      if (Array.isArray(val)) return val;
+    }
+  }
+  for (const val of Object.values(res)) {
+    if (Array.isArray(val)) return val;
+  }
+  return [];
+}
+
+function summarizeKeys(res) {
+  if (Array.isArray(res)) return `array(${res.length})`;
+  if (!res || typeof res !== "object") return typeof res;
+  return Object.keys(res).slice(0, 6).join(",");
+}
+
 function normalizeKegiatanItem(item, sourceEndpoint) {
   return {
     kd_survei: String(item?.kd_survei ?? "").trim(),
@@ -148,8 +175,14 @@ function normalizeKegiatanItem(item, sourceEndpoint) {
     nama_survei: String(item?.nama_survei ?? item?.kd_survei ?? "").trim(),
     tgl_mulai: item?.tgl_mulai || null,
     tgl_selesai: item?.tgl_selesai || null,
-    tgl_rek_mulai: item?.tgl_rek_mulai || null,
-    tgl_rek_selesai: item?.tgl_rek_selesai || null,
+    tgl_rek_mulai: item?.tgl_rek_mulai || item?.tgl_rekrutmen_mulai || null,
+    tgl_rek_selesai:
+      item?.tgl_rek_selesai ||
+      item?.tgl_rekrutmen_selesai ||
+      item?.tgl_rektrutmen_selesai || // typo asli pada API BPS
+      null,
+    status_keg: item?.status_keg ?? null,
+    tahun: item?.tahun ?? null,
     is_cocard_published: item?.is_cocard_published ?? "0",
     view_mitra: item?.view_mitra ?? "0",
     source_endpoint: sourceEndpoint,
@@ -198,9 +231,14 @@ async function collectManmitPayload(config, scope) {
   const debugStats = {
     survei_list_1: 0,
     survei_list_2: 0,
+    survei_list_1_keys: "",
+    survei_list_2_keys: "",
+    survei_sample_keys: "",
     survei_scanned: 0,
     keg_requests: 0,
+    keg_rows_found: 0,
     keg_errors: 0,
+    keg_error_sample: "",
   };
 
   const addKeg = (item, source) => {
@@ -244,10 +282,19 @@ async function collectManmitPayload(config, scope) {
     for (const listType of listTypes) {
       try {
         const sRes = await fetchManmit(`/api/survei/list/${listType}`, token);
-        const list = Array.isArray(sRes) ? sRes : sRes?.data || [];
-        let added = 0;
+        const list = extractArray(sRes, ["surveis", "list_survei", "survei", "list", "data"]);
+        if (listType === 1) {
+          debugStats.survei_list_1 = list.length;
+          debugStats.survei_list_1_keys = summarizeKeys(sRes);
+        } else {
+          debugStats.survei_list_2 = list.length;
+          debugStats.survei_list_2_keys = summarizeKeys(sRes);
+        }
+        if (!debugStats.survei_sample_keys && list.length > 0 && list[0] && typeof list[0] === "object") {
+          debugStats.survei_sample_keys = Object.keys(list[0]).slice(0, 8).join(",");
+        }
         for (const s of list) {
-          const kd = String(s?.kd_survei ?? s?.kode_survei ?? s?.kode ?? "").trim();
+          const kd = String(s?.kd_survei ?? s?.kode_survei ?? s?.kode ?? s?.kd ?? "").trim();
           if (!kd) continue;
           const nama = String(s?.nama_survei ?? s?.nama ?? kd).trim();
           if (!surveyMeta.has(kd)) {
@@ -255,13 +302,11 @@ async function collectManmitPayload(config, scope) {
               nama_survei: nama,
               status_survei: listType === 1 ? "aktif" : "selesai",
             });
-            added++;
           }
         }
-        if (listType === 1) debugStats.survei_list_1 = list.length;
-        else debugStats.survei_list_2 = list.length;
-      } catch {
-        // Lanjutkan meski salah satu list gagal
+      } catch (err) {
+        if (listType === 1) debugStats.survei_list_1_keys = `ERR:${err?.message || err}`;
+        else debugStats.survei_list_2_keys = `ERR:${err?.message || err}`;
       }
     }
 
@@ -288,7 +333,8 @@ async function collectManmitPayload(config, scope) {
           `/api/keg/list/ks/${encodeURIComponent(kd)}/2/0/${st}?p=${encodeURIComponent(kdProv)}&k=${encodeURIComponent(kdKab)}`,
           token
         );
-        const list = Array.isArray(listRes) ? listRes : listRes?.data || [];
+        const list = extractArray(listRes, ["keg_surveis", "kegiatans", "keg_list", "list", "data"]);
+        debugStats.keg_rows_found += list.length;
         for (const row of list) {
           addKeg({
             ...row,
@@ -296,10 +342,13 @@ async function collectManmitPayload(config, scope) {
             nama_survei: row?.nama_survei || surveyMeta.get(kd)?.nama_survei || kd,
             tgl_mulai: row?.tgl_mulai ?? row?.tgl_keg_mulai ?? row?.mulai ?? null,
             tgl_selesai: row?.tgl_selesai ?? row?.tgl_keg_selesai ?? row?.selesai ?? null,
+            tgl_rek_mulai: row?.tgl_rek_mulai ?? row?.tgl_rekrutmen_mulai ?? null,
+            tgl_rek_selesai: row?.tgl_rek_selesai ?? row?.tgl_rekrutmen_selesai ?? row?.tgl_rektrutmen_selesai ?? null,
           }, `keg/list/ks:${st}`);
         }
-      } catch {
+      } catch (err) {
         debugStats.keg_errors++;
+        if (!debugStats.keg_error_sample) debugStats.keg_error_sample = String(err?.message || err);
       }
     });
   }
@@ -314,7 +363,7 @@ async function collectManmitPayload(config, scope) {
           `/api/mitra/listv3/${encodeURIComponent(keg.kd_survei)}/${encodeURIComponent(keg.id_kegiatan)}/${encodeURIComponent(kdProv)}/${encodeURIComponent(kdKab)}`,
           token
         );
-        const rows = Array.isArray(list) ? list : list?.data || [];
+        const rows = extractArray(list, ["mitras", "mitra", "list_mitra", "list", "data"]);
         const cleaned = rows.map(stripSensitiveMitraFields).filter((r) => r.id_mitra !== "");
         if (cleaned.length > 0) {
           pesertas.push({
