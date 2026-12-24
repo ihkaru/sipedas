@@ -10,6 +10,7 @@ use App\Models\KegiatanManmit;
 use App\Models\ManmitKegiatan;
 use App\Models\ManmitSyncRun;
 use App\Services\BackofficePokSyncService;
+use App\Services\Manmit\ManmitKegiatanGrouper;
 use App\Services\ManmitSyncService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -184,6 +185,31 @@ class SinkronisasiDataBps extends Page
             ->all();
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSplitCreatedGroupsProperty(): array
+    {
+        return app(ManmitKegiatanGrouper::class)->findSplitCreatedGroups();
+    }
+
+    public function consolidateSplitCreatedGroups(): void
+    {
+        if (! $this->canManageIntegration()) {
+            Notification::make()->title('Akses ditolak')->danger()->send();
+
+            return;
+        }
+
+        $res = app(ManmitKegiatanGrouper::class)->consolidateSplitCreatedGroups(false);
+
+        Notification::make()
+            ->title("Berhasil menggabungkan {$res['groups_consolidated']} pasang kegiatan")
+            ->body("Record kosong dibersihkan: {$res['orphans_removed']}. Dilewati karena sudah ada data user: {$res['groups_skipped_has_data']}.")
+            ->success()
+            ->send();
+    }
+
     public function generateExtensionApiKey(): void
     {
         if (! $this->canManageIntegration()) {
@@ -210,7 +236,7 @@ class SinkronisasiDataBps extends Page
             ->send();
     }
 
-    public function createNewFromMirror(int $manmitKegiatanId): void
+    public function createNewFromMirror(int $manmitKegiatanId, bool $splitByStage = false): void
     {
         if (! $this->canManageIntegration()) {
             Notification::make()->title('Akses ditolak')->danger()->send();
@@ -225,11 +251,14 @@ class SinkronisasiDataBps extends Page
             return;
         }
 
-        $km = app(ManmitSyncService::class)->createNewKegiatanManmit($mk);
+        $result = app(ManmitSyncService::class)->createOrAttachKegiatanManmit($mk, $splitByStage);
+        $km = $result['km'];
 
         Notification::make()
-            ->title('Kegiatan Manmit baru dibuat')
-            ->body("ID baru: {$km->id} (record legacy tetap utuh).")
+            ->title($result['created'] ? 'Kegiatan Manmit baru dibuat' : 'Digabung ke Kegiatan Manmit yang sama')
+            ->body($result['created']
+                ? "ID baru: {$km->id} (record legacy tetap utuh)."
+                : "Tahap {$mk->nama_kegiatan} ditautkan ke induk {$km->id}.")
             ->success()
             ->send();
     }

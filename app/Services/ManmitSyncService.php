@@ -11,6 +11,7 @@ use App\Models\ManmitPeserta;
 use App\Models\ManmitSyncRun;
 use App\Models\Mitra;
 use App\Models\User;
+use App\Services\Manmit\ManmitKegiatanGrouper;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,8 @@ class ManmitSyncService
         $startedAt = now();
         $options = $payload['options'] ?? [];
         $createNewKm = (bool) ($options['create_new_kegiatan_manmit'] ?? false);
+        $splitByStage = (bool) ($options['split_by_stage'] ?? false);
+        $grouper = app(ManmitKegiatanGrouper::class);
         $satkerKode = (string) ($payload['satker_kode'] ?? config('satker.kode', '6104'));
         $extensionVersion = isset($payload['extension_version']) ? substr((string) $payload['extension_version'], 0, 32) : null;
 
@@ -53,6 +56,7 @@ class ManmitSyncService
             'kegiatan_unchanged' => 0,
             'kegiatan_legacy_protected' => 0,
             'kegiatan_created_in_dokterv' => 0,
+            'kegiatan_grouped_in_dokterv' => 0,
             'kegiatan_updated_in_dokterv' => 0,
             'kegiatan_skipped_invalid' => 0,
             'peserta_total_received' => 0,
@@ -67,16 +71,26 @@ class ManmitSyncService
         ];
 
         $itemsPreview = [];
+        $plannedGroupIds = [];
+        $autoCreatedKmIds = ManmitKegiatan::where('match_status', ManmitKegiatan::STATUS_CREATED_NEW)
+            ->whereNotNull('kegiatan_manmit_id')
+            ->pluck('kegiatan_manmit_id')
+            ->unique()
+            ->all();
         $legacyKmCache = KegiatanManmit::query()
+            ->when(! empty($autoCreatedKmIds), fn ($q) => $q->whereNotIn('id', $autoCreatedKmIds))
             ->select(['id', 'nama', 'tgl_mulai_pelaksanaan', 'tgl_akhir_pelaksanaan', 'jenis_kegiatan', 'frekuensi_kegiatan'])
             ->get();
 
         $runAction = function () use (
             $isSync,
             $createNewKm,
+            $splitByStage,
+            $grouper,
             $kegiatanItems,
             $pesertaGroups,
             $legacyKmCache,
+            &$plannedGroupIds,
             &$stats,
             &$itemsPreview
         ): void {
@@ -85,6 +99,7 @@ class ManmitSyncService
             foreach ($kegiatanItems as $item) {
                 if (! is_array($item)) {
                     $stats['kegiatan_skipped_invalid']++;
+
                     continue;
                 }
 
@@ -95,6 +110,7 @@ class ManmitSyncService
 
                 if ($kdSurvei === '' || $idKegiatan === '' || $namaKegiatan === '') {
                     $stats['kegiatan_skipped_invalid']++;
+
                     continue;
                 }
 
@@ -149,15 +165,36 @@ class ManmitSyncService
                         ]);
 
                         if ($createNewKm && ! $isLegacyProtected) {
-                            $createdKm = $this->createNewKegiatanManmit($mk);
+                            $result = $this->createOrAttachKegiatanManmit($mk, $splitByStage);
+                            $createdKm = $result['km'];
                             $createdKmId = $createdKm->id;
-                            $legacyKmCache->push($createdKm);
-                            $stats['kegiatan_created_in_dokterv']++;
-                            $actionLabel = 'created_in_dokterv';
+                            if ($result['created']) {
+                                $stats['kegiatan_created_in_dokterv']++;
+                                $actionLabel = 'created_in_dokterv';
+                            } else {
+                                $stats['kegiatan_grouped_in_dokterv']++;
+                                $actionLabel = 'grouped_in_dokterv';
+                            }
                         }
                     } elseif ($createNewKm && ! $isLegacyProtected) {
-                        $actionLabel = 'will_create_in_dokterv';
-                        $createdKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
+                        if ($splitByStage) {
+                            $actionLabel = 'will_create_in_dokterv';
+                            $createdKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
+                        } else {
+                            $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan);
+                            $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan);
+                            if ($existingParent) {
+                                $actionLabel = 'will_group_in_dokterv';
+                                $createdKmId = $existingParent->id;
+                            } elseif (isset($plannedGroupIds[$groupKey])) {
+                                $actionLabel = 'will_group_in_dokterv';
+                                $createdKmId = $plannedGroupIds[$groupKey];
+                            } else {
+                                $actionLabel = 'will_create_in_dokterv';
+                                $createdKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan);
+                                $plannedGroupIds[$groupKey] = $createdKmId;
+                            }
+                        }
                     }
 
                     if (count($itemsPreview) < 100) {
@@ -266,21 +303,33 @@ class ManmitSyncService
 
                     $existing->update($updateData);
 
-                    // Hanya update kegiatan_manmits jika dibuat dari Manmit dan belum diproteksi/punya honor
+                    // Hanya update kegiatan_manmits jika dibuat dari Manmit dan belum diproteksi/punya honor/KAK
                     if (
                         ! $isProtected
                         && $existing->match_status === ManmitKegiatan::STATUS_CREATED_NEW
                         && $existing->kegiatan_manmit_id
                     ) {
                         $km = KegiatanManmit::find($existing->kegiatan_manmit_id);
-                        if ($km && ! Honor::where('kegiatan_manmit_id', $km->id)->exists()) {
-                            $desiredNama = self::formatKegiatanManmitNama($existing);
+                        if ($km && ! Honor::where('kegiatan_manmit_id', $km->id)->exists() && empty($km->kak_induk_json)) {
+                            $siblingCount = ManmitKegiatan::where('kegiatan_manmit_id', $km->id)->count();
+                            $isSplitLegacyId = preg_match('/-K\d+-[A-F0-9]{6}$/', (string) $km->id) === 1;
+                            $includeTahap = $siblingCount === 1 && ($splitByStage || $isSplitLegacyId);
+                            $desiredNama = self::formatKegiatanManmitNama($existing, $includeTahap);
                             $desiredJenis = self::inferJenisKegiatan($existing->kd_survei, $existing->nama_survei);
                             $desiredFrekuensi = self::inferFrekuensi($existing->nama_kegiatan);
-                            $desiredMulai = $tglMulai ? "{$tglMulai} 00:00:00" : null;
-                            $desiredSelesai = $tglSelesai ? "{$tglSelesai} 00:00:00" : null;
-                            $desiredRekMulai = $tglRekMulai ? "{$tglRekMulai} 00:00:00" : null;
-                            $desiredRekSelesai = $tglRekSelesai ? "{$tglRekSelesai} 00:00:00" : null;
+
+                            if ($siblingCount > 1) {
+                                $dates = ManmitKegiatanGrouper::aggregateSiblingDates($km->id);
+                                $desiredMulai = $dates['tgl_mulai_pelaksanaan'];
+                                $desiredSelesai = $dates['tgl_akhir_pelaksanaan'];
+                                $desiredRekMulai = $dates['tgl_mulai_penawaran'];
+                                $desiredRekSelesai = $dates['tgl_akhir_penawaran'];
+                            } else {
+                                $desiredMulai = $tglMulai ? "{$tglMulai} 00:00:00" : null;
+                                $desiredSelesai = $tglSelesai ? "{$tglSelesai} 00:00:00" : null;
+                                $desiredRekMulai = $tglRekMulai ? "{$tglRekMulai} 00:00:00" : null;
+                                $desiredRekSelesai = $tglRekSelesai ? "{$tglRekSelesai} 00:00:00" : null;
+                            }
 
                             $kmNeedsUpdate = $km->nama !== $desiredNama
                                 || $km->jenis_kegiatan !== $desiredJenis
@@ -311,10 +360,15 @@ class ManmitSyncService
                         && ! ($updateData['legacy_candidate_id'] ?? $existing->legacy_candidate_id)
                         && ($updateData['match_status'] ?? $existing->match_status) === ManmitKegiatan::STATUS_NEW
                     ) {
-                        $createdKm = $this->createNewKegiatanManmit($existing);
-                        $targetKmId = $createdKm->id;
-                        $stats['kegiatan_created_in_dokterv']++;
-                        $actionLabel = 'created_in_dokterv';
+                        $result = $this->createOrAttachKegiatanManmit($existing, $splitByStage);
+                        $targetKmId = $result['km']->id;
+                        if ($result['created']) {
+                            $stats['kegiatan_created_in_dokterv']++;
+                            $actionLabel = 'created_in_dokterv';
+                        } else {
+                            $stats['kegiatan_grouped_in_dokterv']++;
+                            $actionLabel = 'grouped_in_dokterv';
+                        }
                     }
                 } elseif (
                     $createNewKm
@@ -323,8 +377,24 @@ class ManmitSyncService
                     && ! $legacyCandidate
                     && $existing->match_status === ManmitKegiatan::STATUS_NEW
                 ) {
-                    $actionLabel = 'will_create_in_dokterv';
-                    $targetKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
+                    if ($splitByStage) {
+                        $actionLabel = 'will_create_in_dokterv';
+                        $targetKmId = $this->generateNewKegiatanManmitId($kdSurvei, $idKegiatan, $syncKey);
+                    } else {
+                        $groupKey = ManmitKegiatanGrouper::buildGroupKey($kdSurvei, $namaKegiatan);
+                        $existingParent = $grouper->findExistingCreatedParent($kdSurvei, $namaKegiatan);
+                        if ($existingParent) {
+                            $actionLabel = 'will_group_in_dokterv';
+                            $targetKmId = $existingParent->id;
+                        } elseif (isset($plannedGroupIds[$groupKey])) {
+                            $actionLabel = 'will_group_in_dokterv';
+                            $targetKmId = $plannedGroupIds[$groupKey];
+                        } else {
+                            $actionLabel = 'will_create_in_dokterv';
+                            $targetKmId = ManmitKegiatanGrouper::generateGroupedId($kdSurvei, $namaKegiatan);
+                            $plannedGroupIds[$groupKey] = $targetKmId;
+                        }
+                    }
                 }
 
                 if (count($itemsPreview) < 100 && ($actionLabel !== 'unchanged' || $isProtected)) {
@@ -359,6 +429,7 @@ class ManmitSyncService
 
                     if ($kdSurvei === '' || $idKegiatan === '') {
                         $stats['peserta_skipped_invalid'] += count($rows);
+
                         continue;
                     }
 
@@ -372,12 +443,14 @@ class ManmitSyncService
 
                     if (! $mk) {
                         $stats['peserta_skipped_kegiatan_not_found'] += count($rows);
+
                         continue;
                     }
 
                     foreach ($rows as $row) {
                         if (! is_array($row)) {
                             $stats['peserta_skipped_invalid']++;
+
                             continue;
                         }
 
@@ -388,6 +461,7 @@ class ManmitSyncService
                         $idMitraManmit = trim((string) ($row['id_mitra'] ?? ($detail['id_mitra'] ?? '')));
                         if ($idMitraManmit === '') {
                             $stats['peserta_skipped_invalid']++;
+
                             continue;
                         }
 
@@ -436,6 +510,7 @@ class ManmitSyncService
                                     'last_synced_at' => $now,
                                 ]));
                             }
+
                             continue;
                         }
 
@@ -473,6 +548,7 @@ class ManmitSyncService
             'kegiatan_aktif' => count($kegiatanItems) > 0,
             'peserta' => count($pesertaGroups) > 0,
             'create_new_kegiatan_manmit' => $createNewKm,
+            'split_by_stage' => $splitByStage,
         ];
 
         $syncRun = ManmitSyncRun::create([
@@ -530,16 +606,53 @@ class ManmitSyncService
     }
 
     /**
-     * Buat record kegiatan_manmits baru untuk 1 baris manmit_kegiatans yang benar-benar baru.
+     * Buat record kegiatan_manmits baru atau gabungkan ke induk survei + periode yang sama.
+     * Default ($splitByStage = false): 1 KegiatanManmit per survei + periode agar Pendataan,
+     * Pengolahan, dan Updating/Listing berbagi 1 KAK, SK KPA, dan SPK/BAST seperti pola legacy.
      */
-    public function createNewKegiatanManmit(ManmitKegiatan $mk): KegiatanManmit
+    public function createNewKegiatanManmit(ManmitKegiatan $mk, bool $splitByStage = false): KegiatanManmit
     {
-        $newId = $this->generateNewKegiatanManmitId($mk->kd_survei, $mk->id_kegiatan, $mk->sync_key);
+        return $this->createOrAttachKegiatanManmit($mk, $splitByStage)['km'];
+    }
+
+    /**
+     * @return array{km: KegiatanManmit, created: bool}
+     */
+    public function createOrAttachKegiatanManmit(ManmitKegiatan $mk, bool $splitByStage = false): array
+    {
+        if (! $splitByStage) {
+            $grouper = app(ManmitKegiatanGrouper::class);
+            $existingParent = $grouper->findExistingCreatedParent($mk->kd_survei, $mk->nama_kegiatan);
+
+            if ($existingParent) {
+                $mk->update([
+                    'kegiatan_manmit_id' => $existingParent->id,
+                    'match_status' => ManmitKegiatan::STATUS_CREATED_NEW,
+                    'is_legacy_protected' => false,
+                ]);
+
+                if (! Honor::where('kegiatan_manmit_id', $existingParent->id)->exists() && empty($existingParent->kak_induk_json)) {
+                    $dates = ManmitKegiatanGrouper::aggregateSiblingDates($existingParent->id);
+                    $existingParent->update(array_merge([
+                        'nama' => self::formatKegiatanManmitNama($mk, false),
+                    ], $dates));
+                }
+
+                return ['km' => $existingParent->fresh(), 'created' => false];
+            }
+
+            $newId = ManmitKegiatanGrouper::generateGroupedId($mk->kd_survei, $mk->nama_kegiatan);
+            $nama = self::formatKegiatanManmitNama($mk, false);
+        } else {
+            $newId = $this->generateNewKegiatanManmitId($mk->kd_survei, $mk->id_kegiatan, $mk->sync_key);
+            $nama = self::formatKegiatanManmitNama($mk, true);
+        }
+
         $jenis = self::inferJenisKegiatan($mk->kd_survei, $mk->nama_survei);
 
         $km = KegiatanManmit::create([
             'id' => $newId,
-            'nama' => self::formatKegiatanManmitNama($mk),
+            'nama' => $nama,
             'tgl_mulai_pelaksanaan' => $mk->tgl_mulai ? $mk->tgl_mulai->format('Y-m-d').' 00:00:00' : null,
             'tgl_akhir_pelaksanaan' => $mk->tgl_selesai ? $mk->tgl_selesai->format('Y-m-d').' 00:00:00' : null,
             'tgl_mulai_penawaran' => $mk->tgl_rek_mulai ? $mk->tgl_rek_mulai->format('Y-m-d').' 00:00:00' : null,
@@ -554,7 +667,7 @@ class ManmitSyncService
             'is_legacy_protected' => false,
         ]);
 
-        return $km;
+        return ['km' => $km, 'created' => true];
     }
 
     /**
@@ -876,7 +989,7 @@ class ManmitSyncService
      * Format nama kegiatan_manmits yang bersih, natural, dan 100% ASCII-safe untuk
      * DomPDF (kontrak/pdf, kontrak/pdf_sensus, kontrak/lampiran_pdf, bast/pdf).
      */
-    public static function formatKegiatanManmitNama(ManmitKegiatan $mk): string
+    public static function formatKegiatanManmitNama(ManmitKegiatan $mk, bool $includeTahap = true): string
     {
         $kd = self::normalizePdfText($mk->kd_survei);
         $survei = self::cleanSurveyName($mk->nama_survei);
@@ -894,7 +1007,7 @@ class ManmitSyncService
             }
         }
 
-        if ($parts['tahap'] !== null) {
+        if ($includeTahap && $parts['tahap'] !== null) {
             $nama .= " ({$parts['tahap']})";
         }
 
@@ -923,7 +1036,7 @@ class ManmitSyncService
         return 'SURVEI';
     }
 
-    protected static function inferFrekuensi(string $namaKegiatan): string
+    public static function inferFrekuensi(string $namaKegiatan): string
     {
         return match (self::parseManmitPeriod($namaKegiatan)['type']) {
             'bulanan' => 'BULANAN',
@@ -956,7 +1069,7 @@ class ManmitSyncService
     /**
      * @return array{type: string, number: ?int, month_name: ?string, label: ?string}
      */
-    private static function parseManmitPeriod(string $namaKegiatan): array
+    public static function parseManmitPeriod(string $namaKegiatan): array
     {
         $clean = self::normalizePdfText($namaKegiatan);
 

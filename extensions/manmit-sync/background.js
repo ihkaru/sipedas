@@ -240,7 +240,10 @@ async function collectManmitPayload(config, scope) {
   return {
     satker_kode: satkerKode,
     extension_version: EXT_VERSION,
-    options: { create_new_kegiatan_manmit: Boolean(scope.create_new_kegiatan_manmit) },
+    options: {
+      create_new_kegiatan_manmit: Boolean(scope.create_new_kegiatan_manmit),
+      split_by_stage: Boolean(scope.split_by_stage),
+    },
     kegiatans,
     pesertas,
   };

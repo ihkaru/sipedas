@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\AlokasiHonor;
-use App\Models\ApiAuditLog;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
@@ -12,6 +11,8 @@ use App\Models\ManmitKegiatan;
 use App\Models\ManmitPeserta;
 use App\Models\Mitra;
 use App\Models\User;
+use App\Services\Manmit\ManmitKegiatanGrouper;
+use App\Services\ManmitSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use ZipArchive;
@@ -415,7 +416,7 @@ class ManmitSyncApiTest extends TestCase
 
     public function test_pdf_safe_naming_sensus_detection_and_period_aware_legacy_matching(): void
     {
-        $service = app(\App\Services\ManmitSyncService::class);
+        $service = app(ManmitSyncService::class);
 
         // 1. Naming ASCII-safe untuk kontrak & BAST
         $mk1 = new ManmitKegiatan([
@@ -423,7 +424,7 @@ class ManmitSyncApiTest extends TestCase
             'nama_survei' => 'Survei Harga Produsen Beras di Penggilingan (HPBG) 2026',
             'nama_kegiatan' => 'Pengolahan - Bulan XII',
         ]);
-        $formatted1 = \App\Services\ManmitSyncService::formatKegiatanManmitNama($mk1);
+        $formatted1 = ManmitSyncService::formatKegiatanManmitNama($mk1);
         $this->assertSame('(HPBG26) Survei Harga Produsen Beras di Penggilingan (HPBG) 2026 Desember (Pengolahan)', $formatted1);
         $this->assertStringNotContainsString("\u{2014}", $formatted1);
 
@@ -432,28 +433,28 @@ class ManmitSyncApiTest extends TestCase
             'nama_survei' => 'Survei Hortikultura Triwulan',
             'nama_kegiatan' => 'Pendataan - Triwulan IV',
         ]);
-        $this->assertSame('(SPH26-TW) Survei Hortikultura Triwulan IV (Pendataan)', \App\Services\ManmitSyncService::formatKegiatanManmitNama($mk2));
+        $this->assertSame('(SPH26-TW) Survei Hortikultura Triwulan IV (Pendataan)', ManmitSyncService::formatKegiatanManmitNama($mk2));
 
         $mk3 = new ManmitKegiatan([
             'kd_survei' => 'SIMOPPEL26',
             'nama_survei' => 'Pendataan Sistem Manajemen Opersional Pelabuhan Bulanan 2026',
             'nama_kegiatan' => 'Pendataan - Bulan XII',
         ]);
-        $this->assertSame('(SIMOPPEL26) Pendataan Sistem Manajemen Operasional Pelabuhan Bulanan 2026 Desember (Pendataan)', \App\Services\ManmitSyncService::formatKegiatanManmitNama($mk3));
+        $this->assertSame('(SIMOPPEL26) Pendataan Sistem Manajemen Operasional Pelabuhan Bulanan 2026 Desember (Pendataan)', ManmitSyncService::formatKegiatanManmitNama($mk3));
 
         $mk4 = new ManmitKegiatan([
             'kd_survei' => 'PPILB26',
             'nama_survei' => 'Pendataan lapangan data ekspor impor diluar dokumen bea cukai di perbatasan 2026',
             'nama_kegiatan' => 'Pendataan - Bulan XII',
         ]);
-        $this->assertStringContainsString('di luar dokumen', \App\Services\ManmitSyncService::formatKegiatanManmitNama($mk4));
+        $this->assertStringContainsString('di luar dokumen', ManmitSyncService::formatKegiatanManmitNama($mk4));
 
         // 2. Deteksi SENSUS vs SURVEI (SERUTI* tidak boleh salah jadi SENSUS!)
-        $this->assertSame('SURVEI', \App\Services\ManmitSyncService::inferJenisKegiatan('SERUTI27-TW', 'Survei Ekonomi Rumah Tangga Triwulanan'));
-        $this->assertSame('SURVEI', \App\Services\ManmitSyncService::inferJenisKegiatan('SIBSTR26', 'Survei Industri Besar dan Sedang Triwulanan 2026'));
-        $this->assertSame('SENSUS', \App\Services\ManmitSyncService::inferJenisKegiatan('SE2026-MATCH-PES', 'Matching Post Enumeration Survey (PES) SE2026'));
-        $this->assertSame('SENSUS', \App\Services\ManmitSyncService::inferJenisKegiatan('SUPAS25', 'Survei Penduduk Antar Sensus 2025'));
-        $this->assertSame('SENSUS', \App\Services\ManmitSyncService::inferJenisKegiatan('SP2030', 'Sensus Penduduk 2030'));
+        $this->assertSame('SURVEI', ManmitSyncService::inferJenisKegiatan('SERUTI27-TW', 'Survei Ekonomi Rumah Tangga Triwulanan'));
+        $this->assertSame('SURVEI', ManmitSyncService::inferJenisKegiatan('SIBSTR26', 'Survei Industri Besar dan Sedang Triwulanan 2026'));
+        $this->assertSame('SENSUS', ManmitSyncService::inferJenisKegiatan('SE2026-MATCH-PES', 'Matching Post Enumeration Survey (PES) SE2026'));
+        $this->assertSame('SENSUS', ManmitSyncService::inferJenisKegiatan('SUPAS25', 'Survei Penduduk Antar Sensus 2025'));
+        $this->assertSame('SENSUS', ManmitSyncService::inferJenisKegiatan('SP2030', 'Sensus Penduduk 2030'));
 
         // 3. Period-aware legacy matching (IBS Tahunan ≠ IBS TW2, SERUTI TW4 ≠ TW2, HD Desember ≠ Agustus)
         $cache = collect([
@@ -469,5 +470,177 @@ class ManmitSyncApiTest extends TestCase
         $this->assertSame('SERUTI26', $service->findLegacyCandidate($cache, 'SERUTI26-TW', 'Pengolahan - Triwulan IV', '2026-11-17')?->id);
         $this->assertNull($service->findLegacyCandidate($cache, 'HD26', 'Pendataan - Bulan XII', '2026-12-15'));
         $this->assertSame('UBINAN26-SR4-subround-3', $service->findLegacyCandidate($cache, 'UBINAN26', 'Pendataan - Subround III', '2026-09-01')?->id);
+    }
+
+    public function test_default_sync_groups_stages_into_one_kegiatan_manmit_per_survey_period(): void
+    {
+        $payload = [
+            'satker_kode' => '6104',
+            'extension_version' => '2.0.0',
+            'options' => ['create_new_kegiatan_manmit' => true],
+            'kegiatans' => [
+                [
+                    'kd_survei' => 'SHK26-PASAR',
+                    'id_kegiatan' => '63',
+                    'nama_kegiatan' => 'Pengolahan - Bulan XII',
+                    'nama_survei' => 'Survei Harga Konsumen (SHK) Pasar 2026',
+                    'tgl_mulai' => '2026-11-01T00:00:00Z',
+                    'tgl_selesai' => '2026-12-28T00:00:00Z',
+                ],
+                [
+                    'kd_survei' => 'SHK26-PASAR',
+                    'id_kegiatan' => '78',
+                    'nama_kegiatan' => 'Pendataan - Bulan XII',
+                    'nama_survei' => 'Survei Harga Konsumen (SHK) Pasar 2026',
+                    'tgl_mulai' => '2026-12-01T00:00:00Z',
+                    'tgl_selesai' => '2026-12-31T00:00:00Z',
+                ],
+                [
+                    'kd_survei' => 'SHK26-PASAR',
+                    'id_kegiatan' => '78',
+                    'nama_kegiatan' => 'Pendataan - Bulan XI',
+                    'nama_survei' => 'Survei Harga Konsumen (SHK) Pasar 2026',
+                    'tgl_mulai' => '2026-11-01T00:00:00Z',
+                    'tgl_selesai' => '2026-11-30T00:00:00Z',
+                ],
+            ],
+        ];
+
+        $preview = $this->withHeaders(['X-API-KEY' => $this->apiKey])
+            ->postJson('/api/v1/integrations/manmit/preview', $payload);
+
+        $preview->assertStatus(200)
+            ->assertJsonPath('data.items.0.action', 'will_create_in_dokterv')
+            ->assertJsonPath('data.items.0.target_kegiatan_manmit_id', 'SHK26-PASAR-DESEMBER')
+            ->assertJsonPath('data.items.1.action', 'will_group_in_dokterv')
+            ->assertJsonPath('data.items.1.target_kegiatan_manmit_id', 'SHK26-PASAR-DESEMBER')
+            ->assertJsonPath('data.items.2.action', 'will_create_in_dokterv')
+            ->assertJsonPath('data.items.2.target_kegiatan_manmit_id', 'SHK26-PASAR-NOVEMBER');
+
+        $this->assertDatabaseCount('kegiatan_manmits', 0);
+
+        $sync = $this->withHeaders(['X-API-KEY' => $this->apiKey])
+            ->postJson('/api/v1/integrations/manmit/sync', $payload);
+
+        $sync->assertStatus(200)
+            ->assertJsonPath('data.stats.kegiatan_created_in_dokterv', 2)
+            ->assertJsonPath('data.stats.kegiatan_grouped_in_dokterv', 1);
+
+        // Mirror tetap 3 baris 1:1 dari BPS pusat, tetapi kegiatan_manmits hanya 2 (Desember + November).
+        $this->assertDatabaseCount('manmit_kegiatans', 3);
+        $this->assertDatabaseCount('kegiatan_manmits', 2);
+
+        $des = KegiatanManmit::findOrFail('SHK26-PASAR-DESEMBER');
+        $this->assertSame('(SHK26-PASAR) Survei Harga Konsumen (SHK) Pasar 2026 Desember', $des->nama);
+        $this->assertSame('2026-11-01 00:00:00', $des->tgl_mulai_pelaksanaan);
+        $this->assertSame('2026-12-31 00:00:00', $des->tgl_akhir_pelaksanaan);
+
+        // Re-sync 1 tahap saja tidak boleh menyusutkan rentang tanggal induk gabungan.
+        $resyncOne = [
+            'satker_kode' => '6104',
+            'extension_version' => '2.0.0',
+            'options' => ['create_new_kegiatan_manmit' => true],
+            'kegiatans' => [
+                [
+                    'kd_survei' => 'SHK26-PASAR',
+                    'id_kegiatan' => '78',
+                    'nama_kegiatan' => 'Pendataan - Bulan XII',
+                    'nama_survei' => 'Survei Harga Konsumen (SHK) Pasar 2026',
+                    'tgl_mulai' => '2026-12-02T00:00:00Z',
+                    'tgl_selesai' => '2026-12-31T00:00:00Z',
+                ],
+            ],
+        ];
+        $this->withHeaders(['X-API-KEY' => $this->apiKey])
+            ->postJson('/api/v1/integrations/manmit/sync', $resyncOne)
+            ->assertStatus(200);
+
+        $des->refresh();
+        $this->assertSame('2026-11-01 00:00:00', $des->tgl_mulai_pelaksanaan);
+        $this->assertSame('(SHK26-PASAR) Survei Harga Konsumen (SHK) Pasar 2026 Desember', $des->nama);
+    }
+
+    public function test_split_by_stage_opt_in_and_safe_consolidation(): void
+    {
+        $payload = [
+            'satker_kode' => '6104',
+            'extension_version' => '2.0.0',
+            'options' => [
+                'create_new_kegiatan_manmit' => true,
+                'split_by_stage' => true,
+            ],
+            'kegiatans' => [
+                [
+                    'kd_survei' => 'SPH26-TW',
+                    'id_kegiatan' => '37',
+                    'nama_kegiatan' => 'Pengolahan - Triwulan IV',
+                    'nama_survei' => 'Survei Hortikultura Triwulan',
+                    'tgl_mulai' => '2026-12-10T00:00:00Z',
+                    'tgl_selesai' => '2026-12-31T00:00:00Z',
+                ],
+                [
+                    'kd_survei' => 'SPH26-TW',
+                    'id_kegiatan' => '82',
+                    'nama_kegiatan' => 'Pendataan - Triwulan IV',
+                    'nama_survei' => 'Survei Hortikultura Triwulan',
+                    'tgl_mulai' => '2026-10-01T00:00:00Z',
+                    'tgl_selesai' => '2026-12-29T00:00:00Z',
+                ],
+                [
+                    'kd_survei' => 'HPI26',
+                    'id_kegiatan' => '63',
+                    'nama_kegiatan' => 'Pengolahan - Bulan XII',
+                    'nama_survei' => 'Survei Harga Perdagangan Internasional (HPI)',
+                    'tgl_mulai' => '2026-12-01T00:00:00Z',
+                    'tgl_selesai' => '2026-12-31T00:00:00Z',
+                ],
+                [
+                    'kd_survei' => 'HPI26',
+                    'id_kegiatan' => '78',
+                    'nama_kegiatan' => 'Pendataan - Bulan XII',
+                    'nama_survei' => 'Survei Harga Perdagangan Internasional (HPI)',
+                    'tgl_mulai' => '2026-12-01T00:00:00Z',
+                    'tgl_selesai' => '2026-12-31T00:00:00Z',
+                ],
+            ],
+        ];
+
+        $this->withHeaders(['X-API-KEY' => $this->apiKey])
+            ->postJson('/api/v1/integrations/manmit/sync', $payload)
+            ->assertStatus(200)
+            ->assertJsonPath('data.stats.kegiatan_created_in_dokterv', 4);
+
+        // Beri Honor pada HPI26 Pengolahan agar tidak boleh digabung otomatis.
+        $hpiPengolahan = ManmitKegiatan::where('kd_survei', 'HPI26')->where('id_kegiatan', '63')->firstOrFail();
+        Honor::create([
+            'id' => 'HPI26-PPL',
+            'kegiatan_manmit_id' => $hpiPengolahan->kegiatan_manmit_id,
+            'jabatan' => 'PETUGAS ENTRI',
+            'jenis_honor' => 'PENGOLAHAN',
+            'satuan_honor' => 'DOK',
+            'harga_per_satuan' => 25000,
+            'tanggal_akhir_kegiatan' => '2026-12-31',
+        ]);
+
+        $grouper = app(ManmitKegiatanGrouper::class);
+        $dry = $grouper->consolidateSplitCreatedGroups(true);
+        $this->assertSame(2, $dry['groups_found']);
+        $this->assertSame(1, $dry['groups_consolidated']);
+        $this->assertSame(1, $dry['groups_skipped_has_data']);
+        $this->assertDatabaseCount('kegiatan_manmits', 4);
+
+        $real = $grouper->consolidateSplitCreatedGroups(false);
+        $this->assertSame(1, $real['groups_consolidated']);
+        $this->assertSame(1, $real['groups_skipped_has_data']);
+        $this->assertSame(2, $real['orphans_removed']);
+
+        // SPH26-TW tergabung menjadi SPH26-TW-TW4 dengan min/max tanggal; HPI26 tetap utuh.
+        $this->assertDatabaseCount('kegiatan_manmits', 3);
+        $sph = KegiatanManmit::findOrFail('SPH26-TW-TW4');
+        $this->assertSame('(SPH26-TW) Survei Hortikultura Triwulan IV', $sph->nama);
+        $this->assertSame('2026-10-01 00:00:00', $sph->tgl_mulai_pelaksanaan);
+        $this->assertSame('2026-12-31 00:00:00', $sph->tgl_akhir_pelaksanaan);
+        $this->assertSame(2, ManmitKegiatan::where('kegiatan_manmit_id', 'SPH26-TW-TW4')->count());
+        $this->assertDatabaseHas('honors', ['id' => 'HPI26-PPL', 'kegiatan_manmit_id' => $hpiPengolahan->kegiatan_manmit_id]);
     }
 }

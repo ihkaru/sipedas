@@ -143,6 +143,25 @@
                 </div>
             @endif
 
+            @php
+                $splitGroups = collect($this->splitCreatedGroups)->where('can_consolidate', true);
+            @endphp
+            @if($this->canManageIntegration() && $splitGroups->isNotEmpty())
+                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                    <div class="max-w-3xl">
+                        <div class="font-semibold">{{ $splitGroups->count() }} survei hasil sinkronisasi terpecah per tahap (Pendataan / Pengolahan)</div>
+                        <p class="mt-0.5 text-amber-900/80 dark:text-amber-100/80">
+                            Belum ada Honor, ST, pengajuan, atau KAK pada record tersebut. Gabungkan agar 1 survei + periode memakai 1 induk <code>KegiatanManmit</code> (seperti pola lama HD26/SHP26/UBINAN26) tanpa menghapus mirror Manmit.
+                        </p>
+                    </div>
+                    <button type="button" wire:click="consolidateSplitCreatedGroups"
+                        wire:confirm="Gabungkan {{ $splitGroups->count() }} pasang survei kosong ke masing-masing 1 KegiatanManmit induk? Data mirror Manmit dan record legacy tidak tersentuh."
+                        class="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700">
+                        Gabungkan {{ $splitGroups->count() }} Pasang Tahap
+                    </button>
+                </div>
+            @endif
+
             <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
                 <h3 class="text-base font-semibold text-gray-900 dark:text-white">Daftar Mirror Kegiatan Manmit (50 terbaru)</h3>
                 <div class="mt-3 overflow-x-auto">
@@ -222,9 +241,15 @@
                                                         Hubungkan ke Legacy
                                                     </button>
                                                 @else
-                                                    <button type="button" wire:click="createNewFromMirror({{ $item->id }})"
+                                                    <button type="button" wire:click="createNewFromMirror({{ $item->id }}, false)"
+                                                        title="Buat 1 KegiatanManmit per survei + periode (otomatis gabung dengan tahap lain pada periode sama)"
                                                         class="rounded bg-teal-600 px-2 py-1 text-white hover:bg-teal-700">
-                                                        Buat Kegiatan Baru
+                                                        Buat / Gabung Induk
+                                                    </button>
+                                                    <button type="button" wire:click="createNewFromMirror({{ $item->id }}, true)"
+                                                        title="Gunakan hanya bila KAK/SK/SPK tahap ini memang dipisah dari tahap lain"
+                                                        class="rounded border border-teal-300 px-2 py-1 text-teal-700 hover:bg-teal-50 dark:border-teal-700 dark:text-teal-300 dark:hover:bg-teal-950/40">
+                                                        Pisah Tahap
                                                     </button>
                                                 @endif
                                                 <button type="button" wire:click="ignoreMirror({{ $item->id }})"
@@ -271,6 +296,9 @@
                                         Baru: {{ $run->stats['kegiatan_new'] ?? 0 }},
                                         Update: {{ $run->stats['kegiatan_updated'] ?? 0 }},
                                         Legacy dilindungi: {{ $run->stats['kegiatan_legacy_protected'] ?? 0 }},
+                                        @if(($run->stats['kegiatan_grouped_in_dokterv'] ?? 0) > 0)
+                                            Digabung ke induk: {{ $run->stats['kegiatan_grouped_in_dokterv'] }},
+                                        @endif
                                         Peserta diterima: {{ $run->stats['peserta_diterima'] ?? 0 }}
                                     </td>
                                 </tr>

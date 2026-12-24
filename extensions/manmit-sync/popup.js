@@ -77,6 +77,14 @@ async function refreshStatuses() {
 $("tab-manmit").addEventListener("click", () => switchTab("manmit"));
 $("tab-pok").addEventListener("click", () => switchTab("pok"));
 
+function syncSplitToggleState() {
+  const enabled = $("opt-create-new").checked;
+  $("opt-split-stage").disabled = !enabled;
+  if (!enabled) $("opt-split-stage").checked = false;
+}
+$("opt-create-new").addEventListener("change", syncSplitToggleState);
+syncSplitToggleState();
+
 $("btn-save").addEventListener("click", async () => {
   await chrome.storage.local.set(readConfig());
   showResult("Pengaturan disimpan lokal.");
@@ -108,6 +116,7 @@ async function runManmit(mode) {
     rangkaian: $("opt-rangkaian").checked,
     peserta: $("opt-peserta").checked,
     create_new_kegiatan_manmit: $("opt-create-new").checked,
+    split_by_stage: $("opt-split-stage").checked,
   };
   $("btn-preview").disabled = true;
   $("btn-sync").disabled = true;
@@ -121,6 +130,7 @@ async function runManmit(mode) {
       `Diterima: ${s.kegiatan_total_received ?? 0}\n` +
       `- Baru: ${s.kegiatan_new ?? 0}\n- Update: ${s.kegiatan_updated ?? 0}\n` +
       `- Legacy dilindungi: ${s.kegiatan_legacy_protected ?? 0}\n- Dibuat baru: ${s.kegiatan_created_in_dokterv ?? 0}` +
+      ((s.kegiatan_grouped_in_dokterv ?? 0) > 0 ? `\n- Digabung ke induk: ${s.kegiatan_grouped_in_dokterv}` : "") +
       (scope.peserta ? `\nPeserta diterima: ${s.peserta_diterima ?? 0} / ${s.peserta_total_received ?? 0}` : "")
     );
   } finally {
