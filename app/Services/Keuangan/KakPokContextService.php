@@ -638,8 +638,116 @@ class KakPokContextService
     }
 
     /**
+     * Peta satuan output statistik pada akun 521213 ke label resmi Indonesia untuk bagian D. Target/Keluaran.
+     *
+     * @var array<string, string>
+     */
+    private const OUTPUT_UNIT_LABELS = [
+        'DOK' => 'Dokumen',
+        'DOKUMEN' => 'Dokumen',
+        'BS' => 'Blok Sensus',
+        'SLS' => 'SLS',
+        'SEG' => 'Segmen',
+        'SEGMEN' => 'Segmen',
+        'RT' => 'Rumah Tangga',
+        'RUTA' => 'Rumah Tangga',
+        'USAHA' => 'Usaha',
+        'PERUSAHAAN' => 'Perusahaan',
+        'SAMPEL' => 'Sampel',
+        'RESPONDEN' => 'Responden',
+        'LAP' => 'Laporan',
+        'LAPORAN' => 'Laporan',
+        'PUB' => 'Publikasi',
+        'PUBLIKASI' => 'Publikasi',
+        'OB' => 'Orang Bulan',
+        'KEGIATAN' => 'Kegiatan',
+        'DATA' => 'Paket Data',
+    ];
+
+    /**
+     * Turunkan D. Target / Keluaran secara deterministik dari baris POK yang benar-benar
+     * merepresentasikan OUTPUT kegiatan (akun 521213 non-pelatihan bersatuan statistik),
+     * bukan input biaya pendukung seperti OK transport, OJP pengajar, LMBR cetak, atau SET perlengkapan.
+     *
+     * @param  list<array<string, mixed>>  $pokItems
+     */
+    public function deriveTargetKeluaran(KegiatanManmit $manmit, array $pokItems): ?string
+    {
+        if ($pokItems === []) {
+            return null;
+        }
+
+        $cleanNama = trim((string) preg_replace('/^\([^)]+\)\s*/', '', trim((string) $manmit->nama)));
+        if ($cleanNama === '') {
+            $cleanNama = trim((string) $manmit->nama);
+        }
+
+        $outputs = [];
+        foreach ($pokItems as $item) {
+            if (trim((string) ($item['kode_akun'] ?? '')) !== '521213') {
+                continue;
+            }
+            $uraianUpper = strtoupper(trim((string) ($item['uraian'] ?? '')));
+            if (preg_match('/\b(PENGAJAR|PELATIHAN|INNAS|INDA|INSTRUKTUR|PANITIA|NARASUMBER|MODERATOR)\b/', $uraianUpper) === 1) {
+                continue;
+            }
+
+            $vol = $item['volume'] ?? null;
+            $satuanRaw = strtoupper(trim((string) ($item['satuan'] ?? '')));
+            if (($vol === null || $satuanRaw === '') && ! empty($item['volume_label'])) {
+                [$parsedVol, $parsedSat] = BackofficePokItem::parseVolumeLabel((string) $item['volume_label']);
+                $vol = $vol ?? $parsedVol;
+                $satuanRaw = $satuanRaw !== '' ? $satuanRaw : strtoupper(trim((string) ($parsedSat ?? '')));
+            }
+
+            if ($vol === null || (float) $vol <= 0 || ! isset(self::OUTPUT_UNIT_LABELS[$satuanRaw])) {
+                continue;
+            }
+
+            $volText = rtrim(rtrim(number_format((float) $vol, 2, ',', '.'), '0'), ',');
+            $unitText = self::OUTPUT_UNIT_LABELS[$satuanRaw];
+            $stageTag = match (true) {
+                str_contains($uraianUpper, 'LISTING') || str_contains($uraianUpper, 'PEMUTAKHIRAN') => 'Listing',
+                str_contains($uraianUpper, 'PENGOLAHAN') || str_contains($uraianUpper, 'ENTRI') => 'Pengolahan',
+                default => '',
+            };
+
+            $outputs[] = [
+                'vol' => (float) $vol,
+                'label' => trim("{$volText} {$unitText}".($stageTag !== '' ? " {$stageTag}" : '')),
+                'stage' => $stageTag,
+            ];
+        }
+
+        if ($outputs !== []) {
+            $unique = [];
+            foreach ($outputs as $out) {
+                $unique[$out['label']] = $out['label'];
+            }
+            $labels = array_slice(array_values($unique), 0, 2);
+
+            if (count($labels) === 1 && $outputs[0]['stage'] === '') {
+                return "{$labels[0]} {$cleanNama}";
+            }
+
+            return implode(' & ', $labels)." {$cleanNama}";
+        }
+
+        // Bila tidak ada 521213 output (mis. hanya translok/pelatihan/konsumsi), pakai uraian RO — JANGAN pakai OK/LMBR/SET!
+        foreach ($pokItems as $item) {
+            $roName = trim((string) ($item['uraian_ro'] ?? ''));
+            if ($roName !== '') {
+                return '1 '.mb_convert_case(mb_strtolower($roName), MB_CASE_TITLE, 'UTF-8');
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Susun konteks ringkas & terverifikasi untuk prompt AI penyusun narasi KAK.
-     * Sengaja TIDAK mendump rincian nominal/baris POK mentah agar AI tidak mengulang tabel G di bagian E/F.
+     * Sengaja TIDAK mendump nominal pagu rupiah agar AI tidak mengulang tabel G di bagian E/F,
+     * namun menyertakan uraian ringkas seluruh rincian POK terpilih + target keluaran deterministik.
      *
      * @param  array<string, mixed>  $pokSummary
      */
@@ -671,30 +779,27 @@ class KakPokContextService
                 $hierarchy
             ))));
             if ($labels !== []) {
-                $lines[] = 'Output/Komponen POK: '.implode('; ', $labels);
+                $lines[] = 'Output/Komponen POK (RO): '.implode('; ', $labels);
             }
         }
 
         $items = $pokSummary['pok_items'] ?? [];
         if (is_array($items) && $items !== []) {
-            $akuns = array_values(array_unique(array_filter(array_map(
-                static fn (array $item): string => trim(implode(' ', array_filter([
-                    $item['kode_akun'] ?? '',
-                    $item['uraian_akun'] ?? '',
-                ]))),
-                $items
-            ))));
-            if ($akuns !== []) {
-                $lines[] = 'Jenis Belanja Tercakup (sudah otomatis masuk tabel G, JANGAN ulangi angkanya): '.implode(', ', $akuns);
+            $targetKeluaran = $this->deriveTargetKeluaran($manmit, $items);
+            if ($targetKeluaran !== null) {
+                $lines[] = "Target / Keluaran Utama (DETERMINISTIK untuk kunci \"keluaran\", JANGAN ganti dengan volume transport/konsumsi/cetak): {$targetKeluaran}";
             }
 
-            $totalVolSummary = array_values(array_filter(array_map(
-                static fn (array $item): string => trim((string) ($item['volume_label'] ?? '')),
-                array_slice($items, 0, 4)
-            )));
-            if ($totalVolSummary !== []) {
-                $lines[] = 'Ringkasan Volume Target (referensi singkat bagian D): '.implode(', ', $totalVolSummary).(count($items) > 4 ? ', dll.' : '');
-            }
+            $scopeItems = array_map(static function (array $item): string {
+                $uraian = mb_strimwidth(trim((string) ($item['uraian'] ?? '-')), 0, 58, '...');
+                $vol = trim((string) ($item['volume_label'] ?? ''));
+                $akun = trim((string) ($item['kode_akun'] ?? ''));
+
+                return trim("[{$akun}] {$uraian}".($vol !== '' ? " ({$vol})" : ''));
+            }, array_slice($items, 0, 12));
+
+            $suffix = count($items) > 12 ? '; dll.' : '';
+            $lines[] = "Rincian Cakupan Kegiatan dari POK Terpilih (referensi substansi B/C/E/F; JANGAN salin ulang daftar ini atau nominal rupiah):\n- ".implode("\n- ", $scopeItems).$suffix;
         }
 
         if (trim($konteksTambahan) !== '') {

@@ -104,6 +104,15 @@ class KakDanAnalisisService
             }
         }
 
+        // Kunci Target/Keluaran secara deterministik dari baris POK output (bukan volume input OK/OJP/LMBR)
+        $deterministicKeluaran = $this->pokContext->deriveTargetKeluaran(
+            $manmit,
+            is_array($pokSummary['pok_items'] ?? null) ? $pokSummary['pok_items'] : []
+        );
+        if ($deterministicKeluaran !== null) {
+            $narrative['keluaran'] = $deterministicKeluaran;
+        }
+
         return array_merge(
             $this->normalizeKakPayload($narrative, $fromAi, $fallback),
             [
@@ -513,13 +522,15 @@ class KakDanAnalisisService
             $tujuanLines[] = "Menjamin pelaksanaan kegiatan {$manmit->nama} sesuai pedoman teknis dan standar kualitas BPS.";
         }
 
+        $derivedKeluaran = $this->pokContext->deriveTargetKeluaran($manmit, is_array($items) ? $items : []);
+
         return [
             'latar_belakang' => "Dalam rangka memenuhi kebutuhan data statistik resmi yang akurat dan tepat waktu, {$satker} melaksanakan rangkaian kegiatan {$manmit->nama}. Pelaksanaan kegiatan yang terencana dan didukung sumber daya memadai diperlukan agar setiap tahapan pengumpulan, pemeriksaan, dan pengolahan data berjalan optimal.",
             'dasar_hukum' => $dasarHukum,
             'maksud_tujuan' => implode("\n", $tujuanLines),
             'sasaran' => "Petugas kegiatan adalah pegawai organik BPS dan Mitra Statistik {$lokasi}.",
             'ruang_lingkup' => '',
-            'keluaran' => "Laporan dan dokumen hasil {$manmit->nama}",
+            'keluaran' => $derivedKeluaran ?? "Laporan dan dokumen hasil {$manmit->nama}",
             'jadwal_pelaksanaan' => $periode,
             'sumber_ai' => false,
         ];

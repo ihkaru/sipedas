@@ -285,7 +285,8 @@ class ProgressRangkaian extends Page
                         Textarea::make('maksud_tujuan')->label('C. Tujuan (1 poin per baris)')->rows(3)->required()->columnSpanFull(),
                         TextInput::make('keluaran')
                             ->label('D. Target / Keluaran (singkat untuk sel tabel)')
-                            ->placeholder('Contoh: 122 Dokumen Survei IMK Tahun 2026')
+                            ->placeholder('Contoh: 122 Dokumen Survei IMK 2026')
+                            ->helperText('Diisi deterministik dari target output POK (521213 non-pelatihan bersatuan DOK/BS/SLS/RT, bukan volume OK transport/cetak/konsumsi). Tetap dapat Anda edit manual.')
                             ->required()
                             ->columnSpanFull(),
                         Textarea::make('sasaran')

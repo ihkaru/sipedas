@@ -450,4 +450,41 @@ class KakPokIntegrationTest extends TestCase
         $this->assertSame('SPUNP26-TW-TW4-TA2027', $progress['multi_year']['continuation_id']);
         $this->assertFalse($progress['multi_year']['continuation_exists']);
     }
+
+    public function test_target_keluaran_is_deterministic_from_output_pok_not_input_ok_or_ojp(): void
+    {
+        $svc = app(KakPokContextService::class);
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-OUT',
+            'nama' => '(IMK26-OUT) Survei IMK 2026',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+
+        // Kasus 1: Campuran translok (524113 OK), pengajar (521213 OJP), dan pendataan (521213 DOK)
+        // Harus memilih 122 Dokumen Survei IMK 2026 (bukan 17 O-K atau 18 OJP!)
+        $mixed = [
+            ['kode_akun' => '524113', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'transport pemeriksaan IMK', 'volume_label' => '17 O-K'],
+            ['kode_akun' => '521213', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'honor pengajar pelatihan IMK', 'volume_label' => '18 OJP'],
+            ['kode_akun' => '521213', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'honor petugas pendataan lapangan survei imk tahunan', 'volume_label' => '122 DOK'],
+        ];
+        $this->assertSame('122 Dokumen Survei IMK 2026', $svc->deriveTargetKeluaran($manmit, $mixed));
+
+        // Kasus 2: Hanya ada translok (tidak ada 521213 output) -> pakai RO, bukan "17 O-K"
+        $onlyTranslok = [
+            ['kode_akun' => '524113', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'transport pemeriksaan IMK', 'volume_label' => '17 O-K'],
+        ];
+        $this->assertSame('1 Publikasi/Laporan Statistik Industri', $svc->deriveTargetKeluaran($manmit, $onlyTranslok));
+
+        // Prompt context harus memuat uraian rincian + target deterministik, bukan sekadar "122 DOK, 17 O-K"
+        $ctx = $svc->buildPromptContext($manmit, '', [
+            'pok_hierarchy' => [['kode' => 'GG.2904.BMA.006', 'label' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI']],
+            'pok_items' => $mixed,
+        ]);
+        $this->assertStringContainsString('122 Dokumen Survei IMK 2026', $ctx);
+        $this->assertStringContainsString('honor pengajar pelatihan IMK', $ctx);
+        $this->assertStringContainsString('transport pemeriksaan IMK', $ctx);
+    }
 }
