@@ -463,14 +463,37 @@ class KakPokIntegrationTest extends TestCase
             'tgl_akhir_pelaksanaan' => '2026-12-31',
         ]);
 
-        // Kasus 1: Campuran translok (524113 OK), pengajar (521213 OJP), dan pendataan (521213 DOK)
-        // Harus memilih 122 Dokumen Survei IMK 2026 (bukan 17 O-K atau 18 OJP!)
+        // Kasus 1: Campuran translok (524113 OK), pelatihan (521213 OJP), rapat evaluasi (521211), cetak (521811 LMBR), dan pendataan (521213 DOK)
+        // Harus merangkum semua output tahapan nyata tanpa memasukkan input biaya OK/OJP/LMBR
         $mixed = [
             ['kode_akun' => '524113', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'transport pemeriksaan IMK', 'volume_label' => '17 O-K'],
             ['kode_akun' => '521213', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'honor pengajar pelatihan IMK', 'volume_label' => '18 OJP'],
             ['kode_akun' => '521213', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'honor petugas pendataan lapangan survei imk tahunan', 'volume_label' => '122 DOK'],
+            ['kode_akun' => '521811', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'pencetakan buku pedoman', 'volume_label' => '1100 LMBR'],
+            ['kode_akun' => '521211', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'biaya konsumsi rapat evaluasi survei imk tahunan', 'volume_label' => '20 O-K'],
         ];
-        $this->assertSame('122 Dokumen Survei IMK 2026', $svc->deriveTargetKeluaran($manmit, $mixed));
+        $this->assertSame(
+            '122 Dokumen Pendataan, 1 Kegiatan Pelatihan Petugas, 1 Laporan Rapat Evaluasi (Survei IMK 2026)',
+            $svc->deriveTargetKeluaran($manmit, $mixed)
+        );
+
+        // Kasus 1b: 1 output statistik murni tanpa pelatihan/evaluasi -> ringkas
+        $singleOutput = [
+            ['kode_akun' => '524113', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'transport pemeriksaan IMK', 'volume_label' => '17 O-K'],
+            ['kode_akun' => '521213', 'uraian_ro' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI', 'uraian' => 'honor petugas pendataan lapangan survei imk tahunan', 'volume_label' => '122 DOK'],
+        ];
+        $this->assertSame('122 Dokumen Survei IMK 2026', $svc->deriveTargetKeluaran($manmit, $singleOutput));
+
+        // Kasus 1c: 3 tahap output statistik (listing + pendataan + pengolahan) -> tidak terpotong di 2 item
+        $threeStages = [
+            ['kode_akun' => '521213', 'uraian_ro' => 'RO', 'uraian' => 'honor listing IMK', 'volume_label' => '19 BS'],
+            ['kode_akun' => '521213', 'uraian_ro' => 'RO', 'uraian' => 'honor pendataan IMK', 'volume_label' => '122 DOK'],
+            ['kode_akun' => '521213', 'uraian_ro' => 'RO', 'uraian' => 'honor pengolahan IMK', 'volume_label' => '122 DOK'],
+        ];
+        $this->assertSame(
+            '19 Blok Sensus Listing, 122 Dokumen Pendataan, 122 Dokumen Pengolahan (Survei IMK 2026)',
+            $svc->deriveTargetKeluaran($manmit, $threeStages)
+        );
 
         // Kasus 2: Hanya ada translok (tidak ada 521213 output) -> pakai RO, bukan "17 O-K"
         $onlyTranslok = [
@@ -483,7 +506,7 @@ class KakPokIntegrationTest extends TestCase
             'pok_hierarchy' => [['kode' => 'GG.2904.BMA.006', 'label' => 'PUBLIKASI/LAPORAN STATISTIK INDUSTRI']],
             'pok_items' => $mixed,
         ]);
-        $this->assertStringContainsString('122 Dokumen Survei IMK 2026', $ctx);
+        $this->assertStringContainsString('122 Dokumen Pendataan, 1 Kegiatan Pelatihan Petugas, 1 Laporan Rapat Evaluasi (Survei IMK 2026)', $ctx);
         $this->assertStringContainsString('honor pengajar pelatihan IMK', $ctx);
         $this->assertStringContainsString('transport pemeriksaan IMK', $ctx);
     }

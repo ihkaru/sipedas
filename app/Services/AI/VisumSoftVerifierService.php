@@ -41,7 +41,7 @@ class VisumSoftVerifierService
                 [
                     [
                         'role' => 'system',
-                        'content' => 'Anda API validator foto lembar Visum BPS. Balas HANYA SATU objek JSON mentah tanpa penjelasan, tanpa bullet, dan tanpa markdown dengan kunci persis: {"has_signature":true,"has_stamp":false,"has_official_title":true,"has_respondent_name":false,"warnings":[]}',
+                        'content' => 'Anda API validator foto lembar Visum BPS. Periksa secara objektif berdasarkan gambar yang dikirim — jangan menebak. Balas HANYA SATU objek JSON mentah tanpa penjelasan, tanpa bullet, dan tanpa markdown dengan kunci bertipe: has_signature (boolean), has_stamp (boolean), has_official_title (boolean), has_respondent_name (boolean), warnings (array of strings).',
                     ],
                     [
                         'role' => 'user',

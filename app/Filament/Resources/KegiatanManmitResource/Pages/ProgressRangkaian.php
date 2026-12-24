@@ -291,7 +291,7 @@ class ProgressRangkaian extends Page
                             ->columnSpanFull(),
                         Textarea::make('sasaran')
                             ->label('E. Petugas Kegiatan')
-                            ->placeholder('Contoh: Pegawai organik BPS dan Mitra Statistik Kabupaten Mempawah.')
+                            ->placeholder('Contoh: Pegawai organik BPS dan Mitra Statistik.')
                             ->rows(2)
                             ->required()
                             ->columnSpanFull(),

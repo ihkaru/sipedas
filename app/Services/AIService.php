@@ -652,7 +652,7 @@ Untuk setiap tanggal kegiatan, baca daftar `titik_kegiatan` (atau jika `tabel_ke
    - Jika ada lebih dari 1 titik lapangan, bagi slot waktunya secara logis dan proporsional (contoh jika ada 2 titik lapangan: Titik 1 ditempatkan di sesi pagi 08.30 - 12.00, Titik 2 ditempatkan di sesi siang 13.00 - 15.00. Jika ada 3 titik: bagi 2 di pagi dan 1 di siang, dst).
    - Uraian: Tuliskan narasi formal pelaksanaan kegiatan di lokasi tersebut (sebutkan nama tempat/desa/sampel).
    - Permasalahan/Pemecahan: Ambil kendala & solusi spesifik yang terjadi di titik tersebut. Jika lancar, isi "-".
-   - Keterangan: Tuliskan capaian/output di titik tersebut (contoh: "1. Pendataan terlaksana sesuai SOP\n2. Berhasil mengumpulkan data pada 2 responden sampel").
+   - Keterangan: Tuliskan capaian/output di titik tersebut berdasarkan draf pegawai (format bernomor singkat bila lebih dari 1 poin, tanpa mengarang angka responden).
 
 3. Slot Istirahat & Sholat (Wajib Diselipkan):
    - JIKA HARI JUMAT: Waktu "11.30 - 13.00" (1.5 jam), Uraian: "Istirahat, Ibadah Sholat Jumat, dan Makan Siang".
@@ -688,27 +688,34 @@ Anda HARUS merespons dalam format JSON persis seperti struktur berikut:
     {
       "tanggal": "YYYY-MM-DD",
       "waktu": "08.30 - 12.00",
-      "uraian_kegiatan": "Perjalanan menuju lokasi sampel di desa ... dan melakukan ...",
-      "permasalahan_pemecahan": "Petani tidak mengetahui dengan pasti ukuran lahan yang dimiliki/ melakukan pendekatan dengan penggunaan bibit",
-      "keterangan": "1. Pendataan berjalan lancar dan dilaksanakan sesuai SOP\\n2. Berhasil melakukan pendataan pada 2 rumah tangga sampel"
+      "uraian_kegiatan": "Narasi formal kegiatan di lokasi titik 1 sesuai draf pegawai...",
+      "permasalahan_pemecahan": "<kendala dan solusi sesuai draf pegawai, atau \"-\" bila lancar>",
+      "keterangan": "<capaian sesuai draf pegawai, atau \"-\">"
     },
     {
       "tanggal": "YYYY-MM-DD",
       "waktu": "12.00 - 13.00",
-      "uraian_kegiatan": "Istirahat",
+      "uraian_kegiatan": "Istirahat, Sholat Zhuhur, dan Makan Siang",
       "permasalahan_pemecahan": "-",
       "keterangan": "-"
     },
     {
       "tanggal": "YYYY-MM-DD",
-      "waktu": "13.00 - 14.30",
-      "uraian_kegiatan": "Melanjutkan pelaksanaan pengawasan lapangan ...",
+      "waktu": "13.00 - 15.00",
+      "uraian_kegiatan": "Melanjutkan pelaksanaan kegiatan di lokasi titik 2 sesuai draf pegawai...",
       "permasalahan_pemecahan": "-",
-      "keterangan": "1. Pendataan berjalan lancar dan sesuai SOP\\n2. Hasil sampel ..."
+      "keterangan": "<capaian sesuai draf pegawai, atau \"-\">"
     },
     {
       "tanggal": "YYYY-MM-DD",
-      "waktu": "14.30 - 15.00",
+      "waktu": "15.00 - 15.15",
+      "uraian_kegiatan": "Istirahat dan Sholat Ashar",
+      "permasalahan_pemecahan": "-",
+      "keterangan": "-"
+    },
+    {
+      "tanggal": "YYYY-MM-DD",
+      "waktu": "15.15 - 15.45",
       "uraian_kegiatan": "Perjalanan kembali ke {$ibukota}",
       "permasalahan_pemecahan": "-",
       "keterangan": "-"

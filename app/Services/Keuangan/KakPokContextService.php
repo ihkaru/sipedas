@@ -683,12 +683,29 @@ class KakPokContextService
         }
 
         $outputs = [];
+        $hasPelatihan = false;
+        $hasEvaluasi = false;
+
         foreach ($pokItems as $item) {
-            if (trim((string) ($item['kode_akun'] ?? '')) !== '521213') {
+            $kodeAkun = trim((string) ($item['kode_akun'] ?? ''));
+            $uraianUpper = strtoupper(trim((string) ($item['uraian'] ?? '')));
+
+            if (preg_match('/\b(PENGAJAR|PELATIHAN|BRIEFING|BIMTEK|BINTEK|INNAS|INDA|INSTRUKTUR)\b/', $uraianUpper) === 1) {
+                $hasPelatihan = true;
+
                 continue;
             }
-            $uraianUpper = strtoupper(trim((string) ($item['uraian'] ?? '')));
-            if (preg_match('/\b(PENGAJAR|PELATIHAN|INNAS|INDA|INSTRUKTUR|PANITIA|NARASUMBER|MODERATOR)\b/', $uraianUpper) === 1) {
+
+            if (str_contains($uraianUpper, 'EVALUASI') && in_array($kodeAkun, ['521211', '524113', '524114', '524119'], true)) {
+                $hasEvaluasi = true;
+
+                continue;
+            }
+
+            if ($kodeAkun !== '521213') {
+                continue;
+            }
+            if (preg_match('/\b(PANITIA|NARASUMBER|MODERATOR)\b/', $uraianUpper) === 1) {
                 continue;
             }
 
@@ -709,6 +726,7 @@ class KakPokContextService
             $stageTag = match (true) {
                 str_contains($uraianUpper, 'LISTING') || str_contains($uraianUpper, 'PEMUTAKHIRAN') => 'Listing',
                 str_contains($uraianUpper, 'PENGOLAHAN') || str_contains($uraianUpper, 'ENTRI') => 'Pengolahan',
+                str_contains($uraianUpper, 'PENDATAAN') || str_contains($uraianUpper, 'PENCACAHAN') => 'Pendataan',
                 default => '',
             };
 
@@ -716,21 +734,29 @@ class KakPokContextService
                 'vol' => (float) $vol,
                 'label' => trim("{$volText} {$unitText}".($stageTag !== '' ? " {$stageTag}" : '')),
                 'stage' => $stageTag,
+                'base_label' => "{$volText} {$unitText}",
             ];
         }
 
-        if ($outputs !== []) {
-            $unique = [];
-            foreach ($outputs as $out) {
-                $unique[$out['label']] = $out['label'];
-            }
-            $labels = array_slice(array_values($unique), 0, 2);
+        $stageOutputs = [];
+        foreach ($outputs as $out) {
+            $stageOutputs[$out['label']] = $out['label'];
+        }
+        if ($hasPelatihan) {
+            $stageOutputs['pelatihan'] = '1 Kegiatan Pelatihan Petugas';
+        }
+        if ($hasEvaluasi) {
+            $stageOutputs['evaluasi'] = '1 Laporan Rapat Evaluasi';
+        }
 
-            if (count($labels) === 1 && $outputs[0]['stage'] === '') {
-                return "{$labels[0]} {$cleanNama}";
+        if ($stageOutputs !== []) {
+            $values = array_values($stageOutputs);
+            // Satu output statistik murni tanpa tahapan pelatihan/evaluasi: format paling ringkas.
+            if (count($values) === 1 && count($outputs) === 1 && ! $hasPelatihan && ! $hasEvaluasi) {
+                return "{$outputs[0]['base_label']} {$cleanNama}";
             }
 
-            return implode(' & ', $labels)." {$cleanNama}";
+            return implode(', ', $values)." ({$cleanNama})";
         }
 
         // Bila tidak ada 521213 output (mis. hanya translok/pelatihan/konsumsi), pakai uraian RO — JANGAN pakai OK/LMBR/SET!
@@ -796,9 +822,9 @@ class KakPokContextService
                 $akun = trim((string) ($item['kode_akun'] ?? ''));
 
                 return trim("[{$akun}] {$uraian}".($vol !== '' ? " ({$vol})" : ''));
-            }, array_slice($items, 0, 12));
+            }, array_slice($items, 0, 30));
 
-            $suffix = count($items) > 12 ? '; dll.' : '';
+            $suffix = count($items) > 30 ? '; dll.' : '';
             $lines[] = "Rincian Cakupan Kegiatan dari POK Terpilih (referensi substansi B/C/E/F; JANGAN salin ulang daftar ini atau nominal rupiah):\n- ".implode("\n- ", $scopeItems).$suffix;
         }
 
