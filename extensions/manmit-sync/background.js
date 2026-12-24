@@ -8,7 +8,7 @@ importScripts("pok-proto.js");
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
 const BACKOFFICE_POK_URL = "https://backoffice.bps.go.id/v2020/api/bps.backoffice.anggaran.reportpok.ReportpokService/GetReportPOK";
-const EXT_VERSION = "2.1.1";
+const EXT_VERSION = "2.1.2";
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -229,8 +229,10 @@ async function collectManmitPayload(config, scope) {
   const kegMap = new Map();
   const surveyMeta = new Map(); // kd_survei -> { nama_survei, status_survei }
   const debugStats = {
+    survei_list_0: 0,
     survei_list_1: 0,
     survei_list_2: 0,
+    survei_list_0_keys: "",
     survei_list_1_keys: "",
     survei_list_2_keys: "",
     survei_sample_keys: "",
@@ -277,19 +279,14 @@ async function collectManmitPayload(config, scope) {
   }
 
   if (scope.rangkaian) {
-    // 1. Ambil daftar survei aktif (/survei/list/1) dan opsional selesai/tidak aktif (/survei/list/2)
-    const listTypes = scope.include_inactive_surveys ? [1, 2] : [1];
+    // 1. Ambil daftar survei belum berjalan (/list/0), berjalan (/list/1), dan opsional selesai (/list/2)
+    const listTypes = scope.include_inactive_surveys ? [0, 1, 2] : [0, 1];
     for (const listType of listTypes) {
       try {
         const sRes = await fetchManmit(`/api/survei/list/${listType}`, token);
         const list = extractArray(sRes, ["surveis", "list_survei", "survei", "list", "data"]);
-        if (listType === 1) {
-          debugStats.survei_list_1 = list.length;
-          debugStats.survei_list_1_keys = summarizeKeys(sRes);
-        } else {
-          debugStats.survei_list_2 = list.length;
-          debugStats.survei_list_2_keys = summarizeKeys(sRes);
-        }
+        debugStats[`survei_list_${listType}`] = list.length;
+        debugStats[`survei_list_${listType}_keys`] = summarizeKeys(sRes);
         if (!debugStats.survei_sample_keys && list.length > 0 && list[0] && typeof list[0] === "object") {
           debugStats.survei_sample_keys = Object.keys(list[0]).slice(0, 8).join(",");
         }
@@ -300,13 +297,13 @@ async function collectManmitPayload(config, scope) {
           if (!surveyMeta.has(kd)) {
             surveyMeta.set(kd, {
               nama_survei: nama,
-              status_survei: listType === 1 ? "aktif" : "selesai",
+              status_survei: s?.status || (listType === 0 ? "Belum Berjalan" : listType === 1 ? "Berjalan" : "Selesai"),
+              tipe_survei: s?.tipe || null,
             });
           }
         }
       } catch (err) {
-        if (listType === 1) debugStats.survei_list_1_keys = `ERR:${err?.message || err}`;
-        else debugStats.survei_list_2_keys = `ERR:${err?.message || err}`;
+        debugStats[`survei_list_${listType}_keys`] = `ERR:${err?.message || err}`;
       }
     }
 
