@@ -273,6 +273,18 @@
                                                     Abaikan
                                                 </button>
                                             </div>
+                                        @elseif($this->canManageIntegration() && $item->match_status === \App\Models\ManmitKegiatan::STATUS_LINKED_MANUAL)
+                                            <button type="button" wire:click="unlinkMirror({{ $item->id }})"
+                                                title="Lepas tautan referensi dari {{ $item->kegiatan_manmit_id }} tanpa menghapus atau mengubah record lama"
+                                                class="rounded border border-gray-300 px-2 py-1 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800">
+                                                Putus Tautan
+                                            </button>
+                                        @elseif($this->canManageIntegration() && $item->match_status === \App\Models\ManmitKegiatan::STATUS_IGNORED)
+                                            <button type="button" wire:click="restoreMirror({{ $item->id }})"
+                                                title="Kembalikan status item agar bisa ditindaklanjuti"
+                                                class="rounded border border-gray-300 px-2 py-1 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800">
+                                                Pulihkan
+                                            </button>
                                         @else
                                             <span class="text-gray-400">—</span>
                                         @endif

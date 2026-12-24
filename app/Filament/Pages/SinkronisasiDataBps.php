@@ -328,6 +328,57 @@ class SinkronisasiDataBps extends Page
         Notification::make()->title('Item ditandai diabaikan')->success()->send();
     }
 
+    public function unlinkMirror(int $manmitKegiatanId): void
+    {
+        if (! $this->canManageIntegration()) {
+            Notification::make()->title('Akses ditolak')->danger()->send();
+
+            return;
+        }
+
+        $mk = ManmitKegiatan::findOrFail($manmitKegiatanId);
+        if ($mk->match_status !== ManmitKegiatan::STATUS_LINKED_MANUAL) {
+            Notification::make()->title('Hanya tautan manual yang bisa diputus')->warning()->send();
+
+            return;
+        }
+
+        $previousId = $mk->kegiatan_manmit_id;
+        app(ManmitSyncService::class)->linkToKegiatanManmit($mk, null);
+
+        Notification::make()
+            ->title('Tautan manual diputus')
+            ->body("Referensi ke {$previousId} dilepas. Record {$previousId} di Dokter-V tetap utuh.")
+            ->success()
+            ->send();
+    }
+
+    public function restoreMirror(int $manmitKegiatanId): void
+    {
+        if (! $this->canManageIntegration()) {
+            Notification::make()->title('Akses ditolak')->danger()->send();
+
+            return;
+        }
+
+        $mk = ManmitKegiatan::findOrFail($manmitKegiatanId);
+        if ($mk->match_status !== ManmitKegiatan::STATUS_IGNORED) {
+            Notification::make()->title('Item tidak berstatus diabaikan')->warning()->send();
+
+            return;
+        }
+
+        $hasLegacy = filled($mk->legacy_candidate_id);
+        $mk->update([
+            'match_status' => $hasLegacy
+                ? ManmitKegiatan::STATUS_LEGACY_PROTECTED
+                : ManmitKegiatan::STATUS_NEW,
+            'is_legacy_protected' => $hasLegacy,
+        ]);
+
+        Notification::make()->title('Item dipulihkan')->success()->send();
+    }
+
     public function viewPesertaReport(int $manmitKegiatanId): void
     {
         $mk = ManmitKegiatan::findOrFail($manmitKegiatanId);
