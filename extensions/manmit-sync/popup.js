@@ -112,10 +112,10 @@ async function runManmit(mode) {
   const config = readConfig();
   await chrome.storage.local.set(config);
   const scope = {
-    kegiatan_aktif: $("opt-aktif").checked,
-    rangkaian: $("opt-rangkaian").checked,
-    include_inactive_surveys: $("opt-inactive").checked,
+    kegiatan_aktif: true,
+    rangkaian: true,
     all_statuses: true,
+    include_inactive_surveys: $("opt-inactive").checked,
     survey_filter: $("opt-filter").value.trim(),
     peserta: $("opt-peserta").checked,
     create_new_kegiatan_manmit: $("opt-create-new").checked,

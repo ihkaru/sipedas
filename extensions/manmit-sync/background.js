@@ -8,7 +8,7 @@ importScripts("pok-proto.js");
 
 const MANMIT_API_BASE = "https://mitra-api.bps.go.id";
 const BACKOFFICE_POK_URL = "https://backoffice.bps.go.id/v2020/api/bps.backoffice.anggaran.reportpok.ReportpokService/GetReportPOK";
-const EXT_VERSION = "2.1.2";
+const EXT_VERSION = "2.2.0";
 
 function bytesToBase64(bytes) {
   let binary = "";

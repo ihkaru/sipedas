@@ -8,7 +8,7 @@
 <body>
   <header>
     <h1>Dokter-V BPS Sync</h1>
-    <span class="ver">v2.1.2</span>
+    <span class="ver">v2.2.0</span>
   </header>
 
   <section class="status-grid">
@@ -48,21 +48,49 @@
   </details>
 
   <section id="panel-manmit" class="scope">
-    <div class="section-title">Cakupan Manajemen Mitra</div>
-    <label class="check"><input id="opt-aktif" type="checkbox" checked /> Kegiatan Aktif (dashboard)</label>
-    <label class="check"><input id="opt-rangkaian" type="checkbox" checked /> Semua Rangkaian &amp; Status (0, 1, 2)</label>
-    <label class="check"><input id="opt-inactive" type="checkbox" /> Sertakan survei selesai / tidak aktif (<code>list/2</code>)</label>
-    <div class="field" style="margin-top:4px;margin-bottom:6px;">
-      <label for="opt-filter">Filter tahun/kode survei (opsional, pisahkan koma)</label>
-      <input id="opt-filter" type="text" placeholder="cth: 26,27 atau SPKRT27 (kosong = semua)" />
-    </div>
-    <label class="check"><input id="opt-peserta" type="checkbox" /> Roster Peserta (non-PII, tidak auto-honor)</label>
-    <label class="check warn"><input id="opt-create-new" type="checkbox" /> Buat kegiatan baru (1 induk per survei+periode)</label>
-    <label class="check"><input id="opt-split-stage" type="checkbox" /> Pisahkan per tahap (Pendataan/Pengolahan)</label>
+    <div class="section-title">Sinkronisasi Manajemen Mitra</div>
+    <p class="hint">Otomatis menarik survei <strong>belum berjalan &amp; berjalan</strong> (semua tahap &amp; status). Dokumen pencairan di Dokter-V selalu memakai <strong>1 induk per survei + periode</strong>.</p>
+    <label class="check">
+      <input id="opt-peserta" type="checkbox" />
+      <span class="check-body">
+        <span>Ikut tarik roster peserta</span>
+        <span class="check-sub">Lebih lambat · non-PII · tidak otomatis dialokasikan honor</span>
+      </span>
+    </label>
+    <label class="check warn">
+      <input id="opt-create-new" type="checkbox" />
+      <span class="check-body">
+        <span>Buat kegiatan baru otomatis di Dokter-V</span>
+        <span class="check-sub">1 induk per survei+periode · data lama &amp; Surat Tugas aman</span>
+      </span>
+    </label>
     <div class="actions">
       <button id="btn-preview" class="btn-secondary" type="button">Preview Diff</button>
       <button id="btn-sync" class="btn-primary" type="button">Sync Manmit</button>
     </div>
+    <details class="adv-box">
+      <summary>Opsi Lanjutan (jarang dipakai)</summary>
+      <div class="adv-content">
+        <label class="check">
+          <input id="opt-inactive" type="checkbox" />
+          <span class="check-body">
+            <span>Sertakan arsip survei selesai (<code>list/2</code>)</span>
+            <span class="check-sub">Menambah ~378 survei lama (2023–2025)</span>
+          </span>
+        </label>
+        <div class="field">
+          <label for="opt-filter">Filter kode/tahun survei (opsional, pisahkan koma)</label>
+          <input id="opt-filter" type="text" placeholder="cth: 26,27 atau SPKRT27 (kosong = semua)" />
+        </div>
+        <label class="check" style="margin-top:8px;">
+          <input id="opt-split-stage" type="checkbox" />
+          <span class="check-body">
+            <span>Pisahkan kegiatan per tahap (Pendataan/Pengolahan)</span>
+            <span class="check-sub">Aktif jika "Buat kegiatan baru" dicentang &amp; KAK/SK memang dipisah</span>
+          </span>
+        </label>
+      </div>
+    </details>
   </section>
 
   <section id="panel-pok" class="scope hidden">
