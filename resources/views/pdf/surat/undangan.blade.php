@@ -60,21 +60,67 @@
     {{ $pembuka }} <strong>{{ $kegiatan_nama }}</strong> pada {{ $satker }}, bersama ini kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri kegiatan dimaksud yang akan diselenggarakan pada:
   </p>
 
-  <table class="detail">
-    <tr><td class="lbl">Hari / Tanggal</td><td class="sep">:</td><td>{{ $hari_tanggal }}</td></tr>
-    <tr><td class="lbl">Waktu</td><td class="sep">:</td><td>{{ $waktu }}</td></tr>
-    <tr><td class="lbl">Tempat</td><td class="sep">:</td><td>{{ $tempat }}</td></tr>
-    @if($tautan_daring !== '')
-      <tr><td class="lbl">Tautan Daring</td><td class="sep">:</td><td>{{ $tautan_daring }}</td></tr>
+  @if(! empty($sesi_jadwal))
+    <p style="margin-bottom:4px;"><strong>Jadwal &amp; Metode Pelaksanaan (Blended / Bertahap):</strong></p>
+    <table class="grid" style="margin: 2px 0 12px; font-size: 8.1pt;">
+      <thead>
+        <tr>
+          <th style="width:5%;">No</th>
+          <th style="width:18%;">Tahap / Sesi</th>
+          <th style="width:17%;">Metode</th>
+          <th style="width:22%;">Hari / Tanggal</th>
+          <th style="width:12%;">Waktu</th>
+          <th style="width:16%;">Tempat / Media</th>
+          <th style="width:10%;">Ket. / JP</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach($sesi_jadwal as $sesi)
+          <tr>
+            <td class="ctr">{{ $sesi['no'] }}</td>
+            <td>{{ $sesi['nama_sesi'] }}</td>
+            <td class="ctr">{{ $sesi['metode_label'] }}</td>
+            <td>{{ $sesi['hari_tanggal'] }}</td>
+            <td class="ctr">{{ $sesi['waktu'] }}</td>
+            <td>{{ $sesi['tempat_media'] !== '' ? $sesi['tempat_media'] : '-' }}</td>
+            <td class="ctr">{{ $sesi['jp_catatan'] !== '' ? $sesi['jp_catatan'] : '-' }}</td>
+          </tr>
+        @endforeach
+      </tbody>
+    </table>
+    @if($agenda !== '' || $pakaian !== '' || $catatan !== '')
+      <table class="detail">
+        @if($agenda !== '')
+          <tr><td class="lbl">Agenda</td><td class="sep">:</td><td>{{ $agenda }}</td></tr>
+        @endif
+        @if($tautan_daring !== '')
+          <tr><td class="lbl">Tautan Daring</td><td class="sep">:</td><td>{{ $tautan_daring }}</td></tr>
+        @endif
+        @if($pakaian !== '')
+          <tr><td class="lbl">Pakaian / Perlengkapan</td><td class="sep">:</td><td>{{ $pakaian }}</td></tr>
+        @endif
+        @if($catatan !== '')
+          <tr><td class="lbl">Catatan</td><td class="sep">:</td><td>{{ $catatan }}</td></tr>
+        @endif
+      </table>
     @endif
-    <tr><td class="lbl">Agenda</td><td class="sep">:</td><td>{{ $agenda }}</td></tr>
-    @if($pakaian !== '')
-      <tr><td class="lbl">Pakaian / Perlengkapan</td><td class="sep">:</td><td>{{ $pakaian }}</td></tr>
-    @endif
-    @if($catatan !== '')
-      <tr><td class="lbl">Catatan</td><td class="sep">:</td><td>{{ $catatan }}</td></tr>
-    @endif
-  </table>
+  @else
+    <table class="detail">
+      <tr><td class="lbl">Hari / Tanggal</td><td class="sep">:</td><td>{{ $hari_tanggal }}</td></tr>
+      <tr><td class="lbl">Waktu</td><td class="sep">:</td><td>{{ $waktu }}</td></tr>
+      <tr><td class="lbl">Tempat</td><td class="sep">:</td><td>{{ $tempat }}</td></tr>
+      @if($tautan_daring !== '')
+        <tr><td class="lbl">Tautan Daring</td><td class="sep">:</td><td>{{ $tautan_daring }}</td></tr>
+      @endif
+      <tr><td class="lbl">Agenda</td><td class="sep">:</td><td>{{ $agenda }}</td></tr>
+      @if($pakaian !== '')
+        <tr><td class="lbl">Pakaian / Perlengkapan</td><td class="sep">:</td><td>{{ $pakaian }}</td></tr>
+      @endif
+      @if($catatan !== '')
+        <tr><td class="lbl">Catatan</td><td class="sep">:</td><td>{{ $catatan }}</td></tr>
+      @endif
+    </table>
+  @endif
 
   <p>
     Mengingat pentingnya kegiatan tersebut, dimohon kesediaan Bapak/Ibu/Saudara/i untuk hadir tepat waktu. Atas perhatian dan kehadirannya, diucapkan terima kasih.
@@ -133,8 +179,8 @@
     </div>
     <div class="lamp-title">DAFTAR HADIR PESERTA<br>{{ $kegiatan_nama }}</div>
     <table class="detail" style="margin: 0 0 10px 0; font-size: 8.6pt;">
-      <tr><td class="lbl">Hari / Tanggal</td><td class="sep">:</td><td>{{ $hari_tanggal }}</td></tr>
-      <tr><td class="lbl">Waktu / Tempat</td><td class="sep">:</td><td>{{ $waktu }} &middot; {{ $tempat }}</td></tr>
+      <tr><td class="lbl">Hari / Tanggal</td><td class="sep">:</td><td>{{ $hadir_hari_tanggal ?? $hari_tanggal }}</td></tr>
+      <tr><td class="lbl">Waktu / Tempat</td><td class="sep">:</td><td>{{ $hadir_waktu ?? $waktu }} &middot; {{ $hadir_tempat ?? $tempat }}</td></tr>
     </table>
     <table class="grid">
       <thead>

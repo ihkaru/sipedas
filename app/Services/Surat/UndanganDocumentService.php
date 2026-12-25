@@ -33,6 +33,16 @@ class UndanganDocumentService
     /**
      * @var array<string, string>
      */
+    public const METODE_OPTIONS = [
+        'mooc' => 'MOOC / Mandiri (Asinkronus)',
+        'synchronous' => 'Synchronous / Daring (Zoom)',
+        'offline' => 'Offline / Tatap Muka (Luring)',
+        'hybrid' => 'Hybrid (Daring + Tatap Muka)',
+    ];
+
+    /**
+     * @var array<string, string>
+     */
     public const KATEGORI_OPTIONS = [
         self::KATEGORI_PELATIHAN => 'Pelatihan / Briefing / Bimtek Petugas',
         self::KATEGORI_RAPAT => 'Pertemuan / Rapat / Koordinasi / Evaluasi',
@@ -126,6 +136,8 @@ class UndanganDocumentService
                 : null;
         }
 
+        $sesiJadwal = $this->normalizeSesiJadwal($input['sesi_jadwal'] ?? [], $tanggalSurat);
+
         $undanganMeta = [
             'doc_type' => 'undangan',
             'kegiatan_id' => $kegiatan->id,
@@ -141,6 +153,7 @@ class UndanganDocumentService
             'penandatangan_mode' => ((string) ($input['penandatangan_mode'] ?? 'kepala')) === 'pj' ? 'pj' : 'kepala',
             'sertakan_daftar_peserta' => (bool) ($input['sertakan_daftar_peserta'] ?? true),
             'sertakan_daftar_hadir' => (bool) ($input['sertakan_daftar_hadir'] ?? true),
+            'sesi_jadwal' => $sesiJadwal,
         ];
 
         return DB::transaction(function () use ($payload, $undanganMeta, $userId): NomorSurat {
@@ -210,6 +223,29 @@ class UndanganDocumentService
             'R' => 'Rahasia',
         ];
         $sifatKode = (string) ($surat->sifat ?? 'B');
+        $rawSesi = $overrides['sesi_jadwal'] ?? $meta['sesi_jadwal'] ?? [];
+        $sesiFormatted = $this->formatSesiJadwalForView(is_array($rawSesi) ? $rawSesi : [], $tglMulai);
+
+        // Untuk Daftar Hadir (SPJ 521211/524114), prioritaskan sesi Offline/Hybrid agar tidak memakai tanggal MOOC mandiri
+        $defaultHariTgl = $this->formatHariTanggal($tglMulai, $tglAkhir);
+        $defaultWaktu = (string) ($overrides['waktu'] ?? $meta['waktu'] ?? '08.30 s.d. 16.00 WIB');
+        $defaultTempat = (string) ($overrides['tempat'] ?? $meta['tempat'] ?? 'Aula '.$satker);
+        $offlineSessions = array_values(array_filter(
+            $sesiFormatted,
+            static fn (array $s): bool => in_array($s['metode_kode'], ['offline', 'hybrid'], true)
+        ));
+        if ($offlineSessions !== []) {
+            $firstOff = $offlineSessions[0];
+            $hadirHariTgl = count($offlineSessions) === 1
+                ? $firstOff['hari_tanggal']
+                : implode('; ', array_column($offlineSessions, 'hari_tanggal'));
+            $hadirWaktu = $firstOff['waktu'] !== '' ? $firstOff['waktu'] : $defaultWaktu;
+            $hadirTempat = $firstOff['tempat_media'] !== '' ? $firstOff['tempat_media'] : $defaultTempat;
+        } else {
+            $hadirHariTgl = $defaultHariTgl;
+            $hadirWaktu = $defaultWaktu;
+            $hadirTempat = $defaultTempat;
+        }
 
         return [
             'satker' => $satker,
@@ -222,13 +258,17 @@ class UndanganDocumentService
             'tanggal_surat' => TanggalIndonesiaHelper::format($tglSurat),
             'kategori' => $kategori,
             'kegiatan_nama' => (string) $kegiatan->nama,
-            'hari_tanggal' => $this->formatHariTanggal($tglMulai, $tglAkhir),
-            'waktu' => (string) ($overrides['waktu'] ?? $meta['waktu'] ?? '08.30 s.d. 16.00 WIB'),
-            'tempat' => (string) ($overrides['tempat'] ?? $meta['tempat'] ?? 'Aula '.$satker),
+            'hari_tanggal' => $defaultHariTgl,
+            'waktu' => $defaultWaktu,
+            'tempat' => $defaultTempat,
             'tautan_daring' => (string) ($overrides['tautan_daring'] ?? $meta['tautan_daring'] ?? ''),
             'agenda' => (string) ($overrides['agenda'] ?? $meta['agenda'] ?? $kegiatan->nama),
             'pakaian' => (string) ($overrides['pakaian'] ?? $meta['pakaian'] ?? ''),
             'catatan' => (string) ($overrides['catatan'] ?? $meta['catatan'] ?? ''),
+            'sesi_jadwal' => $sesiFormatted,
+            'hadir_hari_tanggal' => $hadirHariTgl,
+            'hadir_waktu' => $hadirWaktu,
+            'hadir_tempat' => $hadirTempat,
             'ttd_jabatan' => $ttdJabatan,
             'ttd_nama' => $ttdNama,
             'ttd_nip' => $ttdNip,
@@ -329,5 +369,74 @@ class UndanganDocumentService
         }
 
         return $start->translatedFormat('l, d F Y').' s.d. '.$end->translatedFormat('l, d F Y');
+    }
+
+    /**
+     * Normalisasi sesi jadwal pelatihan campuran (MOOC / Synchronous / Offline / Hybrid).
+     *
+     * @return list<array{nama_sesi: string, metode: string, tgl_mulai: string, tgl_akhir: string, waktu: string, tempat_media: string, jp_catatan: string}>
+     */
+    private function normalizeSesiJadwal(mixed $raw, string $fallbackDate): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($raw as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $metode = array_key_exists((string) ($item['metode'] ?? ''), self::METODE_OPTIONS)
+                ? (string) $item['metode']
+                : 'offline';
+            $tm = TanggalIndonesiaHelper::isoDate($item['tgl_mulai'] ?? null, $fallbackDate) ?? $fallbackDate;
+            $ta = TanggalIndonesiaHelper::isoDate($item['tgl_akhir'] ?? null, $tm) ?? $tm;
+            if ($ta < $tm) {
+                $ta = $tm;
+            }
+
+            $namaSesi = trim((string) ($item['nama_sesi'] ?? ''));
+            $tempatMedia = trim((string) ($item['tempat_media'] ?? ''));
+            if ($namaSesi === '' && $tempatMedia === '' && empty($item['tgl_mulai'])) {
+                continue;
+            }
+
+            $rows[] = [
+                'nama_sesi' => $namaSesi !== '' ? $namaSesi : self::METODE_OPTIONS[$metode],
+                'metode' => $metode,
+                'tgl_mulai' => $tm,
+                'tgl_akhir' => $ta,
+                'waktu' => trim((string) ($item['waktu'] ?? ($metode === 'mooc' ? 'Mandiri' : '08.30 s.d. 16.00 WIB'))),
+                'tempat_media' => $tempatMedia,
+                'jp_catatan' => trim((string) ($item['jp_catatan'] ?? '')),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<mixed>  $rawSesi
+     * @return list<array{no: int, nama_sesi: string, metode_kode: string, metode_label: string, hari_tanggal: string, waktu: string, tempat_media: string, jp_catatan: string}>
+     */
+    private function formatSesiJadwalForView(array $rawSesi, string $fallbackDate): array
+    {
+        $normalized = $this->normalizeSesiJadwal($rawSesi, $fallbackDate);
+        $formatted = [];
+        foreach ($normalized as $i => $row) {
+            $formatted[] = [
+                'no' => $i + 1,
+                'nama_sesi' => $row['nama_sesi'],
+                'metode_kode' => $row['metode'],
+                'metode_label' => self::METODE_OPTIONS[$row['metode']] ?? $row['metode'],
+                'hari_tanggal' => $this->formatHariTanggal($row['tgl_mulai'], $row['tgl_akhir']),
+                'waktu' => $row['waktu'],
+                'tempat_media' => $row['tempat_media'],
+                'jp_catatan' => $row['jp_catatan'],
+            ];
+        }
+
+        return $formatted;
     }
 }

@@ -63,6 +63,7 @@ class UndanganAction
                     'penandatangan_mode' => $meta['penandatangan_mode'] ?? 'kepala',
                     'sertakan_daftar_peserta' => (bool) ($meta['sertakan_daftar_peserta'] ?? true),
                     'sertakan_daftar_hadir' => (bool) ($meta['sertakan_daftar_hadir'] ?? true),
+                    'sesi_jadwal' => is_array($meta['sesi_jadwal'] ?? null) ? $meta['sesi_jadwal'] : [],
                 ];
             })
             ->form(function () use ($resolveKegiatan): array {
@@ -194,6 +195,43 @@ class UndanganAction
                             'pj' => 'Penanggung Jawab Kegiatan',
                         ])
                         ->required(),
+                    Forms\Components\Repeater::make('sesi_jadwal')
+                        ->label('Jadwal Bertahap / Campuran (Opsional: MOOC, Synchronous/Zoom, Offline)')
+                        ->helperText('Kosongkan bila hanya 1 sesi. Untuk pelatihan campuran (mis. MOOC tanggal A–B, Zoom tanggal C, Offline ruang rapat tanggal D–E), tambahkan per tahap. Daftar Hadir otomatis memakai tanggal & tempat sesi Offline.')
+                        ->defaultItems(0)
+                        ->addActionLabel('+ Tambah Sesi / Tahap')
+                        ->columns(3)
+                        ->schema([
+                            Forms\Components\TextInput::make('nama_sesi')
+                                ->label('Nama Sesi / Tahap')
+                                ->placeholder('Contoh: Pembelajaran Mandiri / Tatap Muka')
+                                ->required(),
+                            Forms\Components\Select::make('metode')
+                                ->label('Metode')
+                                ->options(UndanganDocumentService::METODE_OPTIONS)
+                                ->default('offline')
+                                ->required(),
+                            Forms\Components\TextInput::make('jp_catatan')
+                                ->label('JP / Keterangan')
+                                ->placeholder('Mis. 3 JP / Ada Translok'),
+                            Forms\Components\DatePicker::make('tgl_mulai')
+                                ->label('Mulai')
+                                ->native(false)
+                                ->required(),
+                            Forms\Components\DatePicker::make('tgl_akhir')
+                                ->label('Selesai')
+                                ->native(false)
+                                ->afterOrEqual('tgl_mulai')
+                                ->required(),
+                            Forms\Components\TextInput::make('waktu')
+                                ->label('Waktu')
+                                ->placeholder('Mandiri / 08.30–16.00 WIB'),
+                            Forms\Components\TextInput::make('tempat_media')
+                                ->label('Tempat / Platform / Media')
+                                ->placeholder('GOJAGS / Zoom / Ruang Rapat BPS')
+                                ->columnSpanFull(),
+                        ])
+                        ->columnSpanFull(),
                     Forms\Components\Checkbox::make('sertakan_daftar_peserta')
                         ->label('Sertakan Lampiran Daftar Peserta Terundang')
                         ->default(true),

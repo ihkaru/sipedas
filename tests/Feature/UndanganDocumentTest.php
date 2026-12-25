@@ -138,4 +138,90 @@ class UndanganDocumentTest extends TestCase
         $this->assertStringStartsWith('%PDF', $bytes);
         $this->assertStringContainsString('no-store', (string) $pdf->headers->get('Cache-Control'));
     }
+
+    public function test_blended_mooc_synchronous_offline_schedule_renders_and_scopes_attendance_to_offline(): void
+    {
+        Pegawai::create([
+            'nip' => '196908031992111001',
+            'nip9' => '196908001',
+            'nama' => 'Kepala Uji',
+            'panggilan' => 'Kepala',
+            'golongan' => 'b',
+            'pangkat' => 'IV',
+            'jabatan' => 'Kepala BPS Kabupaten Mempawah',
+            'email' => 'kepala@example.test',
+            'unit_kerja' => 'BPS Kabupaten Mempawah',
+        ]);
+        $pj = Pegawai::create([
+            'nip' => '199306062016021001',
+            'nip9' => '199306001',
+            'nama' => 'Ketua Tim Uji',
+            'panggilan' => 'PJ',
+            'golongan' => 'a',
+            'pangkat' => 'III',
+            'jabatan' => 'Statistisi',
+            'email' => 'pj@example.test',
+            'unit_kerja' => 'BPS Kabupaten Mempawah',
+        ]);
+        $kegiatan = Kegiatan::create([
+            'id' => 'pelatihan-blended-test',
+            'nama' => 'Pelatihan Petugas SPKRT 2027',
+            'pj_kegiatan_id' => $pj->nip,
+            'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'has_translok' => true,
+            'tgl_awal_perjadin' => '2026-11-09',
+            'tgl_akhir_perjadin' => '2026-11-13',
+        ]);
+
+        $svc = app(UndanganDocumentService::class);
+        $surat = $svc->issueUndangan($kegiatan, [
+            'kategori' => 'pelatihan',
+            'perihal' => 'Undangan Pelatihan Hybrid SPKRT 2027',
+            'tanggal_surat' => now()->toDateString(),
+            'sesi_jadwal' => [
+                [
+                    'nama_sesi' => 'Tahap 1: Mandiri MOOC',
+                    'metode' => 'mooc',
+                    'tgl_mulai' => '2026-11-09',
+                    'tgl_akhir' => '2026-11-10',
+                    'waktu' => 'Mandiri',
+                    'tempat_media' => 'GOJAGS / LMS BPS',
+                    'jp_catatan' => '6 JP',
+                ],
+                [
+                    'nama_sesi' => 'Tahap 2: Pembelajaran Daring',
+                    'metode' => 'synchronous',
+                    'tgl_mulai' => '2026-11-11',
+                    'tgl_akhir' => '2026-11-11',
+                    'waktu' => '08.00 s.d. 12.00 WIB',
+                    'tempat_media' => 'Zoom Meeting',
+                    'jp_catatan' => '4 JP',
+                ],
+                [
+                    'nama_sesi' => 'Tahap 3: Tatap Muka',
+                    'metode' => 'offline',
+                    'tgl_mulai' => '2026-11-13',
+                    'tgl_akhir' => '2026-11-13',
+                    'waktu' => '08.30 s.d. 16.00 WIB',
+                    'tempat_media' => 'Ruang Rapat BPS Mempawah',
+                    'jp_catatan' => 'Ada Translok',
+                ],
+            ],
+            'sertakan_daftar_hadir' => true,
+        ]);
+
+        $payload = $svc->buildPayload($kegiatan, $surat);
+        $this->assertCount(3, $payload['sesi_jadwal']);
+        $this->assertStringContainsString('13 November 2026', $payload['hadir_hari_tanggal']);
+        $this->assertStringNotContainsString('09 November 2026', $payload['hadir_hari_tanggal']);
+        $this->assertSame('Ruang Rapat BPS Mempawah', $payload['hadir_tempat']);
+
+        $html = view('pdf.surat.undangan', $payload)->render();
+        $this->assertStringContainsString('MOOC / Mandiri (Asinkronus)', $html);
+        $this->assertStringContainsString('Synchronous / Daring (Zoom)', $html);
+        $this->assertStringContainsString('Offline / Tatap Muka (Luring)', $html);
+        $this->assertStringContainsString('GOJAGS / LMS BPS', $html);
+        $this->assertStringContainsString('Ruang Rapat BPS Mempawah', $html);
+        $this->assertStringStartsWith('%PDF', (string) $svc->renderPdf($kegiatan, $surat)->getContent());
+    }
 }
