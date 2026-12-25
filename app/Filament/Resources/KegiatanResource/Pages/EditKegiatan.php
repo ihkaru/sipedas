@@ -2,10 +2,13 @@
 
 namespace App\Filament\Resources\KegiatanResource\Pages;
 
+use App\Filament\Resources\KegiatanManmitResource;
 use App\Filament\Resources\KegiatanResource;
 use App\Filament\Support\SuratTugasBersamaAction;
 use App\Models\Kegiatan;
 use Filament\Actions;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +20,22 @@ class EditKegiatan extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('kembali_rangkaian')
+                ->label('Kembali ke Alur')
+                ->icon('heroicon-o-arrow-left')
+                ->color('gray')
+                ->visible(function (): bool {
+                    /** @var Kegiatan $record */
+                    $record = $this->getRecord();
+
+                    return ! empty($record->kegiatan_manmit_id);
+                })
+                ->url(function (): string {
+                    /** @var Kegiatan $record */
+                    $record = $this->getRecord();
+
+                    return KegiatanManmitResource::getUrl('progress', ['record' => $record->kegiatan_manmit_id]);
+                }),
             SuratTugasBersamaAction::make(
                 function (): Kegiatan {
                     /** @var Kegiatan $record */
@@ -26,8 +45,14 @@ class EditKegiatan extends EditRecord
                 },
                 fn (): bool => KegiatanResource::canEdit($this->getRecord())
             ),
-            KegiatanResource::makeDuplicateAction(),
-            Actions\DeleteAction::make(),
+            ActionGroup::make([
+                KegiatanResource::makeDuplicateAction(),
+                Actions\DeleteAction::make(),
+            ])
+                ->label('Lainnya')
+                ->icon('heroicon-m-ellipsis-vertical')
+                ->color('gray')
+                ->button(),
         ];
     }
 

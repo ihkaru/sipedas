@@ -17,6 +17,7 @@ use App\Services\SuratTugas\TranslokScheduleService;
 use App\Services\TranslokReminderService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -30,16 +31,17 @@ use Filament\Tables;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AlokasiTranslokRelationManager extends RelationManager
 {
     protected static string $relationship = 'alokasiTransloks';
 
-    protected static ?string $title = 'Matriks Alokasi Translok';
+    protected static ?string $title = 'Daftar Peserta & Jatah Translok';
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -133,7 +135,7 @@ class AlokasiTranslokRelationManager extends RelationManager
                         $filledCount = (int) ($record->getAttribute('jadwal_transloks_count')
                             ?? JadwalTranslok::applyActiveFilter($record->jadwalTransloks()->getQuery())->count());
 
-                        return ['required', 'integer', 'min:' . max(1, $filledCount), 'max:365'];
+                        return ['required', 'integer', 'min:'.max(1, $filledCount), 'max:365'];
                     })
                     ->validationMessages([
                         'min' => 'Jatah translok tidak boleh kurang dari jadwal yang sudah terisi.',
@@ -159,7 +161,7 @@ class AlokasiTranslokRelationManager extends RelationManager
 
                         $status = (string) ($record->penugasanMitra->riwayatPengajuan->status ?? '');
 
-                        return 'ST: ' . (Constants::STATUS_PENGAJUAN_OPTIONS[$status] ?? 'Diajukan');
+                        return 'ST: '.(Constants::STATUS_PENGAJUAN_OPTIONS[$status] ?? 'Diajukan');
                     })
                     ->color(function (int $state, AlokasiTranslok $record): string {
                         if ($record->jenis_petugas !== AlokasiTranslok::JENIS_MITRA) {
@@ -207,19 +209,14 @@ class AlokasiTranslokRelationManager extends RelationManager
                         AlokasiTranslok::JENIS_MITRA => 'Mitra Statistik',
                     ]),
             ])
+            ->emptyStateIcon('heroicon-o-users')
+            ->emptyStateHeading('Belum ada peserta terdaftar')
+            ->emptyStateDescription('Klik "Tambah Peserta" untuk memilih Pegawai/Mitra secara manual, atau buka "Impor Cepat" untuk tempel dari Google Sheet/Excel maupun menarik Mitra dari kegiatan utama.')
             ->headerActions([
-                TranslokMatrixActions::makeIsiCepatPegawaiAction(
-                    fn (): Kegiatan => $this->getKegiatanOwner(),
-                    fn (): bool => $this->canEditMatrix()
-                ),
-                TranslokMatrixActions::makePasteExcelAction(
-                    fn (): Kegiatan => $this->getKegiatanOwner(),
-                    fn (): bool => $this->canEditMatrix()
-                ),
                 Action::make('tambah_alokasi')
-                    ->label('Tambah Petugas')
+                    ->label('Tambah Peserta')
                     ->icon('heroicon-o-user-plus')
-                    ->color('gray')
+                    ->color('primary')
                     ->visible(fn (): bool => $this->canEditMatrix())
                     ->form([
                         Forms\Components\Select::make('jenis_petugas')
@@ -311,7 +308,8 @@ class AlokasiTranslokRelationManager extends RelationManager
                                     ->first();
                                 $activeCount = (int) ($existing?->getAttribute('jadwal_transloks_count') ?? 0);
                                 if ($existing && (int) $data['kuota_translok'] < $activeCount) {
-                                    $protected[] = ($existing->pegawai->nama ?? $nipStr) . " (terisi {$activeCount})";
+                                    $protected[] = ($existing->pegawai->nama ?? $nipStr)." (terisi {$activeCount})";
+
                                     continue;
                                 }
 
@@ -347,7 +345,7 @@ class AlokasiTranslokRelationManager extends RelationManager
 
                         $body = "{$saved} petugas berhasil ditambahkan/diperbarui pada matriks translok.";
                         if (! empty($protected)) {
-                            $body .= ' Dilewati (kuota < jadwal terisi): ' . implode(', ', $protected);
+                            $body .= ' Dilewati (kuota < jadwal terisi): '.implode(', ', $protected);
                         }
 
                         Notification::make()
@@ -357,40 +355,49 @@ class AlokasiTranslokRelationManager extends RelationManager
                             ->send();
                     }),
 
-                Action::make('tarik_dari_manmit')
-                    ->label('Tarik Petugas dari Manmit')
-                    ->icon('heroicon-o-arrow-down-tray')
-                    ->color('success')
-                    ->visible(fn (): bool => $this->canEditMatrix()
-                        && ! empty($this->getKegiatanOwner()->kegiatan_manmit_id)
-                        && $this->getKegiatanOwner()->kegiatanManmit()->whereHas('honors')->exists())
-                    ->form([
-                        Forms\Components\TextInput::make('kuota_default')
-                            ->label('Jumlah Kali Translok Default per Petugas')
-                            ->numeric()
-                            ->minValue(1)
-                            ->default(1)
-                            ->required(),
-                    ])
-                    ->action(function (array $data): void {
-                        $kegiatan = $this->getKegiatanOwner();
-                        $res = app(TranslokQuotaService::class)->importFromKegiatanManmit(
-                            $kegiatan,
-                            (int) $data['kuota_default']
-                        );
+                ActionGroup::make([
+                    TranslokMatrixActions::makeIsiCepatPegawaiAction(
+                        fn (): Kegiatan => $this->getKegiatanOwner(),
+                        fn (): bool => $this->canEditMatrix()
+                    ),
+                    TranslokMatrixActions::makePasteExcelAction(
+                        fn (): Kegiatan => $this->getKegiatanOwner(),
+                        fn (): bool => $this->canEditMatrix()
+                    ),
+                    Action::make('tarik_dari_manmit')
+                        ->label('Tarik Mitra dari Kegiatan Utama')
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->color('success')
+                        ->visible(fn (): bool => $this->canEditMatrix()
+                            && ! empty($this->getKegiatanOwner()->kegiatan_manmit_id)
+                            && $this->getKegiatanOwner()->kegiatanManmit()->whereHas('honors')->exists())
+                        ->form([
+                            Forms\Components\TextInput::make('kuota_default')
+                                ->label('Jumlah Kali Translok Default per Petugas')
+                                ->numeric()
+                                ->minValue(1)
+                                ->default(1)
+                                ->required(),
+                        ])
+                        ->action(function (array $data): void {
+                            $kegiatan = $this->getKegiatanOwner();
+                            $res = app(TranslokQuotaService::class)->importFromKegiatanManmit(
+                                $kegiatan,
+                                (int) $data['kuota_default']
+                            );
 
-                        Notification::make()
-                            ->title('Impor dari Manmit Selesai')
-                            ->body("Ditambahkan: {$res['created']} mitra. Dilewati (sudah ada): {$res['skipped']} mitra.")
-                            ->success()
-                            ->send();
-                    }),
-
-                SuratTugasBersamaAction::make(
-                    fn (): Kegiatan => $this->getKegiatanOwner(),
-                    fn (): bool => $this->canEditMatrix(),
-                    'matriks'
-                ),
+                            Notification::make()
+                                ->title('Impor dari Manmit Selesai')
+                                ->body("Ditambahkan: {$res['created']} mitra. Dilewati (sudah ada): {$res['skipped']} mitra.")
+                                ->success()
+                                ->send();
+                        }),
+                ])
+                    ->label('Impor Cepat')
+                    ->icon('heroicon-o-table-cells')
+                    ->color('gray')
+                    ->button()
+                    ->visible(fn (): bool => $this->canEditMatrix()),
 
                 Action::make('ajukan_st_mitra')
                     ->label('Ajukan ST Mitra')
@@ -499,7 +506,7 @@ class AlokasiTranslokRelationManager extends RelationManager
                                     : ' Status awal: Menunggu persetujuan (lihat Pengajuan Surat Tugas).';
                             }
                             if (! empty($res['errors'])) {
-                                $body .= ' Gagal: ' . implode(' | ', $res['errors']);
+                                $body .= ' Gagal: '.implode(' | ', $res['errors']);
                             }
                             Notification::make()
                                 ->title('Pengajuan ST Mitra Selesai')
@@ -516,10 +523,10 @@ class AlokasiTranslokRelationManager extends RelationManager
                     }),
 
                 Action::make('kirim_notifikasi_matriks')
-                    ->label('Kirim Notifikasi Matriks')
+                    ->label('Kirim WA ke Peserta')
                     ->icon('heroicon-o-megaphone')
                     ->color('info')
-                    ->visible(fn (): bool => $this->canEditMatrix())
+                    ->visible(fn (): bool => $this->canEditMatrix() && $this->getKegiatanOwner()->alokasiTransloks()->exists())
                     ->form([
                         Forms\Components\Radio::make('only_unnotified')
                             ->label('Target Pengiriman WhatsApp')
@@ -606,7 +613,7 @@ class AlokasiTranslokRelationManager extends RelationManager
                         fn (): bool => $this->canEditMatrix()
                     ),
                     DeleteBulkAction::make()
-                        ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
+                        ->action(function (Collection $records): void {
                             $deleted = 0;
                             $protected = [];
 
@@ -615,6 +622,7 @@ class AlokasiTranslokRelationManager extends RelationManager
                                 $hasActiveJadwal = JadwalTranslok::applyActiveFilter($record->jadwalTransloks()->getQuery())->exists();
                                 if ($hasActiveJadwal || $record->penugasan_mitra_id !== null) {
                                     $protected[] = $record->nama_petugas;
+
                                     continue;
                                 }
 
@@ -624,7 +632,7 @@ class AlokasiTranslokRelationManager extends RelationManager
 
                             $body = "Dihapus: {$deleted} alokasi.";
                             if (! empty($protected)) {
-                                $body .= ' Dilindungi (sudah ada jadwal/ST): ' . implode(', ', array_slice($protected, 0, 5));
+                                $body .= ' Dilindungi (sudah ada jadwal/ST): '.implode(', ', array_slice($protected, 0, 5));
                             }
 
                             Notification::make()
