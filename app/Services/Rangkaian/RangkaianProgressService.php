@@ -555,16 +555,18 @@ class RangkaianProgressService
                 'key' => 'saat',
                 'label' => 'Fase 2 · Saat Kegiatan',
                 'subtitle' => 'Pantau pelaksanaan lapangan, gelombang pelatihan & pengumpulan laporan',
-                'status' => ($step2Done && ($totalSt === 0 || $totalStDikumpulkan > 0 || $totalStDicairkan > 0)) ? 'active' : ($step2Done ? 'active' : 'pending'),
+                'status' => ($totalSt > 0 && ($totalStDikumpulkan + $totalStDicairkan) === $totalSt)
+                    ? 'done'
+                    : ($totalSt > 0 ? 'active' : 'pending'),
                 'steps' => [
                     [
                         'title' => 'Pelaksanaan & Laporan ST',
                         'status' => ($totalSt > 0 && ($totalStDikumpulkan + $totalStDicairkan) === $totalSt) ? 'done' : ($totalSt > 0 ? 'active' : 'pending'),
                         'hint' => $totalSt > 0
                             ? "{$totalSt} ST terbit · {$totalStDikumpulkan} dikumpulkan · {$totalStDicairkan} dicairkan."
-                            : 'Belum ada ST. Buka sub-kegiatan / gelombang pelatihan untuk menambah petugas & ST.',
+                            : 'Menunggu penerbitan ST dari sub-kegiatan atau gelombang pelatihan pada Fase 1.',
                         'url' => ! empty($subKegiatans) ? $subKegiatans[0]['edit_url'] : $links['create_kegiatan'],
-                        'action_label' => ! empty($subKegiatans) ? 'Buka Sub-Kegiatan' : '+ Buat Sub-Kegiatan',
+                        'action_label' => ! empty($subKegiatans) ? 'Buka Sub-Kegiatan' : null,
                         'extra_links' => [],
                     ],
                 ],
@@ -628,6 +630,7 @@ class RangkaianProgressService
             ->count();
 
         $nextActions = $this->buildNextActions($manmit, $hasKakInduk, ! empty($honors), ! empty($subKegiatans), $ppspmCount, $bendaharaCount, $revisiCount, $links);
+        $primaryAction = $this->resolvePrimaryAction($hasKakInduk, ! empty($subKegiatans), $ppspmCount, $bendaharaCount, $revisiCount, $links);
 
         return [
             'manmit' => $manmit,
@@ -667,6 +670,86 @@ class RangkaianProgressService
             'phases' => $phases,
             'steps' => $steps,
             'next_actions' => $nextActions,
+            'primary_action' => $primaryAction,
+        ];
+    }
+
+    /**
+     * Satu tombol Primary CTA tunggal di header mengikuti langkah berikutnya yang benar-benar aktif.
+     *
+     * @param  array<string, string>  $links
+     * @return array{key: string, label: string, color: string, icon: string, url: string|null, modal_action: string|null}
+     */
+    private function resolvePrimaryAction(
+        bool $hasKakInduk,
+        bool $hasSubKegiatans,
+        int $ppspmCount,
+        int $bendaharaCount,
+        int $revisiCount,
+        array $links
+    ): array {
+        if (! $hasKakInduk) {
+            return [
+                'key' => 'kak',
+                'label' => 'Buat KAK (POK + AI)',
+                'color' => 'primary',
+                'icon' => 'heroicon-o-document-text',
+                'url' => null,
+                'modal_action' => 'kelola_kak',
+            ];
+        }
+
+        if ($revisiCount > 0) {
+            return [
+                'key' => 'perbaikan',
+                'label' => "Tindak Lanjuti Perbaikan ({$revisiCount})",
+                'color' => 'danger',
+                'icon' => 'heroicon-o-exclamation-triangle',
+                'url' => $links['tab_perbaikan'],
+                'modal_action' => null,
+            ];
+        }
+
+        if ($bendaharaCount > 0) {
+            return [
+                'key' => 'bendahara',
+                'label' => "Cairkan Massal ({$bendaharaCount})",
+                'color' => 'success',
+                'icon' => 'heroicon-o-banknotes',
+                'url' => $links['tab_bendahara'],
+                'modal_action' => null,
+            ];
+        }
+
+        if ($ppspmCount > 0) {
+            return [
+                'key' => 'ppspm',
+                'label' => "Tinjau PPSPM ({$ppspmCount})",
+                'color' => 'warning',
+                'icon' => 'heroicon-o-clipboard-document-check',
+                'url' => $links['tab_ppspm'],
+                'modal_action' => null,
+            ];
+        }
+
+        if (! $hasSubKegiatans) {
+            return [
+                'key' => 'sub_kegiatan',
+                'label' => 'Buat Sub-Kegiatan / ST',
+                'color' => 'primary',
+                'icon' => 'heroicon-o-plus',
+                'url' => $links['create_translok'],
+                'modal_action' => null,
+            ];
+        }
+
+        return [
+            'key' => 'fp_bos',
+            'label' => 'Ajukan FP BOS',
+            'color' => 'primary',
+            'icon' => 'heroicon-o-paper-airplane',
+            'url' => $links['ajukan_fp'],
+            'modal_action' => null,
         ];
     }
 

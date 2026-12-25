@@ -1,49 +1,102 @@
 <x-filament-panels::page>
     @php
         $summary = $progress['summary'] ?? [];
-        $phases = $progress['phases'] ?? [];
+        $stepsOverview = $progress['steps'] ?? [];
         $links = $progress['links'] ?? [];
         $honors = $progress['honors'] ?? [];
         $subKegiatans = $progress['sub_kegiatans'] ?? [];
         $cases = $progress['pengajuan_by_case'] ?? [];
         $pengajuansList = $progress['pengajuans_list'] ?? [];
+        $agendaSurats = $progress['agenda_surats'] ?? [];
+        $contractLinks = $progress['contract_links'] ?? [];
+        $bastLinks = $progress['bast_links'] ?? [];
         $kakDrift = $progress['kak_drift'] ?? [];
         $kakRevisions = $progress['kak_revisions'] ?? [];
         $kakRevisionsCount = (int) ($progress['kak_revisions_count'] ?? 0);
         $multiYear = $progress['multi_year'] ?? [];
         $profile = $progress['profile'] ?? [];
+        $hasKak = (bool) ($progress['has_kak_induk'] ?? false);
+        $kakIsAi = (bool) ($progress['kak_is_ai'] ?? false);
+        $kakPokCount = (int) ($summary['kak_pok_count'] ?? 0);
+        $kakPagu = (float) ($summary['kak_total_pagu'] ?? 0);
+        $kakSisa = (float) ($summary['kak_total_sisa'] ?? 0);
+        $kakAsOf = $summary['kak_as_of_date'] ?? null;
+        $totalSt = (int) ($summary['st_total'] ?? 0);
+        $stKumpul = (int) ($summary['st_dikumpulkan'] ?? 0);
+        $stCair = (int) ($summary['st_dicairkan'] ?? 0);
+        $totalPengajuan = (int) ($summary['total_pengajuan'] ?? 0);
+        $ppspmCount = (int) ($summary['ppspm_count'] ?? 0);
+        $bendaharaCount = (int) ($summary['bendahara_count'] ?? 0);
+        $cairCount = (int) ($summary['cair_count'] ?? 0);
+        $revisiCount = (int) ($summary['perlu_perbaikan_count'] ?? 0);
+        $primaryKey = (string) ($progress['primary_action']['key'] ?? '');
+
         $profileItems = [
             'has_mitra' => 'Mitra (SK KPA / SPK / BAST)',
-            'has_pelatihan' => 'Pelatihan / Briefing (Multi-Gel.)',
+            'has_pelatihan' => 'Pelatihan / Briefing',
             'has_translok' => 'Translok / Supervisi',
             'has_jln' => 'Perjadin Luar Kota (SPD)',
-            'has_belanja_lain' => 'Belanja Lain (Cetak/Konsumsi)',
+            'has_belanja_lain' => 'Belanja Lain',
         ];
 
+        $pelatihanKegs = array_values(array_filter(
+            $subKegiatans,
+            static fn (array $k): bool => (bool) preg_match('/pelatihan|briefing|bimtek|bintek|rakor|workshop|inda/i', (string) ($k['nama'] ?? ''))
+        ));
+        $lapanganKegs = array_values(array_filter(
+            $subKegiatans,
+            static fn (array $k): bool => ! preg_match('/pelatihan|briefing|bimtek|bintek|rakor|workshop|inda/i', (string) ($k['nama'] ?? ''))
+        ));
+
+        $totalMitraHonor = array_sum(array_map(static fn (array $h): int => (int) ($h['alokasi_count'] ?? 0), $honors));
+
         $badgeClass = static fn (string $status): string => match ($status) {
-            'done' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-            'active' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-            default => 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
+            'done' => 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-500/30',
+            'active' => 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-500/30',
+            default => 'bg-gray-50 text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-gray-800/70 dark:text-gray-300 dark:ring-gray-600/30',
         };
-        $badgeLabel = static fn (string $status): string => match ($status) {
+        $badgeLabel = static fn (string $status, string $pendingText = 'Belum Dimulai'): string => match ($status) {
             'done' => 'Selesai',
             'active' => 'Berjalan',
-            default => 'Belum Dimulai',
+            default => $pendingText,
         };
+        $stepDot = static fn (string $status): string => match ($status) {
+            'done' => 'bg-emerald-600 text-white',
+            'active' => 'bg-amber-500 text-white',
+            default => 'bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700',
+        };
+
+        $praDone = $hasKak && (! $profile['has_mitra'] || ! empty($honors)) && (! ($profile['has_translok'] || $profile['has_jln']) || ! empty($lapanganKegs));
+        $praStatus = $praDone ? 'done' : (($hasKak || ! empty($honors) || ! empty($subKegiatans)) ? 'active' : 'pending');
+        $saatStatus = ($totalSt > 0 && ($stKumpul + $stCair) === $totalSt) ? 'done' : ($totalSt > 0 ? 'active' : 'pending');
+        $pascaStatus = ($totalPengajuan > 0 && $cairCount === $totalPengajuan) ? 'done' : (($totalPengajuan > 0 || $ppspmCount > 0 || $bendaharaCount > 0) ? 'active' : 'pending');
+
+        $pelPendataanUrl = url('/a/kegiatans/create?'.http_build_query([
+            'kegiatan_manmit_id' => $this->record->id,
+            'has_translok' => 1,
+            'nama' => 'Pelatihan Pendataan '.$this->record->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
+            'jenis_surat_tugas_default' => 'ST_BERSAMA',
+        ]));
+        $pelPengolahanUrl = url('/a/kegiatans/create?'.http_build_query([
+            'kegiatan_manmit_id' => $this->record->id,
+            'has_translok' => 1,
+            'nama' => 'Pelatihan Pengolahan '.$this->record->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
+            'jenis_surat_tugas_default' => 'ST_BERSAMA',
+        ]));
     @endphp
 
-    <div class="space-y-6">
+    <div class="space-y-5">
         {{-- Peringatan Revisi POK / Sinkronisasi Backoffice --}}
         @if(! empty($kakDrift['has_drift']))
             <div class="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/40">
                 <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <div>
-                        <div class="text-sm font-bold text-amber-900 dark:text-amber-200">
-                            Terdeteksi Revisi POK pada {{ $kakDrift['changed_count'] ?? 0 }} baris setelah KAK dibuat
+                        <div class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                            Terdeteksi revisi POK pada {{ $kakDrift['changed_count'] ?? 0 }} baris setelah KAK dibuat
                         </div>
                         <p class="mt-0.5 text-xs text-amber-800 dark:text-amber-300">
-                            KAK saat ini merujuk snapshot {{ $kakDrift['saved_as_of'] ?? '-' }}, sedangkan POK terbaru as-of {{ $kakDrift['latest_as_of'] ?? '-' }}.
-                            Versi KAK lama akan otomatis diarsipkan saat diperbarui.
+                            KAK merujuk snapshot {{ $kakDrift['saved_as_of'] ?? '-' }}, sedangkan POK terbaru as-of {{ $kakDrift['latest_as_of'] ?? '-' }}.
+                            Versi lama otomatis diarsipkan saat diperbarui.
                         </p>
                         @if(! empty($kakDrift['changes']))
                             <ul class="mt-2 list-disc space-y-0.5 pl-4 text-xs text-amber-900 dark:text-amber-200">
@@ -58,32 +111,31 @@
                             1. Sinkronkan POK
                         </x-filament::button>
                         <x-filament::button size="sm" color="warning" wire:click="mountAction('refreshPokKak')">
-                            2. Perbarui KAK (Arsipkan Lama)
+                            2. Perbarui KAK
                         </x-filament::button>
                     </div>
                 </div>
             </div>
         @elseif(! empty($kakDrift['sync_is_stale']))
-            <div class="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
-                Data snapshot POK Backoffice terakhir lebih dari 7 hari (atau belum tersedia).
-                <a href="{{ $links['integrasi_manmit'] ?? '#' }}" class="font-semibold underline">Sinkronkan POK Backoffice terlebih dahulu</a>
-                bila ada revisi DIPA sebelum menyusun/mencetak ulang KAK.
+            <div class="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
+                Snapshot POK Backoffice lebih dari 7 hari (atau belum tersedia).
+                <a href="{{ $links['integrasi_manmit'] ?? '#' }}" class="font-semibold underline">Sinkronkan POK terlebih dahulu</a>
+                bila ada revisi DIPA sebelum mencetak ulang KAK.
             </div>
         @endif
 
-        {{-- Peringatan Kegiatan Lintas Tahun Anggaran (berbasis WIB, bebas false positive UTC) --}}
+        {{-- Peringatan Kegiatan Lintas Tahun Anggaran --}}
         @if(! empty($multiYear['is_multi_year']))
             <div class="flex flex-col gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-100 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                     <div class="font-semibold">
                         Kegiatan lintas tahun anggaran ({{ $multiYear['start_year'] }} &rarr; {{ $multiYear['end_year'] }})
                         @if(! empty($multiYear['kak_year']))
-                            <span class="ml-1 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">KAK aktif: TA {{ $multiYear['kak_year'] }}</span>
+                            <span class="ml-1.5 rounded bg-indigo-600 px-1.5 py-0.5 text-[11px] font-medium text-white">KAK aktif: TA {{ $multiYear['kak_year'] }}</span>
                         @endif
                     </div>
                     <p class="mt-0.5 text-indigo-900/80 dark:text-indigo-200/80">
-                        Sesuai asas tahunan APBN, bendahara memisahkan KAK, Honor, ST, Nominatif, Kuitansi, dan FP BOS per Tahun Anggaran.
-                        Gunakan induk terpisah agar transaksi TA {{ $multiYear['start_year'] }} dan TA {{ $multiYear['end_year'] }} tidak tercampur.
+                        Sesuai asas tahunan APBN, pisahkan KAK, Honor, ST, Nominatif, Kuitansi, dan FP BOS per Tahun Anggaran.
                     </p>
                 </div>
                 <div class="shrink-0">
@@ -93,244 +145,513 @@
                         </x-filament::button>
                     @else
                         <x-filament::button size="sm" color="info" wire:click="mountAction('buatIndukTaBerikutnya')">
-                            + Buat Induk TA {{ $multiYear['end_year'] }}
+                            Buat Induk TA {{ $multiYear['end_year'] }}
                         </x-filament::button>
                     @endif
                 </div>
             </div>
         @endif
 
-        {{-- Ringkasan Eksekutif (angka jujur & terpisah antara Tahap vs Pencairan) --}}
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <div class="text-xs font-medium text-gray-500">Kesiapan Tahapan</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
-                    {{ $summary['stages_done'] ?? 0 }} / {{ $summary['stages_total'] ?? 5 }}
+        {{-- Strip Ringkasan Datar (Hairline Dividers) + Pemetaan 1:1 ke 5 Tahap --}}
+        <div class="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            <div class="grid grid-cols-2 divide-y divide-gray-100 dark:divide-gray-800 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+                <div class="px-5 py-4">
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Tahap Selesai</div>
+                    <div class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                        {{ $summary['stages_done'] ?? 0 }} / {{ $summary['stages_total'] ?? 5 }}
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500">Pra &rarr; Saat &rarr; Pasca</div>
                 </div>
-                <div class="mt-0.5 text-xs text-gray-500">Pra &rarr; Saat &rarr; Pasca</div>
+                <div class="px-5 py-4">
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Progres Pencairan</div>
+                    <div class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ $summary['progress_percent'] ?? 0 }}%</div>
+                    <div class="mt-0.5 text-xs text-gray-500 tabular-nums">{{ $cairCount }} dari {{ $totalPengajuan }} pengajuan cair</div>
+                </div>
+                <div class="px-5 py-4">
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Nilai Bertaut</div>
+                    <div class="mt-1 text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                        Rp {{ number_format($summary['total_nominal'] ?? 0, 0, ',', '.') }}
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500 tabular-nums">{{ count($cases) }} jenis kasus belanja</div>
+                </div>
+                <div class="px-5 py-4">
+                    <div class="text-xs font-medium text-gray-500 dark:text-gray-400">ST &amp; Verifikasi</div>
+                    <div class="mt-1 text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                        {{ $stKumpul }} / {{ $totalSt }} <span class="text-xs font-normal text-gray-500">kumpul</span>
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500 tabular-nums">
+                        {{ $stCair }} cair
+                        @if($ppspmCount > 0) &middot; <span class="font-medium text-amber-600">{{ $ppspmCount }} PPSPM</span>@endif
+                        @if($bendaharaCount > 0) &middot; <span class="font-medium text-emerald-600">{{ $bendaharaCount }} siap cair</span>@endif
+                    </div>
+                </div>
             </div>
 
-            <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <div class="text-xs font-medium text-gray-500">Progres Pencairan</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">{{ $summary['progress_percent'] ?? 0 }}%</div>
-                <div class="mt-0.5 text-xs text-gray-500">{{ $summary['cair_count'] ?? 0 }} / {{ $summary['total_pengajuan'] ?? 0 }} pengajuan cair</div>
-            </div>
-
-            <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <div class="text-xs font-medium text-gray-500">Total Nilai Bertaut</div>
-                <div class="mt-1 text-xl font-bold tabular-nums text-gray-900 dark:text-white">
-                    Rp {{ number_format($summary['total_nominal'] ?? 0, 0, ',', '.') }}
-                </div>
-                <div class="mt-0.5 text-xs text-gray-500">{{ count($cases) }} jenis kasus belanja</div>
-            </div>
-
-            <div class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <div class="text-xs font-medium text-gray-500">Antrean Verifikasi</div>
-                <div class="mt-1 flex items-baseline gap-2">
-                    <span class="text-2xl font-bold tabular-nums text-amber-600">{{ $summary['ppspm_count'] ?? 0 }}</span>
-                    <span class="text-xs text-gray-500">PPSPM</span>
-                    <span class="text-gray-300 dark:text-gray-700">&middot;</span>
-                    <span class="text-2xl font-bold tabular-nums text-emerald-600">{{ $summary['bendahara_count'] ?? 0 }}</span>
-                    <span class="text-xs text-gray-500">Siap Cair</span>
-                </div>
-                <div class="mt-0.5 text-xs text-gray-500">ST: {{ $summary['st_dikumpulkan'] ?? 0 }} kumpul, {{ $summary['st_dicairkan'] ?? 0 }} cair dari {{ $summary['st_total'] ?? 0 }}</div>
+            {{-- Peta 1:1 untuk angka X / 5 Tahap --}}
+            <div class="border-t border-gray-100 bg-gray-50/70 px-5 py-3 dark:border-gray-800 dark:bg-gray-950/40">
+                <ol class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    @foreach($stepsOverview as $ov)
+                        <li class="flex items-center gap-2 text-xs" @if($ov['status'] === 'active') aria-current="step" @endif>
+                            <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold {{ $stepDot($ov['status']) }}">
+                                @if($ov['status'] === 'done') ✓ @else {{ $ov['no'] }} @endif
+                            </span>
+                            <span class="truncate {{ $ov['status'] === 'done' ? 'font-medium text-gray-900 dark:text-white' : ($ov['status'] === 'active' ? 'font-semibold text-amber-800 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400') }}" title="{{ $ov['detail'] }}">
+                                {{ $ov['label'] }}
+                            </span>
+                        </li>
+                    @endforeach
+                </ol>
             </div>
         </div>
 
-        {{-- Triage Mini (Progressive Disclosure): tampilkan hanya komponen yang dipakai --}}
-        <div class="rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="mr-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Komponen kegiatan ini:</span>
+        {{-- Pengaturan Cakupan Kegiatan (Checkbox Signifier — jelas bukan tombol tambah data) --}}
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-xs dark:border-gray-800 dark:bg-gray-900">
+            <span class="font-medium text-gray-600 dark:text-gray-300">Tampilkan langkah untuk:</span>
+            <div class="flex flex-wrap items-center gap-1.5">
                 @foreach($profileItems as $pKey => $pLabel)
                     @php $active = (bool) ($profile[$pKey] ?? false); @endphp
                     <button
                         type="button"
                         wire:click="toggleProfile('{{ $pKey }}')"
-                        class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition {{ $active ? 'border-primary-500 bg-primary-50 text-primary-800 dark:border-primary-500 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}"
+                        aria-pressed="{{ $active ? 'true' : 'false' }}"
+                        class="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium transition {{ $active ? 'border-primary-500/60 bg-primary-50 text-primary-800 dark:border-primary-500/50 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-transparent text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800' }}"
                     >
-                        <span>{{ $active ? '✓' : '+' }}</span>
+                        <span class="inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border text-[10px] leading-none {{ $active ? 'border-primary-600 bg-primary-600 text-white' : 'border-gray-400 dark:border-gray-600' }}">
+                            @if($active) ✓ @endif
+                        </span>
                         <span>{{ $pLabel }}</span>
                     </button>
                 @endforeach
             </div>
         </div>
 
-        {{-- Panduan Ketua Kegiatan: Pra -> Saat -> Pasca --}}
-        <x-filament::section
-            heading="Panduan Ketua Kegiatan (Dari Awal sampai Cair)"
-            description="Ikuti urutan dari atas ke bawah. Setiap tombol langsung membawa Anda ke formulir yang sudah terhubung ke rangkaian ini."
-        >
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                @foreach($phases as $phase)
-                    <div class="flex flex-col border-t-2 pt-4 {{ $phase['status'] === 'done' ? 'border-emerald-500' : ($phase['status'] === 'active' ? 'border-amber-500' : 'border-gray-300 dark:border-gray-700') }}">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <h3 class="text-sm font-bold text-gray-900 dark:text-white">{{ $phase['label'] }}</h3>
-                                <p class="mt-0.5 text-xs text-gray-500">{{ $phase['subtitle'] }}</p>
-                            </div>
-                            <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ $badgeClass($phase['status']) }}">
-                                {{ $badgeLabel($phase['status']) }}
-                            </span>
-                        </div>
-
-                        <ul class="mt-4 divide-y divide-gray-100 dark:divide-gray-800">
-                            @foreach($phase['steps'] as $step)
-                                <li class="py-3 first:pt-0 last:pb-0">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $step['title'] }}</span>
-                                        <span class="h-2.5 w-2.5 shrink-0 rounded-full {{ $step['status'] === 'done' ? 'bg-emerald-500' : ($step['status'] === 'active' ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600') }}" title="{{ $badgeLabel($step['status']) }}"></span>
-                                    </div>
-                                    <p class="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-400">{{ $step['hint'] }}</p>
-
-                                    <div class="mt-2.5 flex flex-wrap items-center gap-2">
-                                        @if(($step['action_type'] ?? null) === 'kak_modal')
-                                            <x-filament::button
-                                                size="sm"
-                                                :color="$step['status'] === 'done' ? 'gray' : 'primary'"
-                                                :outlined="$step['status'] === 'done'"
-                                                wire:click="mountAction('kelola_kak')"
-                                                class="min-h-[36px]"
-                                            >
-                                                {{ $step['action_label'] }}
-                                            </x-filament::button>
-                                            @if(! empty($step['secondary_url']))
-                                                <x-filament::button
-                                                    tag="a"
-                                                    size="sm"
-                                                    color="primary"
-                                                    href="{{ $step['secondary_url'] }}"
-                                                    target="_blank"
-                                                    class="min-h-[36px]"
-                                                >
-                                                    {{ $step['secondary_label'] }}
-                                                </x-filament::button>
-                                            @endif
-                                        @else
-                                            <x-filament::button
-                                                tag="a"
-                                                size="sm"
-                                                :color="$step['status'] === 'done' ? 'gray' : 'primary'"
-                                                :outlined="$step['status'] === 'done'"
-                                                href="{{ $step['url'] }}"
-                                                :target="! empty($step['target_blank']) ? '_blank' : null"
-                                                class="min-h-[36px]"
-                                            >
-                                                {{ $step['action_label'] }}
-                                            </x-filament::button>
-                                            @if(! empty($step['extra_links']))
-                                                @foreach($step['extra_links'] as $ex)
-                                                    <a
-                                                        href="{{ $ex['url'] }}"
-                                                        @if(! str_starts_with($ex['label'], '+')) target="_blank" @endif
-                                                        class="inline-flex min-h-[32px] items-center rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                    >
-                                                        {{ $ex['label'] }}
-                                                    </a>
-                                                @endforeach
-                                            @endif
-                                        @endif
-                                    </div>
-                                </li>
-                            @endforeach
-                        </ul>
+        {{-- Vertical Stepper Terpadu (1 Sumber Kebenaran — Zero Duplikasi Section) --}}
+        <div class="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            {{-- FASE 1 · PRA-KEGIATAN --}}
+            <div class="border-b border-gray-200 dark:border-gray-800">
+                <div class="flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-gray-950/30">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Fase 1 · Pra-Kegiatan</h2>
+                        <p class="text-xs text-gray-500">Siapkan KAK induk, penetapan mitra, dan sub-kegiatan sebelum turun lapangan.</p>
                     </div>
-                @endforeach
-            </div>
-        </x-filament::section>
-
-        {{-- Honor & Sub-Kegiatan Turunan --}}
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <x-filament::section heading="Honor Mitra (SPK, BAST, Nominatif & SK KPA)">
-                <x-slot name="afterHeader">
-                    <x-filament::button tag="a" size="xs" color="gray" outlined href="{{ $links['create_honor'] ?? '#' }}">
-                        + Tambah Honor
-                    </x-filament::button>
-                </x-slot>
+                    <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium {{ $badgeClass($praStatus) }}">
+                        {{ $badgeLabel($praStatus) }}
+                    </span>
+                </div>
 
                 <div class="divide-y divide-gray-100 dark:divide-gray-800">
-                    @forelse($honors as $h)
-                        <div class="py-3 first:pt-0 last:pb-0">
-                            <div class="flex items-start justify-between gap-2">
-                                <div>
-                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $h['jabatan'] }} ({{ $h['jenis_honor'] }})</div>
-                                    <div class="text-xs text-gray-500 tabular-nums">{{ $h['alokasi_count'] }} mitra &middot; Rp {{ number_format($h['total_honor'], 0, ',', '.') }}</div>
-                                </div>
-                                <a href="{{ $h['edit_url'] }}" class="shrink-0 text-xs font-medium text-primary-600 hover:underline">Kelola Alokasi</a>
+                    {{-- Langkah 1: KAK Induk --}}
+                    <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div class="flex gap-3">
+                            <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot($hasKak ? 'done' : 'active') }}">
+                                @if($hasKak) ✓ @else 1 @endif
+                            </span>
+                            <div>
+                                <div class="text-sm font-semibold text-gray-900 dark:text-white">KAK Induk (1× pakai ulang)</div>
+                                <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                    @if($hasKak)
+                                        @if($kakPokCount > 0)
+                                            {{ $kakIsAi ? 'Draf AI' : 'Draf standar' }} &middot; {{ $kakPokCount }} baris POK &middot; Pagu Rp {{ number_format($kakPagu, 0, ',', '.') }} &middot; Sisa Rp {{ number_format($kakSisa, 0, ',', '.') }}@if($kakAsOf) (as-of {{ $kakAsOf }})@endif
+                                        @else
+                                            Sudah dibuat, belum ada rincian POK ditautkan.
+                                        @endif
+                                    @else
+                                        Pilih baris anggaran POK Backoffice lalu susun draf narasi KAK.
+                                    @endif
+                                </p>
                             </div>
-                            <div class="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                                <a href="{{ $h['nominatif_pdf_url'] }}" target="_blank" class="font-medium text-primary-600 hover:underline">Nominatif PDF</a>
-                                <a href="{{ $h['nominatif_xlsx_url'] }}" target="_blank" class="font-medium text-emerald-600 hover:underline">Nominatif Excel</a>
-                                <a href="{{ $h['sk_kpa_url'] }}" target="_blank" class="font-medium text-amber-600 hover:underline">SK KPA + Lamp. 1</a>
-                                @if(! empty($h['sk_kpa_nomor']))
-                                    <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
-                                        {{ $h['sk_kpa_nomor'] }}
-                                    </span>
-                                @endif
-                                <button
-                                    type="button"
-                                    wire:click="mountAction('terbitkanSkKpa', { honor_id: @js((string) $h['id']) })"
-                                    class="font-medium text-indigo-600 hover:underline"
+                        </div>
+                        <div class="flex shrink-0 flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                            <button
+                                type="button"
+                                wire:click="mountAction('kelola_kak')"
+                                class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                            >
+                                {{ $hasKak ? 'Edit KAK / POK' : 'Buat KAK' }}
+                            </button>
+                            @if($hasKak)
+                                <a
+                                    href="{{ $links['kak_pdf'] }}?v={{ $this->record->kak_induk_updated_at->timestamp ?? time() }}"
+                                    target="_blank"
+                                    class="inline-flex min-h-[34px] items-center rounded-md px-2.5 py-1.5 text-xs font-medium text-primary-600 hover:underline dark:text-primary-400"
                                 >
-                                    {{ ! empty($h['sk_kpa_nomor']) ? 'Ganti No. SK' : '+ No. SK KPA' }}
-                                </button>
+                                    Cetak PDF
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- Langkah 2: Honor Mitra, SK KPA & SPK --}}
+                    @if($profile['has_mitra'])
+                        @php
+                            $mitraStatus = (! empty($honors) && $totalMitraHonor > 0) ? 'done' : (! empty($honors) ? 'active' : 'pending');
+                        @endphp
+                        <div class="px-5 py-4">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div class="flex gap-3">
+                                    <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot($mitraStatus) }}">
+                                        @if($mitraStatus === 'done') ✓ @else 2 @endif
+                                    </span>
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-900 dark:text-white">SK KPA, SPK &amp; Honor Mitra</div>
+                                        <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                            @if(! empty($honors))
+                                                {{ count($honors) }} komponen honor &middot; {{ $totalMitraHonor }} mitra teralokasi. Terbitkan nomor SK KPA &amp; cetak SPK sebelum lapangan.
+                                            @else
+                                                Belum ada komponen Honor Mitra di rangkaian ini.
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                                    @foreach(array_slice($contractLinks, 0, 2) as $cl)
+                                        <a
+                                            href="{{ $cl['url'] }}"
+                                            target="_blank"
+                                            class="inline-flex min-h-[34px] items-center rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                        >
+                                            {{ $cl['label'] }}
+                                        </a>
+                                    @endforeach
+                                    <a
+                                        href="{{ $links['create_honor'] ?? '#' }}"
+                                        class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                                    >
+                                        + Tambah Honor
+                                    </a>
+                                </div>
+                            </div>
+
+                            @if(! empty($honors))
+                                <div class="mt-3 divide-y divide-gray-100 rounded-md border border-gray-100 bg-gray-50/40 pl-0 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950/30 sm:ml-9">
+                                    @foreach($honors as $h)
+                                        <div class="flex flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+                                            <div>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-sm font-medium text-gray-900 dark:text-white">{{ $h['jabatan'] }} ({{ $h['jenis_honor'] }})</span>
+                                                    @if(! empty($h['sk_kpa_nomor']))
+                                                        <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                                                            {{ $h['sk_kpa_nomor'] }}
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                                <div class="text-xs text-gray-500 tabular-nums">{{ $h['alokasi_count'] }} mitra &middot; Rp {{ number_format($h['total_honor'], 0, ',', '.') }}</div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                                                <a href="{{ $h['edit_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Kelola Alokasi</a>
+                                                <a href="{{ $h['sk_kpa_url'] }}" target="_blank" class="font-medium text-amber-700 hover:underline dark:text-amber-400">SK KPA + Lamp. 1</a>
+                                                <button
+                                                    type="button"
+                                                    wire:click="mountAction('terbitkanSkKpa', { honor_id: @js((string) $h['id']) })"
+                                                    class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                                                >
+                                                    {{ ! empty($h['sk_kpa_nomor']) ? 'Ganti No. SK' : 'Ambil No. SK' }}
+                                                </button>
+                                                <a href="{{ $h['nominatif_pdf_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">Nominatif PDF</a>
+                                                <a href="{{ $h['nominatif_xlsx_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Excel</a>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    {{-- Langkah Opsional: Pelatihan / Briefing --}}
+                    @if($profile['has_pelatihan'])
+                        <div class="px-5 py-4">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div class="flex gap-3">
+                                    <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot(! empty($pelatihanKegs) ? 'done' : 'pending') }}">
+                                        @if(! empty($pelatihanKegs)) ✓ @else P @endif
+                                    </span>
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-900 dark:text-white">Pelatihan / Briefing (Multi-Gelombang)</div>
+                                        <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                            @if(! empty($pelatihanKegs))
+                                                {{ count($pelatihanKegs) }} gelombang pelatihan terdaftar.
+                                            @else
+                                                Tiap gelombang / jenis pelatihan dibuat sebagai sub-kegiatan ST Bersama.
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                                    <a href="{{ $pelPendataanUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                                        + Pelatihan Pendataan
+                                    </a>
+                                    <a href="{{ $pelPengolahanUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">
+                                        + Pelatihan Pengolahan
+                                    </a>
+                                </div>
                             </div>
                         </div>
-                    @empty
-                        <div class="py-4 text-center">
-                            <p class="text-xs text-gray-500">Belum ada komponen Honor Mitra di rangkaian ini.</p>
-                            <a href="{{ $links['create_honor'] ?? '#' }}" class="mt-2 inline-flex text-xs font-semibold text-primary-600 hover:underline">
-                                + Tambah Honor Mitra sekarang &rarr;
-                            </a>
-                        </div>
-                    @endforelse
-                </div>
-            </x-filament::section>
+                    @endif
 
-            <x-filament::section heading="Sub-Kegiatan Turunan (ST, Matriks & Dokumen)">
-                <x-slot name="afterHeader">
-                    <x-filament::button tag="a" size="xs" color="gray" outlined href="{{ $links['create_translok'] ?? '#' }}">
-                        + Buat Sub-Kegiatan
-                    </x-filament::button>
-                </x-slot>
+                    {{-- Langkah Sub-Kegiatan & ST Lapangan --}}
+                    @if($profile['has_translok'] || $profile['has_jln'] || ! empty($subKegiatans))
+                        <div class="px-5 py-4">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div class="flex gap-3">
+                                    <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot(! empty($subKegiatans) ? 'done' : ($primaryKey === 'sub_kegiatan' ? 'active' : 'pending')) }}">
+                                        @if(! empty($subKegiatans)) ✓ @else 3 @endif
+                                    </span>
+                                    <div>
+                                        <div class="text-sm font-semibold text-gray-900 dark:text-white">Sub-Kegiatan &amp; ST Lapangan</div>
+                                        <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                            @if(! empty($subKegiatans))
+                                                {{ count($subKegiatans) }} sub-kegiatan tertaut &middot; {{ $totalSt }} ST terbit.
+                                            @else
+                                                Belum ada sub-kegiatan tertaut. Buat untuk menerbitkan ST / SPD / jadwal translok.
+                                            @endif
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                                    @if($primaryKey !== 'sub_kegiatan' || ! empty($subKegiatans))
+                                        <a
+                                            href="{{ $links['create_translok'] ?? '#' }}"
+                                            class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                                        >
+                                            + Buat Sub-Kegiatan
+                                        </a>
+                                    @else
+                                        <x-filament::button tag="a" size="sm" color="primary" href="{{ $links['create_translok'] ?? '#' }}">
+                                            + Buat Sub-Kegiatan
+                                        </x-filament::button>
+                                    @endif
+                                </div>
+                            </div>
+
+                            @if(! empty($subKegiatans))
+                                <div class="mt-3 divide-y divide-gray-100 rounded-md border border-gray-100 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950/30 sm:ml-9">
+                                    @foreach($subKegiatans as $kg)
+                                        <div class="flex flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+                                            <div>
+                                                <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $kg['nama'] }}</div>
+                                                <div class="text-xs text-gray-500 tabular-nums">
+                                                    {{ $kg['jenis_surat_tugas_default'] }} &middot; {{ $kg['st_total'] }} ST ({{ $kg['st_dikumpulkan'] }} kumpul, {{ $kg['st_dicairkan'] }} cair)
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                                                <a href="{{ $kg['edit_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Buka / Matriks</a>
+                                                <a href="{{ $kg['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
+                                                <a href="{{ $kg['nominatif_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
+                                                <a href="{{ $kg['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
+                                                <a href="{{ $kg['ajukan_fp_url'] }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Ajukan FP</a>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            {{-- FASE 2 · SAAT KEGIATAN --}}
+            <div class="border-b border-gray-200 dark:border-gray-800">
+                <div class="flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-gray-950/30">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Fase 2 · Saat Kegiatan</h2>
+                        <p class="text-xs text-gray-500">Pantau pelaksanaan lapangan &amp; pengumpulan laporan ST.</p>
+                    </div>
+                    <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium {{ $badgeClass($saatStatus) }}">
+                        {{ $badgeLabel($saatStatus, 'Menunggu ST') }}
+                    </span>
+                </div>
+                <div class="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="text-xs text-gray-600 dark:text-gray-400">
+                        @if($totalSt > 0)
+                            <span class="font-medium text-gray-900 dark:text-white tabular-nums">{{ $totalSt }} ST terbit</span>
+                            &middot; {{ $stKumpul }} dikumpulkan &middot; {{ $stCair }} dicairkan.
+                        @else
+                            Belum ada ST terbit. Selesaikan pembuatan sub-kegiatan di Fase 1 agar progres lapangan tampil di sini.
+                        @endif
+                    </div>
+                    @if(! empty($subKegiatans))
+                        <a href="{{ $subKegiatans[0]['edit_url'] }}" class="shrink-0 text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">
+                            Kelola ST &amp; Laporan &rarr;
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            {{-- FASE 3 · PASCA-KEGIATAN & PENCAIRAN --}}
+            <div>
+                <div class="flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-gray-950/30">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Fase 3 · Pasca-Kegiatan &amp; Pencairan</h2>
+                        <p class="text-xs text-gray-500">BAST mitra, drop PDF FP BOS, verifikasi PPSPM, dan pencairan Bendahara.</p>
+                    </div>
+                    <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium {{ $badgeClass($pascaStatus) }}">
+                        {{ $badgeLabel($pascaStatus) }}
+                    </span>
+                </div>
 
                 <div class="divide-y divide-gray-100 dark:divide-gray-800">
-                    @forelse($subKegiatans as $kg)
-                        <div class="py-3 first:pt-0 last:pb-0">
-                            <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $kg['nama'] }}</div>
-                            <div class="mt-0.5 text-xs text-gray-500 tabular-nums">
-                                {{ $kg['jenis_surat_tugas_default'] }} &middot; {{ $kg['st_total'] }} ST ({{ $kg['st_dikumpulkan'] }} kumpul, {{ $kg['st_dicairkan'] }} cair)
+                    @if($profile['has_mitra'] && ! empty($bastLinks))
+                        <div class="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <div class="text-sm font-semibold text-gray-900 dark:text-white">BAST Penyelesaian Pekerjaan Mitra</div>
+                                <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">Cetak setelah mitra menyerahkan dokumen/pekerjaan, sebelum pengajuan FP honor.</p>
                             </div>
-                            <div class="mt-2 flex flex-wrap gap-3 text-xs">
-                                <a href="{{ $kg['edit_url'] }}" class="font-medium text-primary-600 hover:underline">Buka / Matriks</a>
-                                <a href="{{ $kg['ak_url'] }}" target="_blank" class="font-medium text-gray-700 hover:underline dark:text-gray-300">AK 1 Hal.</a>
-                                <a href="{{ $kg['nominatif_url'] }}" target="_blank" class="font-medium text-emerald-600 hover:underline">Nominatif</a>
-                                <a href="{{ $kg['kuitansi_url'] }}" target="_blank" class="font-medium text-amber-600 hover:underline">Kuitansi</a>
-                                <a href="{{ $kg['ajukan_fp_url'] }}" class="font-medium text-indigo-600 hover:underline">+ Drop FP BOS</a>
+                            <div class="flex shrink-0 flex-wrap gap-2">
+                                @foreach(array_slice($bastLinks, 0, 3) as $bl)
+                                    <a href="{{ $bl['url'] }}" target="_blank" class="inline-flex min-h-[34px] items-center rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
+                                        {{ $bl['label'] }}
+                                    </a>
+                                @endforeach
                             </div>
                         </div>
-                    @empty
-                        <div class="py-4 text-center">
-                            <p class="text-xs text-gray-500">Belum ada sub-kegiatan tertaut ke rangkaian ini.</p>
-                            <a href="{{ $links['create_translok'] ?? '#' }}" class="mt-2 inline-flex text-xs font-semibold text-primary-600 hover:underline">
-                                + Buat Sub-Kegiatan / ST sekarang &rarr;
-                            </a>
+                    @endif
+
+                    {{-- Pengajuan FP BOS & Sipancong --}}
+                    <div class="px-5 py-4">
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="flex gap-3">
+                                <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot($totalPengajuan > 0 ? 'done' : 'pending') }}">
+                                    @if($totalPengajuan > 0) ✓ @else 4 @endif
+                                </span>
+                                <div>
+                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Pengajuan Sipancong (Drop PDF FP BOS)</div>
+                                    <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                        @if($totalPengajuan > 0)
+                                            {{ $totalPengajuan }} pengajuan FP bertaut senilai Rp {{ number_format($summary['total_nominal'] ?? 0, 0, ',', '.') }}.
+                                        @else
+                                            Belum ada pengajuan tertaut. Drop 1 PDF FP BOS agar No. FP, Detail FA, Uraian &amp; Nominal terisi otomatis.
+                                        @endif
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex shrink-0 flex-wrap gap-2 pl-9 sm:pl-0">
+                                <a
+                                    href="{{ $links['ajukan_fp'] ?? '#' }}"
+                                    class="inline-flex min-h-[34px] items-center rounded-md px-3 py-1.5 text-xs font-medium {{ $primaryKey === 'fp_bos' ? 'bg-primary-600 text-white hover:bg-primary-700' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200' }}"
+                                >
+                                    Ajukan via Drop FP BOS
+                                </a>
+                            </div>
                         </div>
-                    @endforelse
+
+                        {{-- Tabel hanya dirender ketika sudah ada pengajuan (Calm Data Density) --}}
+                        @if(! empty($cases))
+                            <div class="mt-4 overflow-x-auto sm:ml-9">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="border-b border-gray-200 font-medium text-gray-500 dark:border-gray-800">
+                                        <tr>
+                                            <th class="py-2 pr-3">Jenis Belanja</th>
+                                            <th class="px-2 py-2 text-right">Total</th>
+                                            <th class="px-2 py-2 text-right">Nilai (Rp)</th>
+                                            <th class="px-2 py-2 text-center">Perbaikan</th>
+                                            <th class="px-2 py-2 text-center">PPSPM</th>
+                                            <th class="px-2 py-2 text-center">Siap Cair</th>
+                                            <th class="px-2 py-2 text-center">Cair</th>
+                                            <th class="py-2 pl-2 text-right">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                                        @foreach($cases as $case)
+                                            <tr>
+                                                <td class="py-2 pr-3 font-medium text-gray-900 dark:text-white">{{ $case['nama'] }}</td>
+                                                <td class="px-2 py-2 text-right tabular-nums">{{ $case['total'] }}</td>
+                                                <td class="px-2 py-2 text-right tabular-nums">{{ number_format($case['nominal'], 0, ',', '.') }}</td>
+                                                <td class="px-2 py-2 text-center tabular-nums">{{ $case['pengaju'] }}</td>
+                                                <td class="px-2 py-2 text-center font-medium tabular-nums text-amber-600">{{ $case['ppspm'] }}</td>
+                                                <td class="px-2 py-2 text-center font-medium tabular-nums text-blue-600">{{ $case['bendahara'] }}</td>
+                                                <td class="px-2 py-2 text-center font-medium tabular-nums text-emerald-600">{{ $case['cair'] }}</td>
+                                                <td class="py-2 pl-2 text-right">
+                                                    <a href="{{ $case['ajukan_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Ajukan</a>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+
+                        @if(! empty($pengajuansList))
+                            <div class="mt-4 overflow-x-auto border-t border-gray-100 pt-3 dark:border-gray-800 sm:ml-9">
+                                <div class="mb-2 text-xs font-medium text-gray-600 dark:text-gray-300">Dokumen per FP BOS ({{ count($pengajuansList) }} FP)</div>
+                                <table class="w-full text-left text-xs">
+                                    <thead class="border-b border-gray-200 font-medium text-gray-500 dark:border-gray-800">
+                                        <tr>
+                                            <th class="py-2 pr-2">No. FP / FA</th>
+                                            <th class="px-2 py-2">Uraian</th>
+                                            <th class="px-2 py-2 text-right">Nilai (Rp)</th>
+                                            <th class="px-2 py-2 text-center">ST Batch</th>
+                                            <th class="px-2 py-2 text-center">Status</th>
+                                            <th class="py-2 pl-2 text-right">Cetak / Kelola</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                                        @foreach($pengajuansList as $fp)
+                                            <tr>
+                                                <td class="py-2 pr-2 whitespace-nowrap">
+                                                    <div class="font-medium text-gray-900 dark:text-white">FP {{ $fp['nomor_fp'] }}</div>
+                                                    <div class="text-[11px] text-gray-500">FA {{ $fp['nomor_fa'] }}</div>
+                                                </td>
+                                                <td class="px-2 py-2 text-gray-700 dark:text-gray-300">{{ $fp['uraian'] }}</td>
+                                                <td class="px-2 py-2 text-right font-medium tabular-nums">{{ number_format($fp['nominal'], 0, ',', '.') }}</td>
+                                                <td class="px-2 py-2 text-center tabular-nums">{{ $fp['penugasans_count'] }} ST</td>
+                                                <td class="px-2 py-2 text-center whitespace-nowrap">
+                                                    <span class="rounded-full px-2 py-0.5 text-[11px] font-medium {{ $fp['bucket'] === 'cair' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : ($fp['bucket'] === 'bendahara' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : ($fp['bucket'] === 'ppspm' ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300')) }}">
+                                                        {{ $fp['status_label'] }}
+                                                    </span>
+                                                </td>
+                                                <td class="py-2 pl-2 text-right whitespace-nowrap">
+                                                    <div class="inline-flex flex-wrap justify-end gap-2.5">
+                                                        <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Kelola ST</button>
+                                                        <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
+                                                        <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
+                                                        <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
+                                                        @if(! empty($fp['gdrive_url']))
+                                                            <a href="{{ $fp['gdrive_url'] }}" target="_blank" class="text-primary-600 hover:underline dark:text-primary-400">GDrive</a>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Verifikasi PPSPM & Cair Bendahara --}}
+                    <div class="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="flex gap-3">
+                            <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot(($totalPengajuan > 0 && $cairCount === $totalPengajuan) ? 'done' : (($ppspmCount > 0 || $bendaharaCount > 0 || $revisiCount > 0) ? 'active' : 'pending')) }}">
+                                @if($totalPengajuan > 0 && $cairCount === $totalPengajuan) ✓ @else 5 @endif
+                            </span>
+                            <div>
+                                <div class="text-sm font-semibold text-gray-900 dark:text-white">Verifikasi PPSPM &amp; Cair Bendahara</div>
+                                <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                    @if($totalPengajuan > 0)
+                                        {{ $revisiCount }} perbaikan &middot; {{ $ppspmCount }} PPSPM &middot; {{ $bendaharaCount }} siap cair &middot; {{ $cairCount }} cair.
+                                    @else
+                                        Menunggu pengajuan FP BOS masuk ke gerbang PPSPM lalu cair massal Bendahara.
+                                    @endif
+                                </p>
+                            </div>
+                        </div>
+                        <a
+                            href="{{ $bendaharaCount > 0 ? $links['tab_bendahara'] : ($ppspmCount > 0 ? $links['tab_ppspm'] : $links['tab_selesai']) }}"
+                            class="shrink-0 pl-9 text-xs font-medium text-primary-600 hover:underline dark:text-primary-400 sm:pl-0"
+                        >
+                            {{ $bendaharaCount > 0 ? 'Buka Tab Bendahara →' : ($ppspmCount > 0 ? 'Buka Tab PPSPM →' : 'Buka Daftar Pengajuan →') }}
+                        </a>
+                    </div>
                 </div>
-            </x-filament::section>
+            </div>
         </div>
 
-        {{-- Nomor Surat & SK KPA Tertaut --}}
-        @if(! empty($progress['agenda_surats']))
-            <x-filament::section heading="Agenda Nomor Surat & SK KPA Tertaut" collapsible>
-                <x-slot name="afterHeader">
-                    <x-filament::button size="xs" color="gray" outlined wire:click="mountAction('ambil_nomor_surat')">
-                        + Ambil / Tag Nomor
-                    </x-filament::button>
-                </x-slot>
+        {{-- Arsip Sekunder (Default Collapsed — Progressive Disclosure) --}}
+        @if(! empty($agendaSurats))
+            <x-filament::section heading="Agenda Nomor Surat & SK KPA ({{ count($agendaSurats) }})" collapsible collapsed>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
-                        <thead class="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-500 dark:border-gray-800">
+                        <thead class="border-b border-gray-200 font-medium text-gray-500 dark:border-gray-800">
                             <tr>
                                 <th class="py-2 pr-3">Nomor</th>
                                 <th class="px-2 py-2">Jenis</th>
@@ -341,7 +662,7 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                            @foreach($progress['agenda_surats'] as $sr)
+                            @foreach($agendaSurats as $sr)
                                 <tr>
                                     <td class="py-2 pr-3 font-mono font-semibold text-gray-900 dark:text-white whitespace-nowrap">{{ $sr['nomor'] }}</td>
                                     <td class="px-2 py-2">{{ $sr['jenis_label'] }}</td>
@@ -357,118 +678,13 @@
             </x-filament::section>
         @endif
 
-        {{-- Matriks Pengajuan Sipancong per Jenis Belanja --}}
-        <x-filament::section heading="Pengajuan Sipancong per Jenis Belanja">
-            <x-slot name="afterHeader">
-                <x-filament::button tag="a" size="xs" color="success" href="{{ $links['ajukan_fp'] ?? '#' }}">
-                    + Ajukan via Drop PDF FP BOS
-                </x-filament::button>
-            </x-slot>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-800">
-                        <tr>
-                            <th class="py-2 pr-3">Jenis Belanja</th>
-                            <th class="px-2 py-2 text-right">Total</th>
-                            <th class="px-2 py-2 text-right">Nilai (Rp)</th>
-                            <th class="px-2 py-2 text-center">Perbaikan</th>
-                            <th class="px-2 py-2 text-center">PPSPM</th>
-                            <th class="px-2 py-2 text-center">Siap Cair</th>
-                            <th class="px-2 py-2 text-center">Cair</th>
-                            <th class="py-2 pl-2 text-right">Aksi Cepat</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                        @forelse($cases as $case)
-                            <tr>
-                                <td class="py-2.5 pr-3 font-medium text-gray-900 dark:text-white">{{ $case['nama'] }}</td>
-                                <td class="px-2 py-2.5 text-right tabular-nums">{{ $case['total'] }}</td>
-                                <td class="px-2 py-2.5 text-right tabular-nums">{{ number_format($case['nominal'], 0, ',', '.') }}</td>
-                                <td class="px-2 py-2.5 text-center tabular-nums">{{ $case['pengaju'] }}</td>
-                                <td class="px-2 py-2.5 text-center font-semibold tabular-nums text-amber-600">{{ $case['ppspm'] }}</td>
-                                <td class="px-2 py-2.5 text-center font-semibold tabular-nums text-blue-600">{{ $case['bendahara'] }}</td>
-                                <td class="px-2 py-2.5 text-center font-semibold tabular-nums text-emerald-600">{{ $case['cair'] }}</td>
-                                <td class="py-2.5 pl-2 text-right">
-                                    <a href="{{ $case['ajukan_url'] }}" class="text-xs font-medium text-primary-600 hover:underline">+ Ajukan FP</a>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="8" class="py-6 text-center text-xs text-gray-500">
-                                    Belum ada pengajuan Sipancong tertaut. Setelah FP BOS terbit dari BOS, klik <strong>+ Ajukan via Drop PDF FP BOS</strong> untuk mengisi No. FP, Detail FA, Uraian &amp; Nominal secara otomatis.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </x-filament::section>
-
-        {{-- Daftar Pengajuan (FP BOS) per Batch — Cetak Dokumen 1:1 per FP --}}
-        @if(! empty($pengajuansList))
-            <x-filament::section
-                heading="Dokumen per Pengajuan FP BOS ({{ count($pengajuansList) }} FP)"
-                description="Satu survei bisa memiliki banyak FP (lintas bulan / kasus / batch ST). Klik Kelola ST agar AK, Nominatif & Kuitansi hanya memuat penerima pada FP tersebut."
-            >
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="border-b border-gray-200 uppercase tracking-wide text-gray-500 dark:border-gray-800">
-                            <tr>
-                                <th class="py-2 pr-2">No. FP / FA</th>
-                                <th class="px-2 py-2">Uraian</th>
-                                <th class="px-2 py-2 text-right">Nilai (Rp)</th>
-                                <th class="px-2 py-2 text-center">ST Batch</th>
-                                <th class="px-2 py-2 text-center">Status</th>
-                                <th class="py-2 pl-2 text-right">Cetak / Kelola</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
-                            @foreach($pengajuansList as $fp)
-                                <tr>
-                                    <td class="py-2 pr-2 whitespace-nowrap">
-                                        <div class="font-semibold text-gray-900 dark:text-white">FP {{ $fp['nomor_fp'] }}</div>
-                                        <div class="text-[11px] text-gray-500">FA {{ $fp['nomor_fa'] }}</div>
-                                    </td>
-                                    <td class="px-2 py-2 text-gray-700 dark:text-gray-300">{{ $fp['uraian'] }}</td>
-                                    <td class="px-2 py-2 text-right font-medium tabular-nums">{{ number_format($fp['nominal'], 0, ',', '.') }}</td>
-                                    <td class="px-2 py-2 text-center tabular-nums">
-                                        <span class="rounded-full px-2 py-0.5 text-[11px] font-medium {{ $fp['penugasans_count'] > 0 ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400' }}">
-                                            {{ $fp['penugasans_count'] }} ST
-                                        </span>
-                                    </td>
-                                    <td class="px-2 py-2 text-center whitespace-nowrap">
-                                        <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $fp['bucket'] === 'cair' ? 'bg-emerald-100 text-emerald-800' : ($fp['bucket'] === 'bendahara' ? 'bg-blue-100 text-blue-800' : ($fp['bucket'] === 'ppspm' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')) }}">
-                                            {{ $fp['status_label'] }}
-                                        </span>
-                                    </td>
-                                    <td class="py-2 pl-2 text-right whitespace-nowrap">
-                                        <div class="inline-flex flex-wrap justify-end gap-2">
-                                            <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-semibold text-indigo-600 hover:underline">Kelola ST</button>
-                                            <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
-                                            <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-600 hover:underline">Nominatif</a>
-                                            <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-600 hover:underline">Kuitansi</a>
-                                            @if(! empty($fp['gdrive_url']))
-                                                <a href="{{ $fp['gdrive_url'] }}" target="_blank" class="text-primary-600 hover:underline">GDrive</a>
-                                            @endif
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-filament::section>
-        @endif
-
-        {{-- Arsip Riwayat Revisi KAK (tampil bila sudah pernah diperbarui) --}}
         @if($kakRevisionsCount > 0)
             <x-filament::section heading="Riwayat Revisi KAK ({{ $kakRevisionsCount }} versi arsip)" collapsible collapsed>
                 <div class="divide-y divide-gray-100 text-xs dark:divide-gray-800">
                     @foreach($kakRevisions as $rev)
                         <div class="flex flex-wrap items-center justify-between gap-2 py-2">
                             <div>
-                                <span class="font-semibold text-gray-900 dark:text-white">Versi {{ $rev['version'] }}</span>
+                                <span class="font-medium text-gray-900 dark:text-white">Versi {{ $rev['version'] }}</span>
                                 <span class="text-gray-500">&middot; {{ $rev['reason'] }} &middot; POK as-of {{ $rev['as_of'] }}</span>
                             </div>
                             <div class="tabular-nums text-gray-600 dark:text-gray-300">

@@ -16,6 +16,7 @@ use App\Services\Keuangan\TanggalIndonesiaHelper;
 use App\Services\Rangkaian\RangkaianProgressService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -562,85 +563,113 @@ class ProgressRangkaian extends Page
 
     protected function getHeaderActions(): array
     {
-        return [
-            $this->kelolaKakAction(),
+        $primary = is_array($this->progress['primary_action'] ?? null) ? $this->progress['primary_action'] : null;
+        $hasKak = (bool) ($this->progress['has_kak_induk'] ?? false);
 
-            $this->ambilNomorSuratAction(),
+        $actions = [];
 
-            Action::make('cetak_kak')
+        if ($primary !== null) {
+            if (($primary['modal_action'] ?? null) === 'kelola_kak') {
+                $actions[] = $this->kelolaKakAction();
+            } else {
+                $actions[] = Action::make('next_primary_cta')
+                    ->label((string) ($primary['label'] ?? 'Lanjutkan'))
+                    ->icon((string) ($primary['icon'] ?? 'heroicon-o-arrow-right'))
+                    ->color((string) ($primary['color'] ?? 'primary'))
+                    ->url((string) ($primary['url'] ?? '#'));
+            }
+        }
+
+        if ($hasKak) {
+            $actions[] = Action::make('cetak_kak')
                 ->label('Cetak PDF KAK')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->visible(fn (): bool => (bool) ($this->progress['has_kak_induk'] ?? false))
+                ->outlined()
                 ->url(fn (): string => route('keuangan.kak-induk.rangkaian', [
                     'manmit' => $this->record->id,
                     'v' => $this->record->kak_induk_updated_at->timestamp ?? time(),
                 ]))
-                ->openUrlInNewTab(),
+                ->openUrlInNewTab();
+        }
 
-            Action::make('tautkan_legacy')
-                ->label('Tautkan Data Lama')
-                ->icon('heroicon-o-link')
-                ->color('gray')
-                ->form([
-                    Select::make('kegiatan_ids')
-                        ->label('Sub-Kegiatan Belum Bertaut')
-                        ->multiple()
-                        ->searchable()
-                        ->options(fn (): array => Kegiatan::query()
-                            ->whereNull('kegiatan_manmit_id')
-                            ->orderByDesc('created_at')
-                            ->limit(100)
-                            ->pluck('nama', 'id')
-                            ->all()),
-                    Select::make('pengajuan_ids')
-                        ->label('Pengajuan Sipancong Belum Bertaut')
-                        ->multiple()
-                        ->searchable()
-                        ->options(fn (): array => Pengajuan::query()
-                            ->whereNull('kegiatan_manmit_id')
-                            ->orderByDesc('created_at')
-                            ->limit(100)
-                            ->get(['id', 'nomor_form_pembayaran', 'uraian_pengajuan'])
-                            ->mapWithKeys(fn (Pengajuan $p): array => [
-                                $p->id => "[FP {$p->nomor_form_pembayaran}] ".mb_strimwidth((string) $p->uraian_pengajuan, 0, 70, '...'),
-                            ])
-                            ->all()),
-                ])
-                ->action(function (array $data): void {
-                    $kegIds = array_filter($data['kegiatan_ids'] ?? []);
-                    $spIds = array_filter($data['pengajuan_ids'] ?? []);
+        $overflow = [];
 
-                    if (! empty($kegIds)) {
-                        Kegiatan::whereIn('id', $kegIds)->whereNull('kegiatan_manmit_id')->update(['kegiatan_manmit_id' => $this->record->id]);
-                    }
-                    if (! empty($spIds)) {
-                        Pengajuan::whereIn('id', $spIds)->whereNull('kegiatan_manmit_id')->update(['kegiatan_manmit_id' => $this->record->id]);
-                    }
+        if (($primary['modal_action'] ?? null) !== 'kelola_kak') {
+            $overflow[] = $this->kelolaKakAction();
+        }
 
-                    $this->refreshProgress();
+        $overflow[] = $this->ambilNomorSuratAction();
 
-                    Notification::make()
-                        ->success()
-                        ->title('Tautan diperbarui')
-                        ->body(count($kegIds).' kegiatan & '.count($spIds).' pengajuan ditautkan ke rangkaian ini.')
-                        ->send();
-                }),
-
-            Action::make('ajukan_fp')
-                ->label('+ Ajukan FP BOS')
+        if (($primary['key'] ?? null) !== 'fp_bos') {
+            $overflow[] = Action::make('ajukan_fp')
+                ->label('Ajukan FP BOS')
                 ->icon('heroicon-o-paper-airplane')
-                ->color('success')
                 ->url(url('/a/pembayaran/pengajuans?'.http_build_query([
                     'action' => 'ajukan',
                     'kegiatan_manmit_id' => $this->record->id,
-                ]))),
+                ])));
+        }
 
-            Action::make('edit_rangkaian')
-                ->label('Edit Rangkaian')
-                ->icon('heroicon-o-pencil-square')
-                ->color('gray')
-                ->url(KegiatanManmitResource::getUrl('edit', ['record' => $this->record])),
-        ];
+        $overflow[] = Action::make('tautkan_legacy')
+            ->label('Tautkan Data Lama')
+            ->icon('heroicon-o-link')
+            ->form([
+                Select::make('kegiatan_ids')
+                    ->label('Sub-Kegiatan Belum Bertaut')
+                    ->multiple()
+                    ->searchable()
+                    ->options(fn (): array => Kegiatan::query()
+                        ->whereNull('kegiatan_manmit_id')
+                        ->orderByDesc('created_at')
+                        ->limit(100)
+                        ->pluck('nama', 'id')
+                        ->all()),
+                Select::make('pengajuan_ids')
+                    ->label('Pengajuan Sipancong Belum Bertaut')
+                    ->multiple()
+                    ->searchable()
+                    ->options(fn (): array => Pengajuan::query()
+                        ->whereNull('kegiatan_manmit_id')
+                        ->orderByDesc('created_at')
+                        ->limit(100)
+                        ->get(['id', 'nomor_form_pembayaran', 'uraian_pengajuan'])
+                        ->mapWithKeys(fn (Pengajuan $p): array => [
+                            $p->id => "[FP {$p->nomor_form_pembayaran}] ".mb_strimwidth((string) $p->uraian_pengajuan, 0, 70, '...'),
+                        ])
+                        ->all()),
+            ])
+            ->action(function (array $data): void {
+                $kegIds = array_filter($data['kegiatan_ids'] ?? []);
+                $spIds = array_filter($data['pengajuan_ids'] ?? []);
+
+                if (! empty($kegIds)) {
+                    Kegiatan::whereIn('id', $kegIds)->whereNull('kegiatan_manmit_id')->update(['kegiatan_manmit_id' => $this->record->id]);
+                }
+                if (! empty($spIds)) {
+                    Pengajuan::whereIn('id', $spIds)->whereNull('kegiatan_manmit_id')->update(['kegiatan_manmit_id' => $this->record->id]);
+                }
+
+                $this->refreshProgress();
+
+                Notification::make()
+                    ->success()
+                    ->title('Tautan diperbarui')
+                    ->body(count($kegIds).' kegiatan & '.count($spIds).' pengajuan ditautkan ke rangkaian ini.')
+                    ->send();
+            });
+
+        $overflow[] = Action::make('edit_rangkaian')
+            ->label('Edit Rangkaian')
+            ->icon('heroicon-o-pencil-square')
+            ->url(KegiatanManmitResource::getUrl('edit', ['record' => $this->record]));
+
+        $actions[] = ActionGroup::make($overflow)
+            ->label('Lainnya')
+            ->icon('heroicon-m-ellipsis-vertical')
+            ->color('gray')
+            ->button();
+
+        return $actions;
     }
 }

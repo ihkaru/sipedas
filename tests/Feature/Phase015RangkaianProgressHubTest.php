@@ -132,12 +132,27 @@ class Phase015RangkaianProgressHubTest extends TestCase
         $this->assertSame(0, $fresh['summary']['progress_percent']);
         $this->assertSame(0, $fresh['summary']['stages_done']);
         $this->assertSame(5, $fresh['summary']['stages_total']);
+        $this->assertSame('kak', $fresh['primary_action']['key']);
+        $saatFresh = collect($fresh['phases'])->firstWhere('key', 'saat');
+        $this->assertSame('pending', $saatFresh['status']);
 
         $manmit->update(['kak_induk_json' => ['latar_belakang' => 'Ada KAK', 'sumber_ai' => true]]);
         $withKak = app(RangkaianProgressService::class)->for($manmit->fresh());
         $this->assertSame(0, $withKak['summary']['progress_percent']);
         $this->assertSame(1, $withKak['summary']['stages_done']);
         $this->assertTrue($withKak['kak_is_ai']);
+        $this->assertSame('sub_kegiatan', $withKak['primary_action']['key']);
+        $saatWithKak = collect($withKak['phases'])->firstWhere('key', 'saat');
+        $this->assertSame('pending', $saatWithKak['status']);
+
+        // Verify empty-state Blade view omits redundant empty 8-column table & uppercase tracking-wide
+        $blade = file_get_contents(resource_path('views/filament/resources/kegiatan-manmit/pages/progress-rangkaian.blade.php'));
+        $this->assertIsString($blade);
+        $this->assertStringNotContainsString('uppercase tracking-wide', $blade);
+        $this->assertStringContainsString('collapsible collapsed', $blade);
+        $this->assertStringContainsString('aria-pressed=', $blade);
+        $this->assertStringContainsString('Menunggu ST', $blade);
+        $this->assertStringContainsString('@if(! empty($cases))', $blade);
     }
 
     public function test_suggest_rangkaian_links_command_dry_run_and_apply(): void
