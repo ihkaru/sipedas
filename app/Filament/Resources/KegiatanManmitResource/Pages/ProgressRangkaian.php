@@ -541,6 +541,21 @@ class ProgressRangkaian extends Page
                 $record = AgendaSuratAction::execute($data, $this->record->id, $honorId);
                 if ($record !== null) {
                     $this->refreshProgress();
+                    if ($honorId !== null) {
+                        Notification::make()
+                            ->success()
+                            ->title("SK KPA {$record->display_nomor} siap dicetak")
+                            ->body('Nomor dan tanggal resmi sudah tertaut ke PDF SK KPA & Daftar Nominatif Honor.')
+                            ->actions([
+                                Action::make('cetak_sk_kpa_baru')
+                                    ->label('Cetak PDF SK KPA')
+                                    ->url(route('keuangan.sk-kpa.honor', [
+                                        'honor' => $honorId,
+                                        'v' => $record->id.'-'.($record->updated_at->timestamp ?? time()),
+                                    ]), shouldOpenInNewTab: true),
+                            ])
+                            ->send();
+                    }
                 }
             });
     }

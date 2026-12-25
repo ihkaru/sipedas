@@ -30,19 +30,27 @@ Data agregat hasil inspeksi workbook (tanpa memuat nama/PII):
 
 ## 3. Fungsionalitas yang Dipindahkan ke Dokter V
 
-1. **4 Mode Penomoran (`AgendaSuratService`)**:
-   - `auto`: urut kronologis, atau **sisipan otomatis (`.1`, `.2`)** bila tanggal lebih awal dari nomor terakhir.
-   - `reserve`: **Tag / Booking slot** pada tanggal tertentu (`status = RESERVED`).
-   - `claim_reserved`: mengklaim slot `RESERVED` menjadi `TERPAKAI` dengan jejak pengklaim & waktu klaim.
-   - `manual`: input nomor manual / nomor lama GSheet dengan validasi anti-duplikat.
-2. **AI-Assisted Klasifikasi Arsip & Unit (`KlasifikasiSuratAdvisorService`)**:
-   - Mengambil top-20 kandidat resmi dari tabel `klasifikasi_surats` lalu meminta AI memilih via *strict JSON Schema `enum`* (mustahil mengarang kode fiktif), dengan fallback deterministik.
-3. **Pembatalan Aman Audit (*Soft Cancel*)**:
-   - Nomor yang batal ditandai `status = BATAL` beserta alasannya — **tidak dihapus** agar urutan buku agenda utuh.
-4. **Sinkronisasi Idempoten Google Sheet (`agenda-surat:sync-gsheet`)**:
-   - Perintah CLI: `php artisan agenda-surat:sync-gsheet --year=2026 [--dry-run] [--json]`
-   - Atau tombol **`Sync GSheet Agenda`** pada halaman *Agenda & Nomor Surat* Filament.
-   - Menggunakan `external_ref = gsheet:<tab>:row:<n>` sehingga aman dijalankan berulang tanpa duplikasi dan tanpa menyentuh baris asli Dokter V.
-5. **Integrasi End-to-End (`ProgressRangkaian` & `SkKpaHonorService`)**:
-   - Tombol **`Ambil / Tag Nomor Surat`** di header Alur End-to-End (tertaut ke `kegiatan_manmit_id`).
-   - Tombol **`+ No. SK KPA` / `Ganti No. SK`** di kartu Honor Mitra (`honor_id`). PDF SK KPA otomatis menarik nomor dan tanggal penetapan dari register tersebut.
+1. **4 Mode Penomoran (`AgendaSuratService`)**: `auto` (urut / sisipan `.1/.2`), `reserve` (tag/booking slot tanggal tertentu), `claim_reserved` (klaim slot di-tag), dan `manual` (anti-duplikat).
+2. **AI-Assisted Klasifikasi Arsip & Unit (`KlasifikasiSuratAdvisorService` + `KlasifikasiSuggestion`)**: memilih dari kode resmi `klasifikasi_surats` berbasis `perihal` + `tujuan` + `pembuat` dengan validasi ketat (*readonly DTO*) & fallback deterministik.
+3. **Pembatalan Aman Audit (*Soft Cancel*)**: nomor batal ditandai `status = BATAL` beserta alasannya tanpa dihapus.
+4. **Sinkronisasi Idempoten Arsip Google Sheet (`agenda-surat:sync-gsheet`)**: `php artisan agenda-surat:sync-gsheet --year=2026 [--dry-run] [--json]` (batch `upsert()` per 250 baris).
+5. **Integrasi End-to-End**: `ST`/`SPD`/`SPK`/`BAST` terkunci `DB::transaction()` + `lockForUpdate()`, `SK KPA` dikunci lewat **`+ No. SK KPA`**, dan `Kuitansi`/`Daftar Nominatif` otomatis menarik nomor terdaftar.
+
+---
+
+## 4. Keputusan Cut-Off 1 Januari 2027 (SSOT Dokter V)
+
+- **Mulai 1 Januari 2027** (`SATKER_AGENDA_CUTOFF_DATE=2027-01-01`), **Dokter V menjadi satu-satunya sumber nomor resmi (*Single Source of Truth*)** untuk seluruh register (`Surat Keluar Dinas`, `SK KPA`, `SK Kepala`, `Surat Pesanan`, `ST`, `SPD`, `SPK`, `BAST`).
+- **Google Sheet `1kbvTnpEwlyt6HbtIlD7at-Eg7zgTUt7GUHP9uJx2wgA` dibekukan sebagai arsip historis s.d. TA 2026** (tidak ada *two-way sync* agar bebas konflik/duplikat nomor).
+- **Aksi `Sync Arsip GSheet`** dibatasi untuk tahun arsip `< 2027` (mencegah tarikan GSheet menimpa operasional 2027+).
+- **Aksi `Ekspor Excel`** disediakan langsung di menu *Agenda & Nomor Surat* agar Tata Usaha tetap bisa mengunduh rekap `.xlsx` per tahun kapan saja.
+- Nomor mulai **`001`** otomatis reset pada `1 Januari 2027` (`where('tahun', 2027)`), sementara data TA 2026 tetap utuh sebagai arsip & referensi.
+
+---
+
+## 5. Checklist Go-Live 1 Januari 2027
+
+1. Pastikan sinkronisasi akhir arsip GSheet TA 2026 sudah dijalankan (`php artisan agenda-surat:sync-gsheet --year=2026`).
+2. Umumkan ke seluruh tim bahwa mulai 1 Januari 2027 booking nomor dilakukan di Dokter V (*Agenda & Nomor Surat* atau langsung dari *Alur End-to-End*).
+3. Ubah izin Google Sheet TA 2026 menjadi *View Only* agar tidak ada penomoran ganda.
+4. Perbarui SOP `procedures.md` Bagian 5 di repositori Knowledge Base sesuai cut-off.

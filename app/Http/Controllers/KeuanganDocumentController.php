@@ -80,13 +80,18 @@ class KeuanganDocumentController extends Controller
 
     public function skKpaHonor(Request $request, Honor $honor, SkKpaHonorService $service): Response
     {
-        return $service->renderPdf(
+        $response = $service->renderPdf(
             $honor,
             $request->filled('nomor_sk') ? (string) $request->query('nomor_sk') : null,
             (string) $request->query('diktum', 'KESATU'),
             $request->filled('tanggal') ? (string) $request->query('tanggal') : null,
             $request->filled('tanggal_berlaku') ? (string) $request->query('tanggal_berlaku') : null,
         );
+
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+
+        return $response;
     }
 
     public function perincianPenugasan(Request $request, Penugasan $penugasan, PerincianDanDprService $service): Response

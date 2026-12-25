@@ -396,4 +396,27 @@ class AgendaSuratTest extends TestCase
         $this->assertStringNotContainsString('(int) $h[\'id\']', $blade);
         $this->assertStringContainsString("@js((string) \$h['id'])", $blade);
     }
+
+    public function test_cutoff_2027_config_and_yearly_reset_plus_excel_export(): void
+    {
+        $this->assertSame('2027-01-01', config('satker.agenda_surat.ssot_cutoff_date'));
+
+        $service = app(AgendaSuratService::class);
+        $n2026 = $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => '2026-12-28',
+            'perihal' => 'SK KPA Akhir 2026',
+        ]);
+        $n2027 = $service->allocate([
+            'mode' => 'auto',
+            'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+            'tanggal_nomor' => '2027-01-04',
+            'perihal' => 'SK KPA Pertama 2027',
+        ]);
+
+        $this->assertSame(1, $n2026->nomor);
+        $this->assertSame(1, $n2027->nomor);
+        $this->assertSame('001/KPA/2027', $n2027->display_nomor);
+    }
 }

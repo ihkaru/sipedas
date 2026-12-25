@@ -96,6 +96,7 @@ return [
 
     'agenda_surat' => [
         'gsheet_id' => env('SATKER_AGENDA_GSHEET_ID', '1kbvTnpEwlyt6HbtIlD7at-Eg7zgTUt7GUHP9uJx2wgA'),
+        'ssot_cutoff_date' => env('SATKER_AGENDA_CUTOFF_DATE', '2027-01-01'),
         'uses_tte_default' => env('SATKER_AGENDA_USES_TTE', false),
         'units' => [
             env('SATKER_KODE', '6104').'0' => 'Pimpinan / Kepala BPS',

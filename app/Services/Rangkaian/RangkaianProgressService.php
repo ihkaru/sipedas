@@ -136,6 +136,8 @@ class RangkaianProgressService
             /** @var NomorSurat|null $sk */
             $sk = $skKpaByHonor->get($h->id);
 
+            $skCacheVer = $sk ? "{$sk->id}-".($sk->updated_at->timestamp ?? 0) : '0';
+
             return [
                 'id' => $h->id,
                 'jabatan' => $h->jabatan,
@@ -143,9 +145,9 @@ class RangkaianProgressService
                 'alokasi_count' => $alokasiCount,
                 'total_honor' => (float) ($h->alokasi_honors_sum_total_honor ?? 0),
                 'edit_url' => url("/a/honors/{$h->id}/edit"),
-                'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf']),
-                'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx']),
-                'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id]),
+                'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf', 'v' => $skCacheVer]),
+                'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx', 'v' => $skCacheVer]),
+                'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id, 'v' => $skCacheVer]),
                 'sk_kpa_nomor' => $sk?->display_nomor,
                 'sk_kpa_tanggal' => $sk?->tanggal_nomor ? TanggalIndonesiaHelper::format($sk->tanggal_nomor, '') : null,
                 'sk_kpa_status' => $sk?->status,
