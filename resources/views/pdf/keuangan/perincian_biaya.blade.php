@@ -5,7 +5,7 @@
 <style>
   @page { margin: 18mm 18mm 18mm 18mm; }
   body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 9.2pt; color: #111; line-height: 1.42; }
-  h2 { text-align: center; font-size: 11pt; font-weight: bold; margin: 0 0 12px; text-transform: uppercase; }
+  h2 { text-align: center; font-size: 11pt; font-weight: bold; margin: 0 0 12px; text-transform: uppercase; text-decoration: underline; }
   table.headmeta { width: 70%; border-collapse: collapse; margin-bottom: 10px; font-size: 9pt; }
   table.headmeta td { padding: 1.5px 3px; vertical-align: top; }
   table.headmeta td.lbl { width: 38%; }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <style>
   @page { margin: 22mm 22mm 22mm 24mm; }
-  body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 10pt; color: #111; line-height: 1.55; }
+  body { font-family: DejaVu Serif, "Times New Roman", serif; font-size: 10pt; color: #111; line-height: 1.55; }
   .title { text-align: center; font-weight: bold; font-size: 11pt; line-height: 1.4; margin: 0 0 18px; }
   .title .no { font-size: 9.8pt; margin-top: 2px; }
   table.meta { width: 100%; border-collapse: collapse; margin: 10px 0 14px 18px; font-size: 9.8pt; }
@@ -21,7 +21,7 @@
 </head>
 <body>
   <div class="title">
-    SURAT PERNYATAAN<br>
+    <u>SURAT PERNYATAAN</u><br>
     TIDAK MENGGUNAKAN KENDARAAN DINAS
     <div class="no">{{ ! empty($is_spd) ? 'No. SPD' : 'No. ST' }}: {{ $nomor_referensi }}</div>
   </div>

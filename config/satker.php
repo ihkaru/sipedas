@@ -36,6 +36,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Branding & Aset Kop Naskah Dinas
+    |--------------------------------------------------------------------------
+    */
+
+    'branding' => [
+        'logo_path' => env('SATKER_LOGO_PATH', 'images/logo-bps.png'),
+        'logo_mono_path' => env('SATKER_LOGO_MONO_PATH', 'images/logo-bps-mono.png'),
+        'logo_kegiatan_path' => env('SATKER_LOGO_KEGIATAN_PATH', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Pejabat Definitif Inti Satker
     |--------------------------------------------------------------------------
     |

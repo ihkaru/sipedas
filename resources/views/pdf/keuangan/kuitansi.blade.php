@@ -80,9 +80,9 @@
       </td>
       <td>
         <br>
-        Setuju dibayar,<br>
-        Pejabat Pembuat Komitmen<br>
-        {{ $satker }}
+        Setuju dibayar :<br>
+        a.n. Kuasa Pengguna Anggaran<br>
+        Pejabat Pembuat Komitmen
         <div class="space"></div>
         <span class="ttd-name">{{ $ppk->nama ?? '..............................' }}</span><br>
         NIP. {{ $ppk->nip ?? '..............................' }}

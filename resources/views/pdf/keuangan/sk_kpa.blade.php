@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <style>
   @page { margin: 18mm 20mm 18mm 22mm; }
-  body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 9pt; color: #111; line-height: 1.42; }
+  body { font-family: DejaVu Serif, "Bookman Old Style", "Times New Roman", serif; font-size: 9pt; color: #111; line-height: 1.42; }
   .instansi { text-align: center; font-size: 10.5pt; font-weight: bold; line-height: 1.25; margin-bottom: 12px; }
   .sk-head { text-align: center; font-size: 9.2pt; font-weight: bold; line-height: 1.32; margin-bottom: 10px; }
   .sk-head .sub { font-weight: normal; margin: 3px 0; }
@@ -45,10 +45,7 @@
     $kpaNip = $kpa->nip ?? '..............................';
   @endphp
 
-  <div class="instansi">
-    BADAN PUSAT STATISTIK<br>
-    {{ $kabkotUpper }}
-  </div>
+  @include('pdf.keuangan._kop_bps', ['kopVariant' => 'mono_center'])
 
   <div class="sk-head">
     KEPUTUSAN KUASA PENGGUNA ANGGARAN<br>

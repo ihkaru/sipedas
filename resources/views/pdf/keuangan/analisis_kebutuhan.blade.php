@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <style>
   @page { margin: 22mm 22mm 22mm 24mm; }
-  body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 10pt; color: #111; line-height: 1.5; }
+  body { font-family: DejaVu Serif, "Times New Roman", serif; font-size: 10pt; color: #111; line-height: 1.5; }
   .title { text-align: center; font-weight: bold; font-size: 11.5pt; line-height: 1.35; margin: 0 0 18px; text-transform: uppercase; }
   h4 { margin: 12px 0 3px; font-size: 10pt; font-weight: bold; }
   p { margin: 2px 0 6px 18px; text-align: justify; }

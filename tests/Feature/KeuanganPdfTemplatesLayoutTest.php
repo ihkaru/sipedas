@@ -195,6 +195,12 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
             'total_honor' => 530_000,
         ]);
 
+        // Verify high-res BPS branding assets exist
+        $this->assertFileExists(public_path('images/logo-bps.png'));
+        $this->assertFileExists(public_path('images/logo-bps-mono.png'));
+        $this->assertFileExists(public_path('images/logo-bps.svg'));
+        $this->assertFileExists(public_path('images/logo-se2026.png'));
+
         // Assert HTML views contain authentic BPS Mempawah elements
         $nomData = app(NominatifExportService::class)->buildFromHonor($honor, 0.0);
         $nomHtml = view('pdf.keuangan.nominatif', $nomData)->render();
@@ -203,28 +209,61 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
         $this->assertStringContainsString('TERBILANG:', $nomHtml);
         $this->assertStringContainsString('Nomor Rekening', $nomHtml);
         $this->assertStringNotContainsString('>NPWP<', $nomHtml);
+        $this->assertStringNotContainsString('data:image/png;base64,', $nomHtml);
 
         $skHtml = view('pdf.keuangan.sk_kpa', app(SkKpaHonorService::class)->buildPayload($honor))->render();
+        $this->assertStringContainsString('data:image/png;base64,', $skHtml);
+        $this->assertStringContainsString('DejaVu Serif', $skHtml);
         $this->assertStringContainsString('Menimbang', $skHtml);
         $this->assertStringContainsString('Mengingat', $skHtml);
         $this->assertStringContainsString('Memperhatikan', $skHtml);
         $this->assertStringContainsString('Tembusan disampaikan kepada Yth', $skHtml);
         $this->assertStringContainsString('LAMPIRAN 1', $skHtml);
 
+        $kakHtml = view('pdf.keuangan.kak_induk', [
+            'satker' => 'BPS Kabupaten Mempawah',
+            'satker_lengkap' => 'Badan Pusat Statistik Kabupaten Mempawah',
+            'kabkot' => 'Kabupaten Mempawah',
+            'ibukota' => 'Mempawah',
+            'dipa_nomor' => 'SP DIPA-054.01.2.428403/2026',
+            'dipa_tanggal' => '1 Desember 2025',
+            'tanggal' => '6 Oktober 2026',
+            'manmit' => $manmit->fresh(),
+            'kpa' => $kpa,
+            'ppk' => $ppk,
+            'ketua_tim' => $ppk,
+            'cover' => ['tahun' => 2026],
+            'dasar_hukum_list' => ['UU Nomor 16 Tahun 1997 tentang Statistik.'],
+            'tujuan_list' => ['Tersedianya data statistik.'],
+            'kak' => $manmit->fresh()->kak_induk_json,
+            'pok_grouped' => [],
+        ])->render();
+        $this->assertStringContainsString('data:image/png;base64,', $kakHtml);
+        $this->assertStringContainsString('#0a2540', $kakHtml);
+        $this->assertStringContainsString('border: 1.5px solid #111', $kakHtml);
+
         $kuiHtml = view('pdf.keuangan.kuitansi', app(KuitansiDocumentService::class)->buildPayload('Pembayaran Uji', 300000, '2026-10-06', 'Pelaksana Uji', 'NIP. 123', 'B-1/2026', 'B-101/2026', '2026-10-01', 'Jongkat'))->render();
+        $this->assertStringContainsString('data:image/png;base64,', $kuiHtml);
+        $this->assertStringContainsString('#0a2540', $kuiHtml);
         $this->assertStringContainsString('Lunas pada tanggal', $kuiHtml);
         $this->assertStringContainsString('Setuju dibayar', $kuiHtml);
+        $this->assertStringContainsString('a.n. Kuasa Pengguna Anggaran', $kuiHtml);
         $this->assertStringContainsString('Yang menerima,', $kuiHtml);
 
         $nrHtml = view('pdf.keuangan.non_randis', app(NonRandisDocumentService::class)->buildPayload($penugasan))->render();
+        $this->assertStringContainsString('DejaVu Serif', $nrHtml);
+        $this->assertStringContainsString('<u>SURAT PERNYATAAN</u>', $nrHtml);
         $this->assertStringContainsString('Pangkat/Golongan', $nrHtml);
         $this->assertStringContainsString('Unit Kerja', $nrHtml);
         $this->assertStringContainsString('kas negara', $nrHtml);
+        $this->assertStringNotContainsString('data:image/png;base64,', $nrHtml);
 
         $prHtml = view('pdf.keuangan.perincian_biaya', app(PerincianDanDprService::class)->buildPerincianPayload($penugasan, ['hari' => 2, 'uang_harian' => 150000, 'transport_riil' => 150000]))->render();
+        $this->assertStringContainsString('text-decoration: underline', $prHtml);
         $this->assertStringContainsString('PERHITUNGAN SPD RAMPUNG', $prHtml);
         $this->assertStringContainsString('Telah dibayar sejumlah', $prHtml);
         $this->assertStringContainsString('Telah menerima uang sebesar', $prHtml);
+        $this->assertStringNotContainsString('data:image/png;base64,', $prHtml);
 
         // Verify account-aware POK lookup picks 524113 for Translok/Perjadin instead of 521213[0]
         $pokCtx = app(KakPokContextService::class);

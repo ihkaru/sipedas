@@ -16,13 +16,13 @@
   }
   .paraf-box .hd { padding: 2px 5px; border-bottom: 1px solid #111; font-weight: normal; }
   .paraf-box .bd { height: 22px; }
-  .cover { page-break-after: always; padding-top: 28mm; }
-  .cover-title { text-align: center; font-size: 15pt; font-weight: bold; letter-spacing: 0.4px; margin-bottom: 24mm; }
+  .cover { page-break-after: always; border: 1.5px solid #111; padding: 14mm 12mm 16mm; min-height: 230mm; }
+  .cover-title { text-align: center; font-size: 14.5pt; font-weight: bold; letter-spacing: 0.4px; margin: 10mm 0 20mm; }
   table.cover-meta { width: 92%; margin: 0 auto; border-collapse: collapse; font-size: 9.5pt; }
   table.cover-meta td { padding: 4px 3px; vertical-align: top; }
   table.cover-meta td.lbl { width: 32%; font-weight: normal; }
   table.cover-meta td.sep { width: 3%; text-align: center; }
-  .cover-year { text-align: center; font-size: 11.5pt; font-weight: bold; margin-top: 62mm; letter-spacing: 0.5px; }
+  .cover-year { text-align: center; font-size: 11.5pt; font-weight: bold; margin-top: 56mm; letter-spacing: 0.5px; }
   .doc-title { text-align: center; font-size: 10.5pt; font-weight: bold; line-height: 1.32; margin: 0 0 10px; text-transform: uppercase; }
   h4.sec { margin: 10px 0 3px; font-size: 9.2pt; font-weight: bold; text-transform: none; page-break-after: avoid; }
   h4.sec .up { text-transform: uppercase; }
@@ -72,6 +72,7 @@
 
   {{-- HALAMAN 1: SAMPUL KAK RESMI BPS --}}
   <div class="cover">
+    @include('pdf.keuangan._kop_bps', ['kopCover' => true])
     <div class="cover-title">KERANGKA ACUAN KERJA (KAK)</div>
     <table class="cover-meta">
       <tr>
