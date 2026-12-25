@@ -8,6 +8,7 @@ use App\Models\AlokasiHonor;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
+use App\Models\KegiatanManmitKakRevision;
 use App\Models\NomorSurat;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
@@ -514,6 +515,111 @@ class ProgressRangkaian extends Page
                     ->success()
                     ->title('Penerima FP berhasil disimpan')
                     ->body(count($ahIds).' mitra honor & '.count($stIds)." ST tertaut ke FP {$pengajuan->nomor_form_pembayaran}. AK, Nominatif & Kuitansi kini spesifik 1:1.")
+                    ->send();
+            });
+    }
+
+    public function lepasSubKegiatanAction(): Action
+    {
+        return Action::make('lepasSubKegiatan')
+            ->label('Lepas Tautan')
+            ->icon('heroicon-o-link-slash')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Lepas Sub-Kegiatan dari Kegiatan Utama Ini?')
+            ->modalDescription(function (array $arguments): string {
+                $keg = Kegiatan::find((string) ($arguments['kegiatan_id'] ?? ''));
+                $nama = $keg ? $keg->nama : 'Sub-kegiatan ini';
+
+                return "'{$nama}' hanya dilepas dari {$this->record->nama}. Data kegiatan, peserta, dan Surat Tugas aslinya TIDAK dihapus dan dapat ditautkan kembali kapan saja.";
+            })
+            ->modalSubmitActionLabel('Ya, Lepas Tautan')
+            ->action(function (array $arguments): void {
+                $kegId = (string) ($arguments['kegiatan_id'] ?? '');
+                $keg = Kegiatan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->find($kegId);
+
+                if ($keg === null) {
+                    return;
+                }
+
+                $keg->forceFill(['kegiatan_manmit_id' => null])->save();
+                $this->refreshProgress();
+
+                Notification::make()
+                    ->success()
+                    ->title('Tautan sub-kegiatan dilepas')
+                    ->body("'{$keg->nama}' tidak lagi terhubung ke {$this->record->nama}. Data aslinya tetap aman.")
+                    ->send();
+            });
+    }
+
+    public function lepasPengajuanAction(): Action
+    {
+        return Action::make('lepasPengajuan')
+            ->label('Lepas Tautan')
+            ->icon('heroicon-o-link-slash')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Lepas FP BOS dari Kegiatan Utama Ini?')
+            ->modalDescription(function (array $arguments): string {
+                $fp = Pengajuan::find((int) ($arguments['pengajuan_id'] ?? 0));
+                $no = $fp ? "FP {$fp->nomor_form_pembayaran}" : 'FP ini';
+
+                return "{$no} hanya dilepas dari {$this->record->nama}. Data pengajuan aslinya TIDAK dihapus dan dapat ditautkan kembali kapan saja lewat menu Lainnya → Tautkan Data Lama.";
+            })
+            ->modalSubmitActionLabel('Ya, Lepas Tautan')
+            ->action(function (array $arguments): void {
+                $fpId = (int) ($arguments['pengajuan_id'] ?? 0);
+                $fp = Pengajuan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->find($fpId);
+
+                if ($fp === null) {
+                    return;
+                }
+
+                $fp->forceFill(['kegiatan_manmit_id' => null])->save();
+                $this->refreshProgress();
+
+                Notification::make()
+                    ->success()
+                    ->title('Tautan FP BOS dilepas')
+                    ->body("FP {$fp->nomor_form_pembayaran} tidak lagi terhubung ke {$this->record->nama}. Data aslinya tetap aman.")
+                    ->send();
+            });
+    }
+
+    public function pulihkanKakAction(): Action
+    {
+        return Action::make('pulihkanKak')
+            ->label('Pulihkan Versi Ini')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('info')
+            ->requiresConfirmation()
+            ->modalHeading('Pulihkan Versi Arsip KAK Induk?')
+            ->modalDescription(function (array $arguments): string {
+                $rev = KegiatanManmitKakRevision::find((int) ($arguments['revision_id'] ?? 0));
+                $ver = $rev ? "Versi {$rev->version_number}" : 'versi ini';
+
+                return "KAK aktif saat ini akan diarsipkan terlebih dahulu sebelum memulihkan {$ver}, sehingga Anda tetap bisa kembali kapan saja.";
+            })
+            ->modalSubmitActionLabel('Ya, Pulihkan')
+            ->action(function (array $arguments): void {
+                $revId = (int) ($arguments['revision_id'] ?? 0);
+                $rev = KegiatanManmitKakRevision::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->findOrFail($revId);
+
+                app(KakDanAnalisisService::class)->restoreKakRevision($this->record, $rev);
+                $this->record->refresh();
+                $this->refreshProgress();
+
+                Notification::make()
+                    ->success()
+                    ->title("KAK Versi {$rev->version_number} dipulihkan")
+                    ->body('KAK sebelumnya tetap tersimpan di Riwayat Revisi KAK.')
                     ->send();
             });
     }

@@ -505,6 +505,7 @@
                                                 <a href="{{ $kg['nominatif_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
                                                 <a href="{{ $kg['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
                                                 <a href="{{ $kg['ajukan_fp_url'] }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Ajukan FP</a>
+                                                <button type="button" wire:click="mountAction('lepasSubKegiatan', { kegiatan_id: @js((string) $kg['id']) })" class="text-gray-500 hover:text-amber-700 hover:underline dark:text-gray-400 dark:hover:text-amber-400">Lepas</button>
                                             </div>
                                         </div>
                                     @endforeach
@@ -693,6 +694,9 @@
                                                         @if(! empty($fp['gdrive_url']))
                                                             <a href="{{ $fp['gdrive_url'] }}" target="_blank" class="text-primary-600 hover:underline dark:text-primary-400">GDrive</a>
                                                         @endif
+                                                        @if(($fp['bucket'] ?? '') !== 'cair')
+                                                            <button type="button" wire:click="mountAction('lepasPengajuan', { pengajuan_id: {{ $fp['id'] }} })" class="text-gray-500 hover:text-amber-700 hover:underline dark:text-gray-400 dark:hover:text-amber-400">Lepas</button>
+                                                        @endif
                                                     </div>
                                                 </td>
                                             </tr>
@@ -777,8 +781,15 @@
                                 <span class="font-medium text-gray-900 dark:text-white">Versi {{ $rev['version'] }}</span>
                                 <span class="text-gray-500">&middot; {{ $rev['reason'] }} &middot; POK per {{ $rev['as_of'] }}</span>
                             </div>
-                            <div class="tabular-nums text-gray-600 dark:text-gray-300">
-                                Rp {{ number_format($rev['total_pagu'], 0, ',', '.') }} &middot; Diarsipkan {{ $rev['created_at'] }}
+                            <div class="flex items-center gap-3 tabular-nums text-gray-600 dark:text-gray-300">
+                                <span>Rp {{ number_format($rev['total_pagu'], 0, ',', '.') }} &middot; Diarsipkan {{ $rev['created_at'] }}</span>
+                                <button
+                                    type="button"
+                                    wire:click="mountAction('pulihkanKak', { revision_id: {{ $rev['id'] }} })"
+                                    class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+                                >
+                                    Pulihkan
+                                </button>
                             </div>
                         </div>
                     @endforeach

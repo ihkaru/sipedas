@@ -6,12 +6,17 @@ use App\Filament\Resources\KegiatanResource;
 use App\Filament\Support\SuratTugasBersamaAction;
 use App\Models\Kegiatan;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\SuratTugasService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class PenugasansRelationManager extends RelationManager
 {
@@ -97,6 +102,79 @@ class PenugasansRelationManager extends RelationManager
                         ? route('cetak.penugasan-bersama', ['id' => $record->id])
                         : route('cetak.penugasan', ['id' => $record->id]))
                     ->openUrlInNewTab(),
+                Action::make('batalkan_st')
+                    ->label('Batalkan ST')
+                    ->color('danger')
+                    ->icon('heroicon-o-x-circle')
+                    ->visible(fn (Penugasan $record): bool => $record->canBatalkan(true))
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Penugasan $record): string => "Batalkan ST untuk {$record->tertugas}?")
+                    ->modalDescription(function (Penugasan $record): string {
+                        $nomor = $record->suratTugas->nomor_surat_tugas ?? "ST #{$record->id}";
+                        $isGroup = self::approvedGroupCount($record) > 1;
+                        $impact = $isGroup
+                            ? 'Hanya baris peserta ini yang dilepas dari ST Bersama; anggota lain tetap aktif.'
+                            : "Nomor {$nomor} ikut dihapus karena tidak dipakai anggota lain.";
+
+                        return "Dampak: kuota dan jadwal tanggal akan otomatis bebas kembali. {$impact} Hanya lakukan jika belum dikumpulkan/dicairkan.";
+                    })
+                    ->modalSubmitActionLabel('Ya, Batalkan ST')
+                    ->action(function (Penugasan $record): void {
+                        $nama = (string) $record->tertugas;
+                        $ok = app(SuratTugasService::class)->batalkan($record, true);
+
+                        Notification::make()
+                            ->title($ok ? "ST {$nama} dibatalkan" : 'Gagal membatalkan ST')
+                            ->body($ok
+                                ? 'Kuota dan jadwal tanggal sudah kembali tersedia.'
+                                : 'Periksa hak akses atau status ST saat ini (ST yang sudah dikumpulkan/dicairkan tidak dapat dibatalkan).')
+                            ->color($ok ? 'success' : 'danger')
+                            ->send();
+                    }),
+            ])
+            ->bulkActions([
+                BulkActionGroup::make([
+                    BulkAction::make('batalkan_st_terpilih')
+                        ->label('Batalkan ST Terpilih')
+                        ->color('danger')
+                        ->icon('heroicon-o-x-circle')
+                        ->requiresConfirmation()
+                        ->modalHeading('Batalkan ST yang Dipilih?')
+                        ->modalDescription('Hanya ST yang belum dikumpulkan/dicairkan dan sesuai hak akses Anda yang akan dibatalkan. Kuota dan jadwal tanggal otomatis bebas kembali.')
+                        ->modalSubmitActionLabel('Ya, Batalkan Terpilih')
+                        ->action(function (Collection $records): void {
+                            $cancelled = 0;
+                            $skipped = 0;
+                            $svc = app(SuratTugasService::class);
+
+                            foreach ($records as $record) {
+                                /** @var Penugasan $record */
+                                if (! $record->canBatalkan(true)) {
+                                    $skipped++;
+
+                                    continue;
+                                }
+
+                                if ($svc->batalkan($record, true)) {
+                                    $cancelled++;
+                                } else {
+                                    $skipped++;
+                                }
+                            }
+
+                            $body = "Dibatalkan: {$cancelled} ST.";
+                            if ($skipped > 0) {
+                                $body .= " Dilewati (sudah dikumpulkan/dicairkan atau tidak berhak): {$skipped}.";
+                            }
+
+                            Notification::make()
+                                ->title('Pembatalan massal selesai')
+                                ->body($body)
+                                ->color($cancelled > 0 ? ($skipped > 0 ? 'warning' : 'success') : 'danger')
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ]),
             ]);
     }
 

@@ -314,6 +314,35 @@ class KakDanAnalisisService
         ]);
     }
 
+    /**
+     * Pulihkan versi arsip KAK Induk secara aman (versi aktif diarsipkan dulu agar pemulihan pun bisa dibalik).
+     *
+     * @return array<string, mixed>
+     */
+    public function restoreKakRevision(KegiatanManmit $manmit, KegiatanManmitKakRevision $revision): array
+    {
+        if ((string) $revision->kegiatan_manmit_id !== (string) $manmit->id) {
+            throw new \InvalidArgumentException('Versi arsip KAK tidak cocok dengan kegiatan utama ini.');
+        }
+
+        $targetPayload = is_array($revision->kak_payload_json) ? $revision->kak_payload_json : [];
+        if ($targetPayload === []) {
+            throw new \RuntimeException('Isi arsip KAK kosong dan tidak dapat dipulihkan.');
+        }
+
+        $current = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+        if ($current !== [] && ! empty($current['latar_belakang'])) {
+            $this->archiveKakRevision($manmit, $current, "Sebelum memulihkan Versi {$revision->version_number}");
+        }
+
+        $manmit->forceFill([
+            'kak_induk_json' => $targetPayload,
+            'kak_induk_updated_at' => now(),
+        ])->save();
+
+        return $targetPayload;
+    }
+
     public function renderKakIndukPdf(KegiatanManmit $manmit): Response
     {
         $manmit->loadMissing(['kegiatans.pj', 'parent']);
