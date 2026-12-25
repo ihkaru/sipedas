@@ -501,6 +501,9 @@
                                             </div>
                                             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                                                 <a href="{{ $kg['edit_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Buka / Matriks</a>
+                                                @if($isPelatihanSub)
+                                                    <a href="{{ route('keuangan.undangan.kegiatan', ['kegiatan' => $kg['id']]) }}" target="_blank" class="font-medium text-sky-700 hover:underline dark:text-sky-400">Undangan</a>
+                                                @endif
                                                 <a href="{{ $kg['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                                 <a href="{{ $kg['nominatif_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
                                                 <a href="{{ $kg['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>

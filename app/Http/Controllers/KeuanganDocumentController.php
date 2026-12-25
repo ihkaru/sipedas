@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
+use App\Models\NomorSurat;
 use App\Models\Penugasan;
 use App\Models\Sipancong\Pengajuan;
 use App\Services\Keuangan\KakDanAnalisisService;
@@ -13,6 +14,7 @@ use App\Services\Keuangan\NominatifExportService;
 use App\Services\Keuangan\NonRandisDocumentService;
 use App\Services\Keuangan\PerincianDanDprService;
 use App\Services\Keuangan\SkKpaHonorService;
+use App\Services\Surat\UndanganDocumentService;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -147,5 +149,19 @@ class KeuanganDocumentController extends Controller
             (float) $request->query('nominal', 0),
             $request->query('nomor_bukti'),
         );
+    }
+
+    public function undanganKegiatan(Request $request, Kegiatan $kegiatan, UndanganDocumentService $service): Response
+    {
+        $surat = null;
+        if ($request->filled('nomor_surat_id')) {
+            $surat = NomorSurat::query()
+                ->where('id', (int) $request->query('nomor_surat_id'))
+                ->where('meta_json->doc_type', 'undangan')
+                ->where('meta_json->kegiatan_id', $kegiatan->id)
+                ->first();
+        }
+
+        return $service->renderPdf($kegiatan, $surat);
     }
 }

@@ -100,6 +100,8 @@ Route::middleware('auth')->group(function () {
         ->name('keuangan.kuitansi.pengajuan');
     Route::get('/keuangan/kuitansi/penugasan/{penugasan}', [KeuanganDocumentController::class, 'kuitansiPenugasan'])
         ->name('keuangan.kuitansi.penugasan');
+    Route::get('/keuangan/undangan/kegiatan/{kegiatan}', [KeuanganDocumentController::class, 'undanganKegiatan'])
+        ->name('keuangan.undangan.kegiatan');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');

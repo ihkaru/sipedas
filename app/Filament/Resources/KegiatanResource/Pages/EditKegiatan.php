@@ -5,6 +5,7 @@ namespace App\Filament\Resources\KegiatanResource\Pages;
 use App\Filament\Resources\KegiatanManmitResource;
 use App\Filament\Resources\KegiatanResource;
 use App\Filament\Support\SuratTugasBersamaAction;
+use App\Filament\Support\UndanganAction;
 use App\Models\Kegiatan;
 use Filament\Actions;
 use Filament\Actions\Action;
@@ -46,6 +47,15 @@ class EditKegiatan extends EditRecord
                 fn (): bool => KegiatanResource::canEdit($this->getRecord())
             ),
             ActionGroup::make([
+                UndanganAction::make(
+                    function (): Kegiatan {
+                        /** @var Kegiatan $record */
+                        $record = $this->getRecord();
+
+                        return $record;
+                    },
+                    fn (): bool => KegiatanResource::canEdit($this->getRecord())
+                ),
                 KegiatanResource::makeDuplicateAction(),
                 Actions\DeleteAction::make(),
             ])
