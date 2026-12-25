@@ -1,11 +1,9 @@
 @php
   $kopRingkas = (bool) ($kopRingkas ?? false);
   $kopCover = (bool) ($kopCover ?? false);
-  $kopVariant = (string) ($kopVariant ?? 'default'); // 'default' | 'mono_center'
+  $kopVariant = (string) ($kopVariant ?? 'default'); // 'default' | 'center' | 'mono_center'
 
-  $logoRel = $kopVariant === 'mono_center'
-      ? (string) config('satker.branding.logo_mono_path', 'images/logo-bps-mono.png')
-      : (string) config('satker.branding.logo_path', 'images/logo-bps.png');
+  $logoRel = (string) config('satker.branding.logo_path', 'images/logo-bps.png');
   $kopLogoPath = public_path($logoRel);
   if (! is_file($kopLogoPath)) {
       $kopLogoPath = public_path('SPPD_files/Image_001.png');
@@ -39,12 +37,12 @@
       $kopKontakParts[] = "Fax. {$kopFax}";
   }
 @endphp
-@if($kopVariant === 'mono_center')
+@if(in_array($kopVariant, ['center', 'mono_center'], true))
   <div style="text-align:center;margin-bottom:10px;">
     @if($kopLogoSrc)
-      <img src="{{ $kopLogoSrc }}" alt="Logo BPS" style="width:54px;height:auto;display:inline-block;margin-bottom:4px;"><br>
+      <img src="{{ $kopLogoSrc }}" alt="Logo BPS" style="width:58px;height:auto;display:inline-block;margin-bottom:4px;"><br>
     @endif
-    <div style="font-size:10.5pt;font-weight:bold;font-style:italic;letter-spacing:0.3px;color:#111111;font-family:Arial,DejaVu Sans,sans-serif;line-height:1.25;">
+    <div style="font-size:10.5pt;font-weight:bold;font-style:italic;letter-spacing:0.3px;color:#0a2540;font-family:Arial,DejaVu Sans,sans-serif;line-height:1.25;">
       BADAN PUSAT STATISTIK {{ $kopSatker }}
     </div>
   </div>

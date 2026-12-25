@@ -195,11 +195,11 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
             'total_honor' => 530_000,
         ]);
 
-        // Verify high-res BPS branding assets exist
+        // Verify high-res color BPS branding assets exist
         $this->assertFileExists(public_path('images/logo-bps.png'));
-        $this->assertFileExists(public_path('images/logo-bps-mono.png'));
         $this->assertFileExists(public_path('images/logo-bps.svg'));
         $this->assertFileExists(public_path('images/logo-se2026.png'));
+        $colorLogoB64 = 'data:image/png;base64,'.base64_encode((string) file_get_contents(public_path('images/logo-bps.png')));
 
         // Assert HTML views contain authentic BPS Mempawah elements
         $nomData = app(NominatifExportService::class)->buildFromHonor($honor, 0.0);
@@ -212,7 +212,7 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
         $this->assertStringNotContainsString('data:image/png;base64,', $nomHtml);
 
         $skHtml = view('pdf.keuangan.sk_kpa', app(SkKpaHonorService::class)->buildPayload($honor))->render();
-        $this->assertStringContainsString('data:image/png;base64,', $skHtml);
+        $this->assertStringContainsString($colorLogoB64, $skHtml);
         $this->assertStringContainsString('DejaVu Serif', $skHtml);
         $this->assertStringContainsString('Menimbang', $skHtml);
         $this->assertStringContainsString('Mengingat', $skHtml);
@@ -238,12 +238,12 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
             'kak' => $manmit->fresh()->kak_induk_json,
             'pok_grouped' => [],
         ])->render();
-        $this->assertStringContainsString('data:image/png;base64,', $kakHtml);
+        $this->assertStringContainsString($colorLogoB64, $kakHtml);
         $this->assertStringContainsString('#0a2540', $kakHtml);
         $this->assertStringContainsString('border: 1.5px solid #111', $kakHtml);
 
         $kuiHtml = view('pdf.keuangan.kuitansi', app(KuitansiDocumentService::class)->buildPayload('Pembayaran Uji', 300000, '2026-10-06', 'Pelaksana Uji', 'NIP. 123', 'B-1/2026', 'B-101/2026', '2026-10-01', 'Jongkat'))->render();
-        $this->assertStringContainsString('data:image/png;base64,', $kuiHtml);
+        $this->assertStringContainsString($colorLogoB64, $kuiHtml);
         $this->assertStringContainsString('#0a2540', $kuiHtml);
         $this->assertStringContainsString('Lunas pada tanggal', $kuiHtml);
         $this->assertStringContainsString('Setuju dibayar', $kuiHtml);

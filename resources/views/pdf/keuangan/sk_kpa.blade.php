@@ -45,7 +45,7 @@
     $kpaNip = $kpa->nip ?? '..............................';
   @endphp
 
-  @include('pdf.keuangan._kop_bps', ['kopVariant' => 'mono_center'])
+  @include('pdf.keuangan._kop_bps', ['kopVariant' => 'center'])
 
   <div class="sk-head">
     KEPUTUSAN KUASA PENGGUNA ANGGARAN<br>
