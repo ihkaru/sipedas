@@ -57,7 +57,7 @@
                         <x-filament::button tag="a" size="sm" color="gray" outlined href="{{ $links['integrasi_manmit'] ?? '#' }}">
                             1. Sinkronkan POK
                         </x-filament::button>
-                        <x-filament::button size="sm" color="warning" wire:click="mountAction('refresh_pok_kak')">
+                        <x-filament::button size="sm" color="warning" wire:click="mountAction('refreshPokKak')">
                             2. Perbarui KAK (Arsipkan Lama)
                         </x-filament::button>
                     </div>
@@ -92,7 +92,7 @@
                             Buka Induk TA {{ $multiYear['end_year'] }} &rarr;
                         </x-filament::button>
                     @else
-                        <x-filament::button size="sm" color="info" wire:click="mountAction('buat_induk_ta_berikutnya')">
+                        <x-filament::button size="sm" color="info" wire:click="mountAction('buatIndukTaBerikutnya')">
                             + Buat Induk TA {{ $multiYear['end_year'] }}
                         </x-filament::button>
                     @endif
@@ -268,7 +268,7 @@
                                 @endif
                                 <button
                                     type="button"
-                                    wire:click="mountAction('terbitkan_sk_kpa', { honor_id: {{ (int) $h['id'] }} })"
+                                    wire:click="mountAction('terbitkanSkKpa', { honor_id: @js((string) $h['id']) })"
                                     class="font-medium text-indigo-600 hover:underline"
                                 >
                                     {{ ! empty($h['sk_kpa_nomor']) ? 'Ganti No. SK' : '+ No. SK KPA' }}
@@ -444,7 +444,7 @@
                                     </td>
                                     <td class="py-2 pl-2 text-right whitespace-nowrap">
                                         <div class="inline-flex flex-wrap justify-end gap-2">
-                                            <button type="button" wire:click="mountAction('kelola_batch_fp', { pengajuan_id: {{ $fp['id'] }} })" class="font-semibold text-indigo-600 hover:underline">Kelola ST</button>
+                                            <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-semibold text-indigo-600 hover:underline">Kelola ST</button>
                                             <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                             <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-600 hover:underline">Nominatif</a>
                                             <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-600 hover:underline">Kuitansi</a>

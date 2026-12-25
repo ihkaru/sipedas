@@ -366,13 +366,13 @@ class AgendaSuratAction
     /**
      * @param  array<string, mixed>  $data
      */
-    public static function execute(array $data, ?string $kegiatanManmitId = null, ?int $honorId = null): ?NomorSurat
+    public static function execute(array $data, ?string $kegiatanManmitId = null, ?string $honorId = null): ?NomorSurat
     {
         if ($kegiatanManmitId !== null) {
             $data['kegiatan_manmit_id'] = $kegiatanManmitId;
         }
-        if ($honorId !== null) {
-            $data['honor_id'] = $honorId;
+        if ($honorId !== null && trim($honorId) !== '') {
+            $data['honor_id'] = trim($honorId);
         }
         $reasons = [];
         foreach ((array) ($data['alasan_checklist'] ?? []) as $item) {

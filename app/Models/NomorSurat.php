@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $sumber
  * @property string|null $alasan_tanggal_mundur
  * @property string|null $kegiatan_manmit_id
- * @property int|null $honor_id
+ * @property string|null $honor_id
  * @property array<string, mixed>|null $meta_json
  * @property int|null $tahun
  * @property-read string|null $nomor_surat_tugas

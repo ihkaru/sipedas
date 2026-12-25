@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\KegiatanManmitResource\Pages\ProgressRangkaian;
 use App\Models\Honor;
 use App\Models\KegiatanManmit;
 use App\Models\KlasifikasiSurat;
@@ -366,5 +367,29 @@ class AgendaSuratTest extends TestCase
         $this->assertSame(Constants::STATUS_NOMOR_SURAT_TERPAKAI, $bast->status);
         $this->assertNotEmpty($bast->nomor_formatted);
         $this->assertSame($honor->id, $bast->honor_id);
+    }
+
+    public function test_progress_rangkaian_modal_actions_resolve_and_blade_passes_string_honor_id(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-ACT-TEST',
+            'nama' => 'Survei IMK Uji Action',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+
+        $page = new ProgressRangkaian;
+        $page->mount($manmit);
+
+        foreach (['terbitkanSkKpa', 'refreshPokKak', 'kelolaBatchFp', 'buatIndukTaBerikutnya'] as $actionName) {
+            $action = $page->getAction($actionName);
+            $this->assertNotNull($action, "Action '{$actionName}' harus dapat di-resolve oleh Filament mountAction().");
+        }
+
+        $blade = file_get_contents(resource_path('views/filament/resources/kegiatan-manmit/pages/progress-rangkaian.blade.php'));
+        $this->assertIsString($blade);
+        $this->assertStringContainsString("mountAction('terbitkanSkKpa'", $blade);
+        $this->assertStringNotContainsString('(int) $h[\'id\']', $blade);
+        $this->assertStringContainsString("@js((string) \$h['id'])", $blade);
     }
 }

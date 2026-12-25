@@ -330,7 +330,7 @@ class ProgressRangkaian extends Page
 
     public function refreshPokKakAction(): Action
     {
-        return Action::make('refresh_pok_kak')
+        return Action::make('refreshPokKak')
             ->label('Perbarui Angka POK (Arsipkan KAK Lama)')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
@@ -352,7 +352,7 @@ class ProgressRangkaian extends Page
 
     public function kelolaBatchFpAction(): Action
     {
-        return Action::make('kelola_batch_fp')
+        return Action::make('kelolaBatchFp')
             ->label('Kelola ST Batch FP')
             ->icon('heroicon-o-list-bullet')
             ->color('info')
@@ -436,7 +436,7 @@ class ProgressRangkaian extends Page
 
     public function buatIndukTaBerikutnyaAction(): Action
     {
-        return Action::make('buat_induk_ta_berikutnya')
+        return Action::make('buatIndukTaBerikutnya')
             ->label('Buat Induk TA Berikutnya')
             ->icon('heroicon-o-calendar-days')
             ->color('info')
@@ -502,7 +502,7 @@ class ProgressRangkaian extends Page
                 'tanggal_nomor' => (string) ($arguments['tanggal_nomor'] ?? now()->toDateString()),
             ]))
             ->action(function (array $data, array $arguments): void {
-                $honorId = isset($arguments['honor_id']) && is_numeric($arguments['honor_id']) ? (int) $arguments['honor_id'] : null;
+                $honorId = isset($arguments['honor_id']) && filled($arguments['honor_id']) ? (string) $arguments['honor_id'] : null;
                 $record = AgendaSuratAction::execute($data, $this->record->id, $honorId);
                 if ($record !== null) {
                     $this->refreshProgress();
@@ -512,7 +512,7 @@ class ProgressRangkaian extends Page
 
     public function terbitkanSkKpaAction(): Action
     {
-        return Action::make('terbitkan_sk_kpa')
+        return Action::make('terbitkanSkKpa')
             ->label('Ambil No. SK KPA')
             ->icon('heroicon-o-document-check')
             ->color('warning')
@@ -521,8 +521,8 @@ class ProgressRangkaian extends Page
             ->modalWidth('3xl')
             ->modalSubmitActionLabel('Simpan Nomor SK KPA')
             ->form(function (array $arguments): array {
-                $honorId = isset($arguments['honor_id']) ? (int) $arguments['honor_id'] : 0;
-                $honor = $honorId > 0 ? Honor::find($honorId) : null;
+                $honorId = isset($arguments['honor_id']) && filled($arguments['honor_id']) ? trim((string) $arguments['honor_id']) : '';
+                $honor = $honorId !== '' ? Honor::find($honorId) : null;
                 $perihal = $honor
                     ? "Penetapan Petugas {$honor->jabatan} ({$honor->jenis_honor}) {$this->record->nama}"
                     : "SK KPA {$this->record->nama}";
@@ -535,7 +535,7 @@ class ProgressRangkaian extends Page
                 ]);
             })
             ->action(function (array $data, array $arguments): void {
-                $honorId = isset($arguments['honor_id']) && is_numeric($arguments['honor_id']) ? (int) $arguments['honor_id'] : null;
+                $honorId = isset($arguments['honor_id']) && filled($arguments['honor_id']) ? trim((string) $arguments['honor_id']) : null;
                 $data['jenis'] = Constants::JENIS_NOMOR_SK_KPA;
                 $record = AgendaSuratAction::execute($data, $this->record->id, $honorId);
                 if ($record !== null) {
