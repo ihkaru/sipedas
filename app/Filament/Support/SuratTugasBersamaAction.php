@@ -24,6 +24,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SuratTugasBersamaAction
@@ -141,17 +142,24 @@ class SuratTugasBersamaAction
 
         if (! $fromBulkRecords) {
             $hasMatriks = $kegiatan->has_translok === true && $kegiatan->alokasiTransloks()->exists();
+            $enforcesQuota = $kegiatan->has_translok === true && (bool) $kegiatan->enforce_kuota_translok;
             $hasManmitHonors = ! empty($kegiatan->kegiatan_manmit_id)
                 && $kegiatan->kegiatanManmit()->whereHas('alokasiHonors')->exists();
 
+            if ($enforcesQuota && ! $hasMatriks) {
+                $components[] = Forms\Components\Placeholder::make('info_kuota_kosong')
+                    ->label('Daftar Peserta Masih Kosong')
+                    ->content('Tidak masalah — pilih peserta di bawah dan biarkan centang "Daftarkan otomatis" aktif agar ST Bersama langsung terbit tanpa input dua kali.');
+            }
+
             $sourceOptions = [];
             if ($hasMatriks) {
-                $sourceOptions['matriks'] = 'Dari Matriks Translok (Pegawai & Mitra)';
+                $sourceOptions['matriks'] = 'Dari Daftar Peserta & Jatah Translok (Pegawai & Mitra)';
             }
             if ($hasManmitHonors) {
-                $sourceOptions['manmit'] = 'Tarik Mitra dari Rangkaian (Manmit) + Pegawai';
+                $sourceOptions['manmit'] = 'Tarik Mitra dari Kegiatan Utama + Pegawai';
             }
-            $sourceOptions['paste_excel'] = 'Paste dari Excel (NIP / ID Sobat / Nama campuran — cocok 10–200+ org)';
+            $sourceOptions['paste_excel'] = 'Tempel dari Excel / Google Sheet (NIP / ID Sobat / Nama)';
             $sourceOptions['pilih_manual'] = 'Pilih Manual (Pegawai & Mitra)';
 
             $resolvedDefault = ($defaultSource && isset($sourceOptions[$defaultSource]))
@@ -164,6 +172,14 @@ class SuratTugasBersamaAction
                 ->default($resolvedDefault)
                 ->live()
                 ->required();
+
+            if ($enforcesQuota) {
+                $components[] = Forms\Components\Checkbox::make('daftarkan_ke_matriks')
+                    ->label('Daftarkan otomatis peserta baru ke Daftar Peserta & Jatah Translok')
+                    ->helperText('Kuota diisi otomatis sesuai durasi ST agar tidak perlu input dua kali. Matikan jika hanya ingin mengizinkan peserta yang sudah terdaftar sebelumnya.')
+                    ->default(true)
+                    ->visible(fn (Get $get): bool => (string) $get('sumber_peserta') !== 'matriks');
+            }
 
             if ($hasMatriks) {
                 $components[] = Forms\Components\Checkbox::make('sertakan_pegawai')
@@ -399,6 +415,11 @@ class SuratTugasBersamaAction
         $tglMulai = Carbon::parse((string) $data['tgl_mulai_tugas'])->toDateString();
         $tglAkhir = Carbon::parse((string) $data['tgl_akhir_tugas'])->toDateString();
         $tglPengajuan = now()->toDateString() > $tglMulai ? $tglMulai : now()->toDateString();
+        $requestedDays = max(1, (int) Carbon::parse($tglMulai)->startOfDay()->diffInDays(Carbon::parse($tglAkhir)->startOfDay()) + 1);
+        $shouldAutoRegister = $kegiatan->has_translok === true
+            && (bool) $kegiatan->enforce_kuota_translok
+            && (string) ($data['sumber_peserta'] ?? 'pilih_manual') !== 'matriks'
+            && (bool) ($data['daftarkan_ke_matriks'] ?? false);
 
         $payload = array_merge($locPayload, [
             'kegiatan_id' => $kegiatan->id,
@@ -411,12 +432,32 @@ class SuratTugasBersamaAction
             'transportasi' => $transportasi,
         ]);
 
+        $autoRegistered = 0;
+
         try {
-            $created = app(SuratTugasService::class)->create($payload, auth()->user()?->pegawai?->nip);
+            $created = DB::transaction(function () use ($kegiatan, $nips, $mitras, $level, $data, $requestedDays, $shouldAutoRegister, $payload, &$autoRegistered): array {
+                if ($shouldAutoRegister) {
+                    $autoRegistered = self::ensureParticipantsRegistered(
+                        $kegiatan,
+                        $nips,
+                        $mitras,
+                        $requestedDays,
+                        $level,
+                        is_array($data['lokasi_penugasan'] ?? null) ? $data['lokasi_penugasan'] : []
+                    );
+                }
+
+                return app(SuratTugasService::class)->create($payload, auth()->user()?->pegawai?->nip);
+            });
         } catch (ValidationException $e) {
+            $errText = collect($e->errors())->flatten()->implode(' ');
+            if (array_key_exists('translok_quota', $e->errors()) && ! $shouldAutoRegister && $kegiatan->has_translok === true) {
+                $errText .= ' Tip: aktifkan centang "Daftarkan otomatis peserta baru..." di form ST Bersama, atau tambahkan peserta lebih dulu lewat tombol "+ Tambah Peserta".';
+            }
+
             Notification::make()
                 ->title('Pengajuan ST Bersama Ditolak')
-                ->body(collect($e->errors())->flatten()->implode(' '))
+                ->body($errText)
                 ->danger()
                 ->persistent()
                 ->send();
@@ -438,6 +479,9 @@ class SuratTugasBersamaAction
         $nomorSt = $first?->suratTugas?->nomor_surat_tugas;
 
         $body = 'Berhasil menerbitkan ST Bersama untuk '.count($nips).' Pegawai dan '.count($mitras).' Mitra.';
+        if ($autoRegistered > 0) {
+            $body .= " {$autoRegistered} peserta baru otomatis masuk ke Daftar Peserta & Jatah Translok.";
+        }
         $body .= $isApproved
             ? ($nomorSt ? " Disetujui otomatis (No. ST: {$nomorSt})." : ' Disetujui otomatis.')
             : ' Status awal: Dikirim (menunggu persetujuan pimpinan).';
@@ -463,5 +507,57 @@ class SuratTugasBersamaAction
         }
 
         $notification->send();
+    }
+
+    /**
+     * Daftarkan otomatis peserta baru ke Daftar Peserta & Jatah Translok secara idempoten.
+     *
+     * @param  list<string>  $nips
+     * @param  list<string>  $mitras
+     * @param  array<string, mixed>  $lokasiPenugasan
+     */
+    private static function ensureParticipantsRegistered(
+        Kegiatan $kegiatan,
+        array $nips,
+        array $mitras,
+        int $kuotaDefault,
+        string $levelLokasi,
+        array $lokasiPenugasan
+    ): int {
+        $created = 0;
+
+        foreach ($nips as $nip) {
+            $row = AlokasiTranslok::firstOrCreate(
+                ['kegiatan_id' => $kegiatan->id, 'nip' => $nip],
+                [
+                    'jenis_petugas' => AlokasiTranslok::JENIS_PEGAWAI,
+                    'id_sobat' => null,
+                    'peran' => 'PEGAWAI',
+                    'kuota_translok' => $kuotaDefault,
+                ]
+            );
+            if ($row->wasRecentlyCreated) {
+                $created++;
+            }
+        }
+
+        foreach ($mitras as $sobat) {
+            $row = AlokasiTranslok::firstOrCreate(
+                ['kegiatan_id' => $kegiatan->id, 'id_sobat' => $sobat],
+                [
+                    'jenis_petugas' => AlokasiTranslok::JENIS_MITRA,
+                    'nip' => null,
+                    'peran' => 'PPL',
+                    'kuota_translok' => $kuotaDefault,
+                    'level_lokasi_mitra' => $levelLokasi,
+                    'lokasi_penugasan' => $lokasiPenugasan,
+                ]
+            );
+            if ($row->wasRecentlyCreated) {
+                $created++;
+            }
+        }
+
+        return $created;
     }
 }
