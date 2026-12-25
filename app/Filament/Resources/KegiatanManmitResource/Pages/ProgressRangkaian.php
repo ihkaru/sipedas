@@ -57,7 +57,7 @@ class ProgressRangkaian extends Page
 
     public function getTitle(): string
     {
-        return "Alur End-to-End: {$this->record->nama}";
+        return "Alur Kegiatan & Pencairan: {$this->record->nama}";
     }
 
     public function refreshProgress(): void
@@ -91,7 +91,7 @@ class ProgressRangkaian extends Page
             ->icon('heroicon-o-document-text')
             ->color('primary')
             ->modalHeading("KAK Induk — {$this->record->nama}")
-            ->modalDescription('Pilih baris anggaran dari snapshot POK Backoffice (angka dihitung otomatis & akurat dari DB), susun draf narasi dengan AI, lalu review/edit sebelum menyimpan.')
+            ->modalDescription('Pilih baris anggaran dari data POK Backoffice (angka dihitung otomatis dari DB), susun draf narasi dengan AI, lalu periksa sebelum menyimpan.')
             ->modalWidth('5xl')
             ->modalSubmitActionLabel('Simpan KAK Induk')
             ->mountUsing(function (Schema $form): void {
@@ -127,12 +127,12 @@ class ProgressRangkaian extends Page
                         $pokCtx = app(KakPokContextService::class);
                         $snap = $pokCtx->latestSnapshot($pokCtx->yearFromManmit($this->record));
                         if ($snap === null) {
-                            return 'Belum ada snapshot POK Backoffice yang disinkronkan. Sinkronkan via menu Sinkronisasi Data BPS atau lanjutkan tanpa tabel POK.';
+                            return 'Belum ada data POK Backoffice yang disinkronkan. Sinkronkan via menu Sinkronisasi Data BPS atau lanjutkan tanpa tabel POK.';
                         }
 
                         $asOf = TanggalIndonesiaHelper::format($snap->as_of_date);
 
-                        return "Snapshot terbaru: {$snap->judul} (satker {$snap->satker_kode}, as-of {$asOf}, {$snap->items_count} item). Pilihan dimulai kosong agar Anda memilih sendiri baris anggaran yang tepat.";
+                        return "Data POK terbaru: {$snap->judul} (satker {$snap->satker_kode}, per {$asOf}, {$snap->items_count} item). Pilihan dimulai kosong agar Anda memilih sendiri baris anggaran yang tepat.";
                     })
                     ->headerActions([
                         Action::make('isi_saran_pok')
@@ -194,9 +194,9 @@ class ProgressRangkaian extends Page
                                     return 'Kegiatan ini lintas tahun anggaran. Sesuai asas tahunan APBN, bendahara memisahkan KAK/SPJ per TA — pilih satu TA untuk KAK ini atau buat KegiatanManmit terpisah per TA.';
                                 }
 
-                                return 'Pilih TA snapshot POK. Mengganti TA otomatis mengosongkan pilihan baris agar tidak tercampur lintas tahun.';
+                                return 'Pilih Tahun Anggaran POK. Mengganti TA otomatis mengosongkan pilihan baris agar tidak tercampur lintas tahun.';
                             })
-                            ->placeholder('Belum ada snapshot POK'),
+                            ->placeholder('Belum ada data POK'),
 
                         Toggle::make('include_zero_pagu')
                             ->label('Tampilkan juga item revisi berpagu Rp 0')
@@ -340,8 +340,8 @@ class ProgressRangkaian extends Page
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
             ->requiresConfirmation()
-            ->modalHeading('Sinkronkan KAK dengan Snapshot POK Terbaru?')
-            ->modalDescription('Versi KAK saat ini akan diarsipkan otomatis ke Riwayat Revisi, lalu angka pagu/volume/harga satuan pada tabel G akan diperbarui dari snapshot POK Backoffice terbaru.')
+            ->modalHeading('Perbarui KAK dari Data POK Terbaru?')
+            ->modalDescription('Versi KAK saat ini otomatis diarsipkan ke Riwayat Revisi, lalu angka pagu/volume/harga satuan pada tabel G diperbarui dari data POK terbaru.')
             ->action(function (): void {
                 $saved = app(KakDanAnalisisService::class)->refreshPokAndArchive($this->record);
                 $this->refreshProgress();
@@ -358,11 +358,11 @@ class ProgressRangkaian extends Page
     public function kelolaBatchFpAction(): Action
     {
         return Action::make('kelolaBatchFp')
-            ->label('Kelola Batch FP')
+            ->label('Pilih Penerima FP')
             ->icon('heroicon-o-list-bullet')
             ->color('info')
-            ->modalHeading('Kelola Batch Penerima FP BOS (ST / Mitra Honor)')
-            ->modalDescription('Tautkan ST/Translok atau sebagian/seluruh Mitra Honor ke FP ini agar Daftar Nominatif, AK & Kuitansi tercetak tepat 1:1 dan terhindar dari pembayaran ganda.')
+            ->modalHeading('Pilih Penerima FP BOS (ST / Mitra Honor)')
+            ->modalDescription('Pilih ST/Translok atau sebagian/seluruh Mitra Honor untuk FP ini agar Daftar Nominatif, Analisis Kebutuhan & Kuitansi tercetak tepat per FP tanpa dobel bayar.')
             ->modalWidth('4xl')
             ->mountUsing(function (Schema $form, array $arguments): void {
                 $pengajuanId = (int) ($arguments['pengajuan_id'] ?? 0);
@@ -409,7 +409,7 @@ class ProgressRangkaian extends Page
                         return new HtmlString(
                             '<div class="rounded-md border px-3 py-2 text-xs '.$cls.'">'
                             .'Nilai FP: <strong>Rp '.number_format($fpNom, 0, ',', '.').'</strong>'
-                            .' &middot; Batch Honor ('.count($ahIds).' mitra): <strong>Rp '.number_format($selectedSum, 0, ',', '.').'</strong>'
+                            .' &middot; Daftar Mitra ('.count($ahIds).' orang): <strong>Rp '.number_format($selectedSum, 0, ',', '.').'</strong>'
                             .' &middot; <strong>'.e($statusTxt).'</strong>'
                             .'</div>'
                         );
@@ -456,7 +456,7 @@ class ProgressRangkaian extends Page
                     ->helperText('Kosongkan bila FP ini bukan pembayaran Honor Mitra. Label [SUDAH DI FP ...] mencegah dobel bayar.')
                     ->columnSpanFull(),
                 Select::make('penugasan_ids')
-                    ->label('Batch ST / Penugasan (untuk FP Translok / Perjadin)')
+                    ->label('Daftar ST / Penugasan (untuk FP Translok / Perjadin)')
                     ->multiple()
                     ->searchable()
                     ->live()
@@ -512,7 +512,7 @@ class ProgressRangkaian extends Page
 
                 Notification::make()
                     ->success()
-                    ->title('Batch FP berhasil diperbarui')
+                    ->title('Penerima FP berhasil disimpan')
                     ->body(count($ahIds).' mitra honor & '.count($stIds)." ST tertaut ke FP {$pengajuan->nomor_form_pembayaran}. AK, Nominatif & Kuitansi kini spesifik 1:1.")
                     ->send();
             });
@@ -577,7 +577,7 @@ class ProgressRangkaian extends Page
             ->icon('heroicon-o-hashtag')
             ->color('gray')
             ->modalHeading("Agenda Surat — {$this->record->nama}")
-            ->modalDescription('Ambil nomor urut, booking/tag di tanggal tertentu, klaim slot yang di-tag, atau catat nomor manual dari Google Sheet. Dilengkapi saran klasifikasi arsip AI & guardrail audit PerBPS 1/2023 + BSrE.')
+            ->modalDescription('Ambil nomor urut baru, pesan nomor di tanggal tertentu, pakai nomor yang sudah dipesan, atau input nomor manual dari Google Sheet. Dilengkapi saran klasifikasi arsip AI & pemeriksaan tanggal sesuai aturan PerBPS 1/2023.')
             ->modalWidth('3xl')
             ->modalSubmitActionLabel('Catat Nomor')
             ->form(fn (array $arguments): array => AgendaSuratAction::formSchema([
@@ -601,7 +601,7 @@ class ProgressRangkaian extends Page
             ->icon('heroicon-o-document-check')
             ->color('warning')
             ->modalHeading('Terbitkan / Tautkan Nomor SK KPA')
-            ->modalDescription('Pilih nomor urut baru, sisipan (.1), slot yang sudah di-tag, atau nomor manual SK KPA lama. Setelah disimpan, PDF SK KPA otomatis memakai nomor & tanggal ini.')
+            ->modalDescription('Pilih nomor urut baru, sisipan (.1), nomor yang sudah dipesan, atau input manual SK KPA lama. Setelah disimpan, PDF SK KPA otomatis memakai nomor & tanggal ini.')
             ->modalWidth('3xl')
             ->modalSubmitActionLabel('Simpan Nomor SK KPA')
             ->form(function (array $arguments): array {
@@ -744,12 +744,12 @@ class ProgressRangkaian extends Page
                 Notification::make()
                     ->success()
                     ->title('Tautan diperbarui')
-                    ->body(count($kegIds).' kegiatan & '.count($spIds).' pengajuan ditautkan ke rangkaian ini.')
+                    ->body(count($kegIds).' kegiatan & '.count($spIds).' pengajuan ditautkan ke kegiatan utama ini.')
                     ->send();
             });
 
         $overflow[] = Action::make('edit_rangkaian')
-            ->label('Edit Rangkaian')
+            ->label('Edit Kegiatan Utama')
             ->icon('heroicon-o-pencil-square')
             ->url(KegiatanManmitResource::getUrl('edit', ['record' => $this->record]));
 

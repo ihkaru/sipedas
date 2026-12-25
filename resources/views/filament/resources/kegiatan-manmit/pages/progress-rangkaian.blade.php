@@ -251,7 +251,7 @@
                                     <span class="text-sm font-semibold text-gray-900 dark:text-white">KAK Induk (1× pakai ulang)</span>
                                     @if(($progress['kak_source'] ?? 'none') === 'inherited' && ! empty($progress['parent_manmit']))
                                         <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
-                                            Diwarisi dari {{ $progress['parent_manmit']['id'] }}
+                                            Pakai KAK {{ $progress['parent_manmit']['id'] }}
                                         </span>
                                     @endif
                                 </div>
@@ -261,7 +261,7 @@
                                             Mengikuti KAK induk tahunan <a href="{{ $progress['parent_manmit']['progress_url'] }}" class="font-medium text-primary-600 hover:underline">{{ $progress['parent_manmit']['nama'] }}</a>.
                                         @endif
                                         @if($kakPokCount > 0)
-                                            {{ $kakIsAi ? 'Draf AI' : 'Draf standar' }} &middot; {{ $kakPokCount }} baris POK &middot; Pagu Rp {{ number_format($kakPagu, 0, ',', '.') }} &middot; Sisa Rp {{ number_format($kakSisa, 0, ',', '.') }}@if($kakAsOf) (as-of {{ $kakAsOf }})@endif
+                                            {{ $kakIsAi ? 'Draf AI' : 'Draf standar' }} &middot; {{ $kakPokCount }} baris POK &middot; Pagu Rp {{ number_format($kakPagu, 0, ',', '.') }} &middot; Sisa Rp {{ number_format($kakSisa, 0, ',', '.') }}@if($kakAsOf) (per {{ $kakAsOf }})@endif
                                         @else
                                             Sudah dibuat, belum ada rincian POK ditautkan.
                                         @endif
@@ -277,7 +277,7 @@
                                 wire:click="mountAction('kelola_kak')"
                                 class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                             >
-                                {{ ($progress['kak_source'] ?? 'none') === 'inherited' ? 'Override Lokal' : ($hasKak ? 'Edit KAK / POK' : 'Buat KAK') }}
+                                {{ ($progress['kak_source'] ?? 'none') === 'inherited' ? 'Buat KAK Sendiri' : ($hasKak ? 'Edit KAK / POK' : 'Buat KAK') }}
                             </button>
                             @if($hasKak)
                                 <a
@@ -343,7 +343,7 @@
                                                         <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" @if(! empty($h['sk_kpa_parent_nomor'])) title="Mengubah SK {{ $h['sk_kpa_parent_nomor'] }}" @endif>
                                                             {{ $h['sk_kpa_nomor'] }}
                                                             @if((int) ($h['sk_kpa_perubahan_ke'] ?? 0) > 0)
-                                                                &middot; Perub. ke-{{ $h['sk_kpa_perubahan_ke'] }}
+                                                                &middot; Perubahan ke-{{ $h['sk_kpa_perubahan_ke'] }}
                                                             @endif
                                                         </span>
                                                     @endif
@@ -353,7 +353,7 @@
                                                         </span>
                                                     @elseif(($h['disbursement_status'] ?? 'none') === 'full')
                                                         <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                                            Terjadwal Penuh
+                                                            Semua Masuk FP
                                                         </span>
                                                     @endif
                                                 </div>
@@ -520,7 +520,7 @@
                 <div class="flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-5 py-3 dark:border-gray-800 dark:bg-gray-950/30">
                     <div>
                         <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Fase 3 · Pasca-Kegiatan &amp; Pencairan</h2>
-                        <p class="text-xs text-gray-500">BAST mitra, drop PDF FP BOS, verifikasi PPSPM, dan pencairan Bendahara.</p>
+                        <p class="text-xs text-gray-500">BAST mitra, unggah PDF FP BOS, verifikasi PPSPM, dan pencairan Bendahara.</p>
                     </div>
                     <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium {{ $badgeClass($pascaStatus) }}">
                         {{ $badgeLabel($pascaStatus) }}
@@ -552,12 +552,12 @@
                                     @if($totalPengajuan > 0) ✓ @else 4 @endif
                                 </span>
                                 <div>
-                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Pengajuan Sipancong (Drop PDF FP BOS)</div>
+                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Pengajuan Sipancong (Unggah PDF FP BOS)</div>
                                     <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
                                         @if($totalPengajuan > 0)
                                             {{ $totalPengajuan }} pengajuan FP bertaut senilai Rp {{ number_format($summary['total_nominal'] ?? 0, 0, ',', '.') }}.
                                         @else
-                                            Belum ada pengajuan tertaut. Drop 1 PDF FP BOS agar No. FP, Detail FA, Uraian &amp; Nominal terisi otomatis.
+                                            Belum ada pengajuan tertaut. Unggah 1 PDF FP BOS agar No. FP, Detail FA, Uraian &amp; Nominal terisi otomatis.
                                         @endif
                                     </p>
                                 </div>
@@ -567,7 +567,7 @@
                                     href="{{ $links['ajukan_fp'] ?? '#' }}"
                                     class="inline-flex min-h-[34px] items-center rounded-md px-3 py-1.5 text-xs font-medium {{ $primaryKey === 'fp_bos' ? 'bg-primary-600 text-white hover:bg-primary-700' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200' }}"
                                 >
-                                    Ajukan via Drop FP BOS
+                                    Unggah PDF FP BOS
                                 </a>
                             </div>
                         </div>
@@ -617,7 +617,7 @@
                                             <th class="py-2 pr-2">No. FP / FA</th>
                                             <th class="px-2 py-2">Uraian</th>
                                             <th class="px-2 py-2 text-right">Nilai (Rp)</th>
-                                            <th class="px-2 py-2 text-center">ST Batch</th>
+                                            <th class="px-2 py-2 text-center">Isi FP</th>
                                             <th class="px-2 py-2 text-center">Status</th>
                                             <th class="py-2 pl-2 text-right">Cetak / Kelola</th>
                                         </tr>
@@ -658,7 +658,7 @@
                                                 </td>
                                                 <td class="py-2 pl-2 text-right whitespace-nowrap">
                                                     <div class="inline-flex flex-wrap justify-end gap-2.5">
-                                                        <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Kelola Batch</button>
+                                                        <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Pilih Penerima</button>
                                                         <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                                         <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
                                                         <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
@@ -747,7 +747,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 py-2">
                             <div>
                                 <span class="font-medium text-gray-900 dark:text-white">Versi {{ $rev['version'] }}</span>
-                                <span class="text-gray-500">&middot; {{ $rev['reason'] }} &middot; POK as-of {{ $rev['as_of'] }}</span>
+                                <span class="text-gray-500">&middot; {{ $rev['reason'] }} &middot; POK per {{ $rev['as_of'] }}</span>
                             </div>
                             <div class="tabular-nums text-gray-600 dark:text-gray-300">
                                 Rp {{ number_format($rev['total_pagu'], 0, ',', '.') }} &middot; Diarsipkan {{ $rev['created_at'] }}

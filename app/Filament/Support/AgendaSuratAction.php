@@ -95,10 +95,10 @@ class AgendaSuratAction
                         ->content(function (Get $get) use ($enforceTteDefault): HtmlString {
                             $mode = (string) ($get('mode') ?? 'auto');
                             if ($mode === 'claim_reserved') {
-                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Mengklaim slot nomor yang sebelumnya di-tag. Pengklaim &amp; waktu klaim dicatat otomatis.</div>');
+                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Memakai nomor yang sebelumnya dipesan. Nama pencatat &amp; waktu otomatis tersimpan.</div>');
                             }
                             if ($mode === 'reserve') {
-                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Slot akan dipesan (status <strong>Di-Tag</strong>) di tanggal pilihan dan bisa diklaim nanti saat perihal/file sudah siap.</div>');
+                                return new HtmlString('<div class="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">Nomor akan disimpan (status <strong>Dipesan</strong>) di tanggal pilihan dan bisa dipakai nanti saat perihal/file sudah siap.</div>');
                             }
                             if ($mode === 'manual') {
                                 return new HtmlString('<div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Mode manual untuk menyamakan nomor yang sudah terlanjur dipakai/diambil di luar Dokter V (anti-duplikat otomatis).</div>');
@@ -204,8 +204,8 @@ class AgendaSuratAction
                         ->label('Pilih Cara Penomoran')
                         ->options([
                             'auto' => 'Otomatis (Urut bila tepat waktu / Sisipan .1 bila tanggal lama)',
-                            'reserve' => 'Tag / Booking Slot di Tanggal Tertentu',
-                            'claim_reserved' => 'Pakai Slot yang Sudah Di-Tag Sebelumnya',
+                            'reserve' => 'Pesan Nomor di Tanggal Tertentu (Tag)',
+                            'claim_reserved' => 'Pakai Nomor yang Sudah Dipesan Sebelumnya',
                             'manual' => 'Manual / Input Nomor dari Google Sheet',
                         ])
                         ->default((string) ($defaults['mode'] ?? 'auto'))
@@ -214,7 +214,7 @@ class AgendaSuratAction
                         ->columnSpanFull(),
 
                     Select::make('jenis')
-                        ->label('Jenis Register')
+                        ->label('Jenis Buku Agenda')
                         ->helperText(
                             $lockJenis
                                 ? 'Dikunci sesuai dokumen ini.'
@@ -236,7 +236,7 @@ class AgendaSuratAction
                         ->live(),
 
                     Select::make('reserved_id')
-                        ->label('Pilih Slot Di-Tag yang Tersedia')
+                        ->label('Pilih Nomor yang Sudah Dipesan')
                         ->options(function (Get $get): array {
                             $jenis = (string) ($get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR);
                             $tgl = $get('tanggal_nomor') ? Carbon::parse($get('tanggal_nomor'))->year : null;

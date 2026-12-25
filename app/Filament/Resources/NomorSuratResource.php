@@ -222,7 +222,7 @@ class NomorSuratResource extends Resource
             ])
             ->actions([
                 Action::make('klaim_slot')
-                    ->label('Klaim')
+                    ->label('Pakai Nomor')
                     ->icon('heroicon-o-check-circle')
                     ->color('warning')
                     ->visible(fn (NomorSurat $record): bool => $record->status === Constants::STATUS_NOMOR_SURAT_RESERVED)
@@ -241,7 +241,7 @@ class NomorSuratResource extends Resource
                             'tanggal_nomor' => $record->tanggal_nomor,
                         ] + $data, auth()->id());
 
-                        Notification::make()->success()->title("Slot {$record->display_nomor} berhasil diklaim")->send();
+                        Notification::make()->success()->title("Nomor {$record->display_nomor} siap dipakai")->send();
                     }),
                 EditAction::make(),
                 Action::make('tandai_batal')

@@ -433,7 +433,7 @@ class RangkaianProgressService
             ],
             [
                 'no' => 3,
-                'label' => 'Pemberkasan (Drop FP BOS)',
+                'label' => 'Pemberkasan (Unggah FP BOS)',
                 'status' => $step3Done ? 'done' : 'pending',
                 'detail' => $totalPengajuan > 0 ? "{$totalPengajuan} pengajuan bertaut" : 'Belum ada pengajuan FP BOS',
             ],
@@ -516,7 +516,7 @@ class RangkaianProgressService
                 'status' => $step1Done ? 'done' : 'pending',
                 'hint' => $hasKakInduk
                     ? ($kakPokCount > 0
-                        ? ($kakIsAi ? 'Draf AI' : 'Draf standar')." · {$kakPokCount} baris POK · Pagu Rp ".number_format($kakTotalPagu, 0, ',', '.').' · Sisa Rp '.number_format($kakTotalSisa, 0, ',', '.').($kakAsOfDate !== '' ? " (as-of {$kakAsOfDate})" : '')
+                        ? ($kakIsAi ? 'Draf AI' : 'Draf standar')." · {$kakPokCount} baris POK · Pagu Rp ".number_format($kakTotalPagu, 0, ',', '.').' · Sisa Rp '.number_format($kakTotalSisa, 0, ',', '.').($kakAsOfDate !== '' ? " (per {$kakAsOfDate})" : '')
                         : 'Sudah dibuat, namun belum ada baris POK ditautkan. Klik Edit untuk memilih rincian POK.')
                     : 'Sinkronkan POK Backoffice bila ada revisi, lalu susun draf KAK dengan bantuan AI.',
                 'action_type' => 'kak_modal',
@@ -580,7 +580,7 @@ class RangkaianProgressService
                 'title' => "{$stepNum}. Sub-Kegiatan & ST Lapangan",
                 'status' => ! empty($lapanganKegs) ? 'done' : 'pending',
                 'hint' => ! empty($lapanganKegs)
-                    ? count($lapanganKegs).' sub-kegiatan lapangan tertaut ke rangkaian ini.'
+                    ? count($lapanganKegs).' sub-kegiatan lapangan tertaut ke kegiatan utama ini.'
                     : 'Buat sub-kegiatan lapangan untuk menerbitkan ST / SPD / jadwal translok.',
                 'url' => $links['create_translok'],
                 'action_label' => '+ Buat Sub-Kegiatan',
@@ -601,7 +601,7 @@ class RangkaianProgressService
             ];
         }
         $pascaSteps[] = [
-            'title' => 'Pengajuan Sipancong (Drop FP BOS)',
+            'title' => 'Pengajuan Sipancong (Unggah FP BOS)',
             'status' => $step3Done ? 'done' : 'pending',
             'hint' => $totalPengajuan > 0
                 ? "{$totalPengajuan} pengajuan FP bertaut senilai Rp ".number_format($totalNominal, 0, ',', '.').'. Klik Kelola ST pada tabel FP di bawah bila perlu batching per FP.'
@@ -902,7 +902,7 @@ class RangkaianProgressService
 
         if (count($actions) < 3) {
             $actions[] = [
-                'label' => '+ Ajukan via Drop PDF FP BOS',
+                'label' => '+ Ajukan dengan PDF FP BOS',
                 'description' => 'Unggah FP BOS agar No. FP, Detail FA, Uraian & Nominal terisi otomatis.',
                 'url' => $links['ajukan_fp'],
                 'color' => 'info',
