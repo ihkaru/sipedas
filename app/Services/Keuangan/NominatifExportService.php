@@ -509,6 +509,15 @@ class NominatifExportService
             $data['rows'] ?? []
         );
 
+        $totalVolume = (float) ($data['total_volume'] ?? array_sum(array_column($data['rows'] ?? [], 'volume')));
+        $totalBruto = (float) ($data['total_bruto'] ?? array_sum(array_column($data['rows'] ?? [], 'bruto')));
+        $totalPph = (float) ($data['total_pph21'] ?? array_sum(array_column($data['rows'] ?? [], 'pph21')));
+        $totalNetto = (float) ($data['total_netto'] ?? array_sum(array_column($data['rows'] ?? [], 'netto')));
+        $terbilangText = (string) ($data['terbilang_netto'] ?? strtoupper(TerbilangHelper::rupiah($totalNetto)));
+
+        $exportRows[] = ['', 'JUMLAH', '', '', $totalVolume, '', $totalBruto, $totalPph, $totalNetto, ''];
+        $exportRows[] = ['', 'TERBILANG: '.$terbilangText, '', '', '', '', '', '', '', ''];
+
         $export = new class($exportRows) implements FromArray, WithHeadings
         {
             /** @param list<list<int|float|string>> $rows */

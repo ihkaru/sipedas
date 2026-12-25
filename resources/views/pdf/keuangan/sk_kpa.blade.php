@@ -119,7 +119,7 @@
     <tr>
       <td class="lbl"><strong>KEDUA</strong></td>
       <td class="sep">:</td>
-      <td>Pembayaran honorarium petugas sebagaimana dimaksud pada Diktum {{ $diktum_lampiran }} diberikan sebesar <strong>Rp {{ number_format((float) $harga_per_satuan, 0, ',', '.') }},-</strong> per {{ $satuan_honor }} sesuai alokasi masing-masing dan dibebankan pada DIPA {{ $satker_lengkap ?? $satker }} Nomor: {{ $dipaNo }} tanggal {{ $dipaTgl }}.</td>
+      <td>Pembayaran honorarium petugas sebagaimana dimaksud pada Diktum {{ $diktum_lampiran }} diberikan sebesar <strong>Rp {{ number_format((float) $harga_per_satuan, 0, ',', '.') }},-</strong> <em>({{ lcfirst(\App\Services\Keuangan\TerbilangHelper::rupiah((float) $harga_per_satuan)) }})</em> per {{ $satuan_honor }} sesuai alokasi masing-masing dan dibebankan pada DIPA {{ $satker_lengkap ?? $satker }} Nomor: {{ $dipaNo }} tanggal {{ $dipaTgl }}.</td>
     </tr>
     <tr>
       <td class="lbl"><strong>KETIGA</strong></td>

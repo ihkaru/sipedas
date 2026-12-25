@@ -82,6 +82,24 @@ class KegiatanResource extends Resource
     }
 
     /**
+     * Pilihan label Rangkaian tanpa duplikasi prefix kode `(KODE)`.
+     *
+     * @return array<string, string>
+     */
+    public static function rangkaianOptions(): array
+    {
+        return KegiatanManmit::orderByDesc('updated_at')
+            ->pluck('nama', 'id')
+            ->map(function ($v, $k): string {
+                $name = trim((string) $v);
+                $prefix = "({$k})";
+
+                return str_starts_with($name, $prefix) ? $name : "{$prefix} {$name}";
+            })
+            ->all();
+    }
+
+    /**
      * Aksi duplikat kegiatan untuk membuat kegiatan baru dalam Rangkaian yang sama.
      */
     public static function makeDuplicateAction(): Action
@@ -123,7 +141,7 @@ class KegiatanResource extends Resource
                     ->required(),
                 Select::make('kegiatan_manmit_id')
                     ->label('Rangkaian')
-                    ->options(fn () => KegiatanManmit::orderByDesc('updated_at')->pluck('nama', 'id')->map(fn ($v, $k) => "({$k}) {$v}"))
+                    ->options(fn () => self::rangkaianOptions())
                     ->searchable()
                     ->nullable(),
                 DatePicker::make('tgl_awal_perjadin')
@@ -242,7 +260,7 @@ class KegiatanResource extends Resource
                     ->columnSpanFull(),
                 Select::make('kegiatan_manmit_id')
                     ->label('Rangkaian')
-                    ->options(fn () => KegiatanManmit::orderByDesc('updated_at')->pluck('nama', 'id')->map(fn ($v, $k) => "({$k}) {$v}"))
+                    ->options(fn () => self::rangkaianOptions())
                     ->searchable()
                     ->preload()
                     ->helperText('Opsional. Kelompokkan beberapa Kegiatan (mis. Pelatihan, Pendataan, Pengawasan) ke dalam 1 Rangkaian yang sama.')

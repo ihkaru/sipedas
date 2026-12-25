@@ -43,6 +43,14 @@
             $subKegiatans,
             static fn (array $k): bool => (bool) preg_match('/pelatihan|briefing|bimtek|bintek|rakor|workshop|inda/i', (string) ($k['nama'] ?? ''))
         ));
+        $pelPendataanCount = count(array_filter(
+            $pelatihanKegs,
+            static fn (array $k): bool => (bool) preg_match('/pendataan|pencacahan|listing/i', (string) ($k['nama'] ?? ''))
+        ));
+        $pelPengolahanCount = count(array_filter(
+            $pelatihanKegs,
+            static fn (array $k): bool => (bool) preg_match('/pengolahan|entri|validasi|coding|editing/i', (string) ($k['nama'] ?? ''))
+        ));
         $lapanganKegs = array_values(array_filter(
             $subKegiatans,
             static fn (array $k): bool => ! preg_match('/pelatihan|briefing|bimtek|bintek|rakor|workshop|inda/i', (string) ($k['nama'] ?? ''))
@@ -74,14 +82,23 @@
         $pelPendataanUrl = url('/a/kegiatans/create?'.http_build_query([
             'kegiatan_manmit_id' => $this->record->id,
             'has_translok' => 1,
-            'nama' => 'Pelatihan Pendataan '.$this->record->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
-            'jenis_surat_tugas_default' => 'ST_BERSAMA',
+            'nama' => 'Pelatihan Pendataan '.$this->record->nama.' (Gel. '.($pelPendataanCount + 1).')',
+            'jenis_surat_tugas_default' => \App\Supports\Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'level_lokasi_pegawai' => \App\Supports\Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
         ]));
         $pelPengolahanUrl = url('/a/kegiatans/create?'.http_build_query([
             'kegiatan_manmit_id' => $this->record->id,
             'has_translok' => 1,
-            'nama' => 'Pelatihan Pengolahan '.$this->record->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
-            'jenis_surat_tugas_default' => 'ST_BERSAMA',
+            'nama' => 'Pelatihan Pengolahan '.$this->record->nama.' (Gel. '.($pelPengolahanCount + 1).')',
+            'jenis_surat_tugas_default' => \App\Supports\Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'level_lokasi_pegawai' => \App\Supports\Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
+        ]));
+        $pelLainUrl = url('/a/kegiatans/create?'.http_build_query([
+            'kegiatan_manmit_id' => $this->record->id,
+            'has_translok' => 1,
+            'nama' => 'Pelatihan / Briefing '.$this->record->nama.' (Topik / Dokumen)',
+            'jenis_surat_tugas_default' => \App\Supports\Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'level_lokasi_pegawai' => \App\Supports\Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
         ]));
     @endphp
 
@@ -216,8 +233,8 @@
                         aria-pressed="{{ $active ? 'true' : 'false' }}"
                         class="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium transition {{ $active ? 'border-primary-500/60 bg-primary-50 text-primary-800 dark:border-primary-500/50 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 bg-transparent text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800' }}"
                     >
-                        <span class="inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border text-[10px] leading-none {{ $active ? 'border-primary-600 bg-primary-600 text-white' : 'border-gray-400 dark:border-gray-600' }}">
-                            @if($active) ✓ @endif
+                        <span class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border text-[11px] font-bold leading-none {{ $active ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-white' : 'border-gray-400 bg-transparent dark:border-gray-500' }}">
+                            @if($active) &#10003; @endif
                         </span>
                         <span>{{ $pLabel }}</span>
                     </button>
@@ -404,12 +421,12 @@
                                         @if(! empty($pelatihanKegs)) ✓ @else P @endif
                                     </span>
                                     <div>
-                                        <div class="text-sm font-semibold text-gray-900 dark:text-white">Pelatihan / Briefing (Multi-Gelombang)</div>
+                                        <div class="text-sm font-semibold text-gray-900 dark:text-white">Pelatihan / Briefing (Multi-Gelombang &amp; Multi-Topik)</div>
                                         <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
                                             @if(! empty($pelatihanKegs))
-                                                {{ count($pelatihanKegs) }} gelombang pelatihan terdaftar.
+                                                {{ count($pelatihanKegs) }} kegiatan pelatihan terdaftar (bebas tambah gelombang atau jenis dokumen berbeda bulan).
                                             @else
-                                                Tiap gelombang / jenis pelatihan dibuat sebagai sub-kegiatan ST Bersama.
+                                                Tiap gelombang, jenis dokumen, atau peran (Pendataan / Pengolahan / Inda) dibuat sebagai sub-kegiatan terpisah.
                                             @endif
                                         </p>
                                     </div>
@@ -420,6 +437,9 @@
                                     </a>
                                     <a href="{{ $pelPengolahanUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">
                                         + Pelatihan Pengolahan
+                                    </a>
+                                    <a href="{{ $pelLainUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-dashed border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300">
+                                        + Topik / Dokumen Lain
                                     </a>
                                 </div>
                             </div>
@@ -464,9 +484,17 @@
                             @if(! empty($subKegiatans))
                                 <div class="mt-3 divide-y divide-gray-100 rounded-md border border-gray-100 bg-gray-50/40 dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-950/30 sm:ml-9">
                                     @foreach($subKegiatans as $kg)
+                                        @php
+                                            $isPelatihanSub = (bool) preg_match('/pelatihan|briefing|bimtek|bintek|rakor|workshop|inda/i', (string) ($kg['nama'] ?? ''));
+                                        @endphp
                                         <div class="flex flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
                                             <div>
-                                                <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $kg['nama'] }}</div>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-sm font-medium text-gray-900 dark:text-white">{{ $kg['nama'] }}</span>
+                                                    <span class="rounded px-1.5 py-0.5 text-[10px] font-medium {{ $isPelatihanSub ? 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-950/40 dark:text-sky-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }}">
+                                                        {{ $isPelatihanSub ? 'Pelatihan' : 'Lapangan' }}
+                                                    </span>
+                                                </div>
                                                 <div class="text-xs text-gray-500 tabular-nums">
                                                     {{ $kg['jenis_surat_tugas_default'] }} &middot; {{ $kg['st_total'] }} ST ({{ $kg['st_dikumpulkan'] }} kumpul, {{ $kg['st_dicairkan'] }} cair)
                                                 </div>

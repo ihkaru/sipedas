@@ -4,6 +4,7 @@ namespace App\Filament\Resources\KegiatanResource\Pages;
 
 use App\Filament\Resources\KegiatanResource;
 use App\Models\Kegiatan;
+use App\Supports\Constants;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateKegiatan extends CreateRecord
@@ -20,7 +21,7 @@ class CreateKegiatan extends CreateRecord
 
         $hasTranslok = request()->query('has_translok');
         if ($hasTranslok !== null && $hasTranslok !== '') {
-            $prefill['has_translok'] = filter_var($hasTranslok, FILTER_VALIDATE_BOOL);
+            $prefill['has_translok'] = filter_var($hasTranslok, FILTER_VALIDATE_BOOL) ? '1' : '0';
         }
 
         $nama = request()->query('nama');
@@ -29,8 +30,13 @@ class CreateKegiatan extends CreateRecord
         }
 
         $jenisSt = request()->query('jenis_surat_tugas_default');
-        if (is_string($jenisSt) && trim($jenisSt) !== '') {
+        if (is_string($jenisSt) && trim($jenisSt) !== '' && array_key_exists(trim($jenisSt), Constants::JENIS_SURAT_TUGAS_OPTIONS)) {
             $prefill['jenis_surat_tugas_default'] = trim($jenisSt);
+        }
+
+        $levelLokasi = request()->query('level_lokasi_pegawai');
+        if (is_string($levelLokasi) && trim($levelLokasi) !== '' && array_key_exists(trim($levelLokasi), KegiatanResource::levelLokasiPegawaiOptions())) {
+            $prefill['level_lokasi_pegawai'] = trim($levelLokasi);
         }
 
         if ($prefill !== []) {

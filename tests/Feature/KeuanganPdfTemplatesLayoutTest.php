@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\KegiatanResource;
 use App\Models\AlokasiHonor;
 use App\Models\BackofficePokItem;
 use App\Models\BackofficePokSnapshot;
@@ -295,6 +296,47 @@ class KeuanganPdfTemplatesLayoutTest extends TestCase
 
         // Verify SK KPA includes sk_kpa_pusat from config
         $this->assertStringContainsString('252/PA/2023', $skHtml);
+        $this->assertStringContainsString('lima puluh tiga ribu rupiah', $skHtml);
+
+        // Verify KAK Induk includes terbilang when POK total is present
+        $kakWithPokHtml = view('pdf.keuangan.kak_induk', [
+            'satker' => 'BPS Kabupaten Mempawah',
+            'satker_lengkap' => 'Badan Pusat Statistik Kabupaten Mempawah',
+            'kabkot' => 'Kabupaten Mempawah',
+            'ibukota' => 'Mempawah',
+            'dipa_nomor' => 'SP DIPA-054.01.2.428403/2026',
+            'dipa_tanggal' => '1 Desember 2025',
+            'tanggal' => '6 Oktober 2026',
+            'manmit' => $manmit->fresh(),
+            'kpa' => $kpa,
+            'ppk' => $ppk,
+            'ketua_tim' => $ppk,
+            'cover' => ['tahun' => 2026],
+            'dasar_hukum_list' => ['UU Nomor 16 Tahun 1997 tentang Statistik.'],
+            'tujuan_list' => ['Tersedianya data statistik.'],
+            'kak' => $manmit->fresh()->kak_induk_json,
+            'pok_grouped' => [['komponen_header' => '005.A', 'akun_groups' => [['akun_kode' => '521213', 'akun_header' => '521213', 'has_revision' => false, 'subtotal_pagu' => 6_976_000, 'subtotal_pagu_awal' => 6_976_000, 'items' => [['uraian' => 'Uji', 'satuan_display' => 'DOK', 'volume_display' => '1', 'harga_satuan' => 6_976_000, 'pagu' => 6_976_000]]]]]],
+        ])->render();
+        $this->assertStringContainsString('Terbilang: Enam juta sembilan ratus tujuh puluh enam ribu rupiah', $kakWithPokHtml);
+
+        // Verify rangkaianOptions avoids duplicate (KODE) (KODE) prefix
+        KegiatanManmit::create([
+            'id' => 'DUPTEST',
+            'nama' => '(DUPTEST) Survei Uji Prefix',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+        $opts = KegiatanResource::rangkaianOptions();
+        $this->assertSame('(DUPTEST) Survei Uji Prefix', $opts['DUPTEST'] ?? null);
+        $this->assertSame('(IMK26-LAY) Survei IMK Tahun 2026', $opts['IMK26-LAY'] ?? null);
+
+        // Verify progress-rangkaian template uses valid ST constant and visible teal checkbox
+        $bladeSrc = (string) file_get_contents(resource_path('views/filament/resources/kegiatan-manmit/pages/progress-rangkaian.blade.php'));
+        $this->assertStringNotContainsString('ST_BERSAMA', $bladeSrc);
+        $this->assertStringContainsString('bg-teal-600', $bladeSrc);
+        $this->assertStringContainsString('PERJALAN_DINAS_DALAM_KOTA', $bladeSrc);
 
         // Render ALL 8 PDFs and verify %PDF header + zero 00:00:00
         $pdfs = [

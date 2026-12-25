@@ -290,6 +290,11 @@
         <td class="num" style="width:17%;">Rp {{ number_format((float) ($kak['total_pagu'] ?? 0), 0, ',', '.') }}</td>
         <td class="num" style="width:17%;">Sisa: Rp {{ number_format((float) ($kak['total_sisa'] ?? 0), 0, ',', '.') }}</td>
       </tr>
+      <tr>
+        <td colspan="3" style="font-style:italic;text-align:center;font-size:7.8pt;">
+          Terbilang: {{ \App\Services\Keuangan\TerbilangHelper::rupiah((float) ($kak['total_pagu'] ?? 0)) }}
+        </td>
+      </tr>
     </table>
     @if($pokSnap)
       <p class="note">
