@@ -289,10 +289,20 @@ class KlasifikasiSuratAdvisorService
 
     private function inferJenis(string $text): string
     {
+        $t = mb_strtolower($text);
+
         return match (true) {
-            str_contains($text, 'sk kpa') || str_contains($text, 'kuasa pengguna anggaran') => Constants::JENIS_NOMOR_SK_KPA,
-            str_contains($text, 'sk kepala') || str_contains($text, 'penunjukan ppk') || str_contains($text, 'bendahara') => Constants::JENIS_NOMOR_SK_KEPALA,
-            str_contains($text, 'surat pesanan') || str_contains($text, 'inaproc') => Constants::JENIS_NOMOR_SURAT_PESANAN,
+            str_contains($t, 'sk kpa')
+                || str_contains($t, 'kuasa pengguna anggaran')
+                || str_contains($t, 'sk honor')
+                || str_contains($t, 'sk petugas')
+                || str_contains($t, 'penetapan petugas')
+                || preg_match('/\bkpa\b/', $t) === 1 => Constants::JENIS_NOMOR_SK_KPA,
+            str_contains($t, 'sk kepala')
+                || str_contains($t, 'penunjukan ppk')
+                || str_contains($t, 'penunjukan bendahara')
+                || str_contains($t, 'kepala bps') => Constants::JENIS_NOMOR_SK_KEPALA,
+            str_contains($t, 'surat pesanan') || str_contains($t, 'inaproc') => Constants::JENIS_NOMOR_SURAT_PESANAN,
             default => Constants::JENIS_NOMOR_SURAT_KELUAR,
         };
     }

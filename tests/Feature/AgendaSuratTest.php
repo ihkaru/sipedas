@@ -179,6 +179,10 @@ class AgendaSuratTest extends TestCase
         $this->assertSame(Constants::JENIS_NOMOR_SURAT_PESANAN, $tujuanFallback['jenis']);
         $this->assertSame('61041', $tujuanFallback['kode_unit']);
 
+        // Regression test: Penetapan Petugas + KPA MUST map to SK KPA (NOT Surat Keluar / VS.220)
+        $skKpaFallback = $advisor->recommend('Penetapan Petugas PPL (PENDATAAN) (IMK26-UJI) Survei IMK 2026 Uji End-to-End', 'KPA', null, false);
+        $this->assertSame(Constants::JENIS_NOMOR_SK_KPA, $skKpaFallback['jenis']);
+
         // Regression test: strict validator MUST reject partial AI JSON omitting jenis & rationale
         $partialMock = Mockery::mock(AiJsonClient::class);
         $partialMock->shouldReceive('requestJson')

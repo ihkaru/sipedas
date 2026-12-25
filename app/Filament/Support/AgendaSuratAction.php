@@ -50,6 +50,7 @@ class AgendaSuratAction
     public static function formSchema(array $defaults = []): array
     {
         $defaultJenis = (string) ($defaults['jenis'] ?? Constants::JENIS_NOMOR_SURAT_KELUAR);
+        $lockJenis = (bool) ($defaults['lock_jenis'] ?? false);
         $defaultUnit = (string) ($defaults['kode_unit'] ?? config('satker.kode_surat', config('satker.kode', '6104').'1'));
         $enforceTteDefault = (bool) config('satker.agenda_surat.uses_tte_default', false);
 
@@ -120,7 +121,11 @@ class AgendaSuratAction
                 ->columns(1),
 
             Section::make('1. Isi Surat & Asistensi AI')
-                ->description('Isi perihal & tujuan dulu, lalu klik "Sarankan Otomatis (AI)" agar kode klasifikasi, unit, sifat, dan jenis terisi otomatis dari daftar kode arsip resmi BPS.')
+                ->description(
+                    $lockJenis && $defaultJenis !== Constants::JENIS_NOMOR_SURAT_KELUAR
+                        ? 'Format nomor mengikuti register yang dipilih (mis. SK KPA memakai 071/KPA/2026 tanpa kode klasifikasi/unit).'
+                        : 'Isi perihal & tujuan dulu, lalu klik "Sarankan Otomatis (AI)" agar kode klasifikasi, unit, sifat, dan jenis terisi otomatis dari daftar kode arsip resmi BPS.'
+                )
                 ->schema([
                     TextInput::make('perihal')
                         ->label('Perihal / Judul Surat')
@@ -138,7 +143,8 @@ class AgendaSuratAction
                                 ->label('Sarankan Otomatis (AI)')
                                 ->icon('heroicon-o-sparkles')
                                 ->color('primary')
-                                ->action(function (Get $get, Set $set): void {
+                                ->visible(fn (Get $get): bool => ! $lockJenis && ($get('jenis') ?? Constants::JENIS_NOMOR_SURAT_KELUAR) === Constants::JENIS_NOMOR_SURAT_KELUAR)
+                                ->action(function (Get $get, Set $set) use ($lockJenis, $defaultJenis): void {
                                     $perihal = trim((string) ($get('perihal') ?? ''));
                                     $tujuan = trim((string) ($get('tujuan') ?? ''));
                                     if ($perihal === '' && $tujuan === '') {
@@ -153,11 +159,13 @@ class AgendaSuratAction
                                     $rec = app(KlasifikasiSuratAdvisorService::class)->recommend(
                                         $perihal,
                                         (string) ($get('pembuat') ?? ''),
-                                        null,
+                                        $lockJenis ? $defaultJenis : null,
                                         true,
                                         $tujuan !== '' ? $tujuan : null,
                                     );
-                                    $set('jenis', $rec['jenis']);
+                                    if (! $lockJenis) {
+                                        $set('jenis', $rec['jenis']);
+                                    }
                                     $set('kode_klasifikasi', $rec['kode_klasifikasi']);
                                     $set('kode_unit', $rec['kode_unit']);
                                     $set('sifat', $rec['sifat']);
@@ -207,9 +215,15 @@ class AgendaSuratAction
 
                     Select::make('jenis')
                         ->label('Jenis Register')
-                        ->helperText('Di BPS (PerBPS 1/2023), Surat Undangan, Permohonan, Pemberitahuan, Pengantar, Nota Dinas, dan Keterangan masuk ke 1 register "Surat Keluar Dinas"; pembedanya ada pada Kode Klasifikasi.')
+                        ->helperText(
+                            $lockJenis
+                                ? 'Dikunci sesuai dokumen ini.'
+                                : 'Di BPS (PerBPS 1/2023), Surat Undangan, Permohonan, Pemberitahuan, Pengantar, Nota Dinas, dan Keterangan masuk ke 1 register "Surat Keluar Dinas"; pembedanya ada pada Kode Klasifikasi.'
+                        )
                         ->options(Constants::JENIS_NOMOR_SURAT_AGENDA_OPTIONS)
                         ->default($defaultJenis)
+                        ->disabled($lockJenis)
+                        ->dehydrated(true)
                         ->required()
                         ->live()
                         ->afterStateUpdated(fn (Set $set) => $set('reserved_id', null)),

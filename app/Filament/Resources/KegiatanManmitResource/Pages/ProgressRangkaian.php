@@ -529,6 +529,7 @@ class ProgressRangkaian extends Page
 
                 return AgendaSuratAction::formSchema([
                     'jenis' => Constants::JENIS_NOMOR_SK_KPA,
+                    'lock_jenis' => true,
                     'perihal' => $perihal,
                     'pembuat' => 'KPA',
                     'tanggal_nomor' => now()->toDateString(),
