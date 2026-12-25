@@ -316,8 +316,9 @@ class KakDanAnalisisService
 
     public function renderKakIndukPdf(KegiatanManmit $manmit): Response
     {
-        $manmit->loadMissing(['kegiatans.pj']);
-        $kak = $this->ensureKakInduk($manmit, false, false);
+        $manmit->loadMissing(['kegiatans.pj', 'parent']);
+        $sourceManmit = $manmit->resolveEffectiveKakManmit();
+        $kak = $this->ensureKakInduk($sourceManmit, false, false);
         // Gunakan tanggal_pengesahan yang dipilih Ketua Kegiatan (fallback hari ini agar PPK sesuai pejabat aktif)
         $isoTanggal = TanggalIndonesiaHelper::isoDate(
             ($kak['tanggal_pengesahan'] ?? '') !== '' ? $kak['tanggal_pengesahan'] : now()->toDateString(),
@@ -329,7 +330,7 @@ class KakDanAnalisisService
         // Lengkapi metadata hierarki bila KAK disimpan sebelum pembaruan field POK cover
         $pokItemKeys = is_array($kak['pok_item_keys'] ?? null) ? $kak['pok_item_keys'] : [];
         if ($pokItems !== [] && ! array_key_exists('kode_kegiatan', $pokItems[0]) && $pokItemKeys !== []) {
-            $snap = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($manmit));
+            $snap = $this->pokContext->latestSnapshot($this->pokContext->yearFromManmit($sourceManmit));
             $freshPok = $this->pokContext->resolveSelectedItems($pokItemKeys, $snap);
             if ($freshPok['pok_items'] !== []) {
                 $pokItems = $freshPok['pok_items'];
@@ -342,7 +343,7 @@ class KakDanAnalisisService
             }
         }
 
-        $coverMeta = $this->pokContext->buildKakCoverMeta($pokItems, $pokSnap, $this->pokContext->yearFromManmit($manmit));
+        $coverMeta = $this->pokContext->buildKakCoverMeta($pokItems, $pokSnap, $this->pokContext->yearFromManmit($sourceManmit));
         $lokasi = trim((string) ($kak['lokasi_kegiatan'] ?? ''));
         if ($lokasi !== '') {
             $coverMeta['lokasi'] = strtoupper($lokasi);

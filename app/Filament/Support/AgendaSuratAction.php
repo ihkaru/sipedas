@@ -304,6 +304,25 @@ class AgendaSuratAction
                         ->url()
                         ->maxLength(500),
 
+                    Select::make('parent_nomor_surat_id')
+                        ->label('Mengubah SK KPA Sebelumnya (SK Perubahan, opsional)')
+                        ->helperText('Pilih SK KPA sebelumnya jika ini adalah SK Perubahan/revisi. Sistem otomatis menandai Perubahan ke-1/2 dan mencantumkan dasar SK induk pada PDF.')
+                        ->options(fn (Get $get): array => NomorSurat::query()
+                            ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+                            ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                            ->orderByDesc('id')
+                            ->limit(60)
+                            ->get()
+                            ->mapWithKeys(fn (NomorSurat $s): array => [
+                                $s->id => $s->display_nomor.($s->perihal ? ' — '.mb_strimwidth($s->perihal, 0, 55, '...') : ''),
+                            ])
+                            ->all())
+                        ->default(! empty($defaults['parent_nomor_surat_id']) ? (int) $defaults['parent_nomor_surat_id'] : null)
+                        ->searchable()
+                        ->nullable()
+                        ->visible(fn (Get $get): bool => ($get('jenis') ?? '') === Constants::JENIS_NOMOR_SK_KPA)
+                        ->columnSpanFull(),
+
                     TextInput::make('nomor')
                         ->label('Nomor Urut Manual')
                         ->numeric()
@@ -334,7 +353,9 @@ class AgendaSuratAction
                     CheckboxList::make('alasan_checklist')
                         ->label('Alasan Penyesuaian Tanggal / Sisipan (Centang yang sesuai)')
                         ->options(self::PRESET_ALASAN)
-                        ->default(['Terlewat / disusun pasca-kegiatan (TTD basah)'])
+                        ->default(! empty($defaults['parent_nomor_surat_id'])
+                            ? ['Perubahan / revisi dokumen sebelumnya']
+                            : ['Terlewat / disusun pasca-kegiatan (TTD basah)'])
                         ->columns(2)
                         ->visible(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault))
                         ->required(fn (Get $get): bool => self::needsReason($get, $enforceTteDefault))

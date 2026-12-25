@@ -105,6 +105,22 @@ class NomorSuratResource extends Resource
                 ->label('Tautan Dokumen (GDrive)')
                 ->maxLength(500)
                 ->columnSpanFull(),
+            Forms\Components\Select::make('parent_nomor_surat_id')
+                ->label('SK / Surat Induk (untuk Perubahan)')
+                ->options(fn (?NomorSurat $record): array => NomorSurat::query()
+                    ->when($record !== null, fn ($q) => $q->where('id', '!=', $record->id))
+                    ->where('jenis', $record->jenis ?? Constants::JENIS_NOMOR_SK_KPA)
+                    ->orderByDesc('id')
+                    ->limit(80)
+                    ->get()
+                    ->mapWithKeys(fn (NomorSurat $s): array => [$s->id => $s->display_nomor])
+                    ->all())
+                ->searchable()
+                ->nullable(),
+            Forms\Components\TextInput::make('perubahan_ke')
+                ->label('Perubahan Ke- (0 = Induk)')
+                ->numeric()
+                ->default(0),
             Forms\Components\TextInput::make('alasan_tanggal_mundur')
                 ->label('Alasan Tanggal Mundur / Sisipan / Batal')
                 ->maxLength(255)
@@ -124,6 +140,10 @@ class NomorSuratResource extends Resource
                         $notes = [];
                         if ($record->sub_nomor !== null) {
                             $notes[] = 'Sisipan .'.$record->sub_nomor;
+                        }
+                        if ((int) ($record->perubahan_ke ?? 0) > 0) {
+                            $parentTxt = $record->parent?->display_nomor;
+                            $notes[] = 'Perubahan ke-'.$record->perubahan_ke.($parentTxt ? " dari {$parentTxt}" : '');
                         }
                         if (is_array($record->meta_json) && ! empty($record->meta_json['anomalies'])) {
                             $notes[] = 'Anomali GSheet: '.implode(', ', (array) $record->meta_json['anomalies']);

@@ -7,6 +7,7 @@ use App\Supports\Constants;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Str;
@@ -21,6 +22,7 @@ class KegiatanManmit extends Model
 
     protected $fillable = [
         'id',
+        'parent_manmit_id',
         'nama',
         'tgl_mulai_pelaksanaan',
         'tgl_akhir_pelaksanaan',
@@ -59,6 +61,43 @@ class KegiatanManmit extends Model
     public function kegiatans(): HasMany
     {
         return $this->hasMany(Kegiatan::class, 'kegiatan_manmit_id', 'id');
+    }
+
+    /**
+     * Induk survei tahunan opsional (mis. KSA-2026 untuk KSA-JANUARI..DESEMBER).
+     *
+     * @return BelongsTo<self, $this>
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_manmit_id', 'id');
+    }
+
+    /**
+     * @return HasMany<self, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_manmit_id', 'id');
+    }
+
+    /**
+     * Kembalikan sumber KAK Induk efektif: milik sendiri bila ada, atau warisan dari parent.
+     */
+    public function resolveEffectiveKakManmit(): self
+    {
+        if (is_array($this->kak_induk_json) && ! empty($this->kak_induk_json['latar_belakang'])) {
+            return $this;
+        }
+
+        if ($this->parent_manmit_id !== null) {
+            $parent = $this->relationLoaded('parent') ? $this->parent : $this->parent()->first();
+            if ($parent !== null && is_array($parent->kak_induk_json) && ! empty($parent->kak_induk_json['latar_belakang'])) {
+                return $parent;
+            }
+        }
+
+        return $this;
     }
 
     /**

@@ -4,9 +4,11 @@ namespace App\Filament\Resources\KegiatanManmitResource\Pages;
 
 use App\Filament\Resources\KegiatanManmitResource;
 use App\Filament\Support\AgendaSuratAction;
+use App\Models\AlokasiHonor;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
+use App\Models\NomorSurat;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Models\Sipancong\Pengajuan;
@@ -19,6 +21,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -30,6 +33,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 
 class ProgressRangkaian extends Page
 {
@@ -354,31 +358,108 @@ class ProgressRangkaian extends Page
     public function kelolaBatchFpAction(): Action
     {
         return Action::make('kelolaBatchFp')
-            ->label('Kelola ST Batch FP')
+            ->label('Kelola Batch FP')
             ->icon('heroicon-o-list-bullet')
             ->color('info')
-            ->modalHeading('Tautkan Surat Tugas (ST) ke Pengajuan FP')
-            ->modalDescription('Pilih ST yang termasuk dalam batch pencairan FP ini agar Analisis Kebutuhan, Daftar Nominatif, dan Kuitansi otomatis tercetak tepat per FP tanpa duplikasi data ST.')
-            ->modalWidth('3xl')
+            ->modalHeading('Kelola Batch Penerima FP BOS (ST / Mitra Honor)')
+            ->modalDescription('Tautkan ST/Translok atau sebagian/seluruh Mitra Honor ke FP ini agar Daftar Nominatif, AK & Kuitansi tercetak tepat 1:1 dan terhindar dari pembayaran ganda.')
+            ->modalWidth('4xl')
             ->mountUsing(function (Schema $form, array $arguments): void {
                 $pengajuanId = (int) ($arguments['pengajuan_id'] ?? 0);
-                $pengajuan = Pengajuan::query()->with('penugasans:id')->find($pengajuanId);
+                $pengajuan = Pengajuan::query()->with(['penugasans:id', 'alokasiHonors:id'])->find($pengajuanId);
 
                 $form->fill([
                     'pengajuan_id' => $pengajuanId,
+                    'fp_nominal' => (float) ($pengajuan->nominal_pengajuan ?? 0),
                     'nomor_bukti_kuitansi' => (string) ($pengajuan->nomor_bukti_kuitansi ?? ''),
+                    'alokasi_honor_ids' => $pengajuan !== null ? $pengajuan->alokasiHonors->pluck('id')->all() : [],
                     'penugasan_ids' => $pengajuan !== null ? $pengajuan->penugasans->pluck('id')->all() : [],
                 ]);
             })
             ->form([
                 Hidden::make('pengajuan_id'),
+                Hidden::make('fp_nominal'),
+                Placeholder::make('reconciliation_bar')
+                    ->hiddenLabel()
+                    ->content(function (Get $get): HtmlString {
+                        $fpNom = (float) ($get('fp_nominal') ?? 0);
+                        $ahIds = array_values(array_filter(array_map('intval', (array) ($get('alokasi_honor_ids') ?? []))));
+                        $stCount = count(array_filter((array) ($get('penugasan_ids') ?? [])));
+
+                        if ($ahIds === []) {
+                            return new HtmlString(
+                                '<div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">'
+                                .'Nilai FP BOS: <strong>Rp '.number_format($fpNom, 0, ',', '.').'</strong>'
+                                .' &middot; Terpilih: <strong>'.$stCount.' ST</strong>'
+                                .' &middot; <em>(Pilih Mitra Honor di bawah untuk cek selisih nominal otomatis)</em>'
+                                .'</div>'
+                            );
+                        }
+
+                        $selectedSum = (float) AlokasiHonor::query()->whereIn('id', $ahIds)->sum('total_honor');
+                        $delta = round($fpNom - $selectedSum, 2);
+                        $matched = abs($delta) < 1.0;
+                        $cls = $matched
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200'
+                            : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200';
+                        $statusTxt = $matched
+                            ? 'Cocok 100% dengan nilai FP BOS'
+                            : 'Selisih Rp '.number_format(abs($delta), 0, ',', '.').($delta > 0 ? ' (kurang dialokasikan)' : ' (melebihi FP)');
+
+                        return new HtmlString(
+                            '<div class="rounded-md border px-3 py-2 text-xs '.$cls.'">'
+                            .'Nilai FP: <strong>Rp '.number_format($fpNom, 0, ',', '.').'</strong>'
+                            .' &middot; Batch Honor ('.count($ahIds).' mitra): <strong>Rp '.number_format($selectedSum, 0, ',', '.').'</strong>'
+                            .' &middot; <strong>'.e($statusTxt).'</strong>'
+                            .'</div>'
+                        );
+                    })
+                    ->columnSpanFull(),
                 TextInput::make('nomor_bukti_kuitansi')
                     ->label('Nomor Bukti Kuitansi (Opsional)')
                     ->placeholder('Biarkan kosong untuk memakai No. FP otomatis'),
-                Select::make('penugasan_ids')
-                    ->label('Pilih ST / Penugasan dalam Batch FP ini')
+                Select::make('alokasi_honor_ids')
+                    ->label('Batch Mitra Honor (untuk FP Honor / Pecah Bayar Termin)')
                     ->multiple()
                     ->searchable()
+                    ->live()
+                    ->options(function (Get $get): array {
+                        $currentFpId = (int) ($get('pengajuan_id') ?? 0);
+                        $honorIds = Honor::query()->where('kegiatan_manmit_id', $this->record->id)->pluck('id')->all();
+                        if ($honorIds === []) {
+                            return [];
+                        }
+
+                        $otherAhLinks = DB::table('sp_pengajuan_alokasi_honor as pah')
+                            ->join('sp_pengajuan as sp', 'sp.id', '=', 'pah.pengajuan_id')
+                            ->where('pah.pengajuan_id', '!=', $currentFpId)
+                            ->where('sp.kegiatan_manmit_id', $this->record->id)
+                            ->pluck('sp.nomor_form_pembayaran', 'pah.alokasi_honor_id')
+                            ->all();
+
+                        return AlokasiHonor::query()
+                            ->with(['mitra:id,nama_1,id_sobat', 'honor:id,jabatan,jenis_honor,satuan_honor'])
+                            ->whereIn('honor_id', $honorIds)
+                            ->orderBy('honor_id')
+                            ->orderBy('id')
+                            ->limit(300)
+                            ->get()
+                            ->mapWithKeys(static function (AlokasiHonor $ah) use ($otherAhLinks): array {
+                                $nama = $ah->mitra->nama_1 ?? '-';
+                                $jab = $ah->honor ? "{$ah->honor->jabatan} ({$ah->honor->jenis_honor})" : 'Honor';
+                                $nom = 'Rp '.number_format((float) ($ah->total_honor ?? 0), 0, ',', '.');
+                                $warn = isset($otherAhLinks[$ah->id]) ? " [SUDAH DI FP {$otherAhLinks[$ah->id]}]" : '';
+
+                                return [$ah->id => "{$nama} — {$jab} · {$nom}{$warn}"];
+                            })->all();
+                    })
+                    ->helperText('Kosongkan bila FP ini bukan pembayaran Honor Mitra. Label [SUDAH DI FP ...] mencegah dobel bayar.')
+                    ->columnSpanFull(),
+                Select::make('penugasan_ids')
+                    ->label('Batch ST / Penugasan (untuk FP Translok / Perjadin)')
+                    ->multiple()
+                    ->searchable()
+                    ->live()
                     ->options(function (Get $get): array {
                         $currentFpId = (int) ($get('pengajuan_id') ?? 0);
                         $kegIds = Kegiatan::query()->where('kegiatan_manmit_id', $this->record->id)->pluck('id')->all();
@@ -409,7 +490,7 @@ class ProgressRangkaian extends Page
                                 return [$p->id => "{$st} — {$nama} ({$tgl}) · ".($p->kegiatan->nama ?? '').$warn];
                             })->all();
                     })
-                    ->helperText('Label [SUDAH DI FP ...] menandai ST yang sudah terikat ke FP lain supaya tidak terjadi pembayaran ganda.')
+                    ->helperText('Kosongkan bila FP ini bukan pembayaran ST/Translok. Label [SUDAH DI FP ...] mencegah pembayaran ganda.')
                     ->columnSpanFull(),
             ])
             ->action(function (array $data): void {
@@ -417,8 +498,10 @@ class ProgressRangkaian extends Page
                     ->where('kegiatan_manmit_id', $this->record->id)
                     ->findOrFail((int) ($data['pengajuan_id'] ?? 0));
 
-                $ids = array_values(array_unique(array_map('intval', is_array($data['penugasan_ids'] ?? null) ? $data['penugasan_ids'] : [])));
-                $pengajuan->penugasans()->sync($ids);
+                $stIds = array_values(array_unique(array_map('intval', is_array($data['penugasan_ids'] ?? null) ? $data['penugasan_ids'] : [])));
+                $ahIds = array_values(array_unique(array_map('intval', is_array($data['alokasi_honor_ids'] ?? null) ? $data['alokasi_honor_ids'] : [])));
+                $pengajuan->penugasans()->sync($stIds);
+                $pengajuan->alokasiHonors()->sync($ahIds);
                 $pengajuan->forceFill([
                     'nomor_bukti_kuitansi' => trim((string) ($data['nomor_bukti_kuitansi'] ?? '')) !== ''
                         ? trim((string) $data['nomor_bukti_kuitansi'])
@@ -429,8 +512,8 @@ class ProgressRangkaian extends Page
 
                 Notification::make()
                     ->success()
-                    ->title('Batch ST berhasil diperbarui')
-                    ->body(count($ids)." ST tertaut ke FP {$pengajuan->nomor_form_pembayaran}. AK, Nominatif & Kuitansi kini spesifik per FP ini.")
+                    ->title('Batch FP berhasil diperbarui')
+                    ->body(count($ahIds).' mitra honor & '.count($stIds)." ST tertaut ke FP {$pengajuan->nomor_form_pembayaran}. AK, Nominatif & Kuitansi kini spesifik 1:1.")
                     ->send();
             });
     }
@@ -523,14 +606,20 @@ class ProgressRangkaian extends Page
             ->modalSubmitActionLabel('Simpan Nomor SK KPA')
             ->form(function (array $arguments): array {
                 $honorId = isset($arguments['honor_id']) && filled($arguments['honor_id']) ? trim((string) $arguments['honor_id']) : '';
+                $parentSkId = isset($arguments['parent_nomor_surat_id']) && filled($arguments['parent_nomor_surat_id']) ? (int) $arguments['parent_nomor_surat_id'] : null;
                 $honor = $honorId !== '' ? Honor::find($honorId) : null;
-                $perihal = $honor
+                $parentSk = $parentSkId !== null ? NomorSurat::find($parentSkId) : null;
+                $basePerihal = $honor
                     ? "Penetapan Petugas {$honor->jabatan} ({$honor->jenis_honor}) {$this->record->nama}"
                     : "SK KPA {$this->record->nama}";
+                $perihal = $parentSk !== null
+                    ? "Perubahan atas SK {$parentSk->display_nomor} — {$basePerihal}"
+                    : $basePerihal;
 
                 return AgendaSuratAction::formSchema([
                     'jenis' => Constants::JENIS_NOMOR_SK_KPA,
                     'lock_jenis' => true,
+                    'parent_nomor_surat_id' => $parentSkId,
                     'perihal' => $perihal,
                     'pembuat' => 'KPA',
                     'tanggal_nomor' => now()->toDateString(),

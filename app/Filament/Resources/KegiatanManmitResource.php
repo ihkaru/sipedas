@@ -54,6 +54,20 @@ class KegiatanManmitResource extends Resource
                                 }
                             ]),
 
+                        Forms\Components\Select::make('parent_manmit_id')
+                            ->label('Induk Survei Tahunan (Warisi KAK Induk, opsional)')
+                            ->helperText('Untuk survei bulanan (mis. KSA/HD/HKD), pilih rangkaian induk tahunan agar KAK Induk cukup dibuat 1× dan otomatis diwarisi.')
+                            ->options(fn (?KegiatanManmit $record): array => KegiatanManmit::query()
+                                ->when($record !== null, fn ($q) => $q->where('id', '!=', $record->id))
+                                ->whereNull('parent_manmit_id')
+                                ->orderByDesc('created_at')
+                                ->limit(120)
+                                ->get(['id', 'nama'])
+                                ->mapWithKeys(fn (KegiatanManmit $m): array => [$m->id => "({$m->id}) {$m->nama}"])
+                                ->all())
+                            ->searchable()
+                            ->nullable(),
+
                         Forms\Components\Select::make('jenis_kegiatan')
                             ->options([
                                 'SENSUS' => 'SENSUS',

@@ -30,15 +30,23 @@ class SkKpaHonorService
     ): array {
         $honor->loadMissing(['kegiatanManmit', 'alokasiHonors.mitra']);
         $registeredSk = NomorSurat::query()
+            ->with('parent')
             ->where('honor_id', $honor->id)
             ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
             ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+            ->orderByDesc('perubahan_ke')
             ->orderByDesc('id')
             ->first();
 
         $resolvedNomorSk = filled($nomorSk)
             ? trim((string) $nomorSk)
             : ($registeredSk ? $registeredSk->display_nomor : '.../KPA/'.now()->year);
+        $perubahanKe = (int) ($registeredSk->perubahan_ke ?? 0);
+        $parentSk = $registeredSk?->parent;
+        $parentSkMeta = $parentSk !== null ? [
+            'nomor' => $parentSk->display_nomor,
+            'tanggal' => $parentSk->tanggal_nomor ? TanggalIndonesiaHelper::format($parentSk->tanggal_nomor) : '-',
+        ] : null;
         $resolvedTanggalInput = $tanggalDitetapkan
             ?? ($registeredSk?->tanggal_nomor ? (string) $registeredSk->tanggal_nomor : null)
             ?? $honor->tanggal_akhir_kegiatan;
@@ -77,6 +85,9 @@ class SkKpaHonorService
             'dipa_tanggal' => config('satker.dipa_tanggal', '1 Desember '.($tahun - 1)),
             'sk_kpa_pusat' => (string) config('satker.sk_kpa_pusat', ''),
             'nomor_sk' => $resolvedNomorSk,
+            'is_perubahan' => $perubahanKe > 0 && $parentSkMeta !== null,
+            'perubahan_ke' => $perubahanKe,
+            'parent_sk' => $parentSkMeta,
             'diktum_lampiran' => strtoupper(trim($diktumLampiran)),
             'kegiatan_nama' => (string) ($honor->kegiatanManmit->nama ?? $honor->id),
             'jabatan' => (string) ($honor->jabatan ?? 'Petugas'),

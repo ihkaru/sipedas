@@ -83,13 +83,23 @@ class RangkaianProgressService
      */
     public function for(KegiatanManmit $manmit): array
     {
-        $hasKakInduk = is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang']);
-        $kakIsAi = $hasKakInduk && ! empty($manmit->kak_induk_json['sumber_ai']);
-        $kakPokItems = is_array($manmit->kak_induk_json['pok_items'] ?? null) ? $manmit->kak_induk_json['pok_items'] : [];
+        $manmit->loadMissing('parent');
+        $effectiveKakManmit = $manmit->resolveEffectiveKakManmit();
+        $hasOwnKak = is_array($manmit->kak_induk_json) && ! empty($manmit->kak_induk_json['latar_belakang']);
+        $isInheritedKak = ! $hasOwnKak && $effectiveKakManmit->id !== $manmit->id;
+        $kakJson = is_array($effectiveKakManmit->kak_induk_json) ? $effectiveKakManmit->kak_induk_json : null;
+        $hasKakInduk = $hasOwnKak || $isInheritedKak;
+        $kakIsAi = $hasKakInduk && ! empty($kakJson['sumber_ai']);
+        $kakPokItems = is_array($kakJson['pok_items'] ?? null) ? $kakJson['pok_items'] : [];
         $kakPokCount = count($kakPokItems);
-        $kakTotalPagu = (float) ($manmit->kak_induk_json['total_pagu'] ?? 0);
-        $kakTotalSisa = (float) ($manmit->kak_induk_json['total_sisa'] ?? 0);
-        $kakAsOfDate = TanggalIndonesiaHelper::format($manmit->kak_induk_json['pok_snapshot']['as_of_date'] ?? null, '');
+        $kakTotalPagu = (float) ($kakJson['total_pagu'] ?? 0);
+        $kakTotalSisa = (float) ($kakJson['total_sisa'] ?? 0);
+        $kakAsOfDate = TanggalIndonesiaHelper::format($kakJson['pok_snapshot']['as_of_date'] ?? null, '');
+        $parentManmitMeta = $manmit->parent !== null ? [
+            'id' => $manmit->parent->id,
+            'nama' => $manmit->parent->nama,
+            'progress_url' => url("/a/kegiatan-manmit/{$manmit->parent->id}/progress"),
+        ] : null;
 
         $links = [
             'kak_pdf' => route('keuangan.kak-induk.rangkaian', ['manmit' => $manmit->id]),
@@ -118,43 +128,80 @@ class RangkaianProgressService
             ->get();
 
         $honorIds = $honorModels->pluck('id')->all();
-        $skKpaByHonor = $honorIds !== []
+        $skKpaAll = $honorIds !== []
             ? NomorSurat::query()
+                ->with('parent')
                 ->whereIn('honor_id', $honorIds)
                 ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
                 ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                ->orderByDesc('perubahan_ke')
                 ->orderByDesc('id')
                 ->get()
-                ->unique('honor_id')
-                ->keyBy('honor_id')
             : collect();
+        $skKpaByHonor = $skKpaAll->unique('honor_id')->keyBy('honor_id');
+        $skKpaCountByHonor = $skKpaAll->groupBy('honor_id')->map->count();
+
+        // Hitung realisasi pecah-bayar per Honor dari pivot `sp_pengajuan_alokasi_honor`
+        $disbursedByHonor = [];
+        if ($honorIds !== []) {
+            $pivotRows = DB::table('sp_pengajuan_alokasi_honor as pah')
+                ->join('alokasi_honors as ah', 'ah.id', '=', 'pah.alokasi_honor_id')
+                ->whereIn('ah.honor_id', $honorIds)
+                ->select(
+                    'ah.honor_id',
+                    'pah.alokasi_honor_id',
+                    DB::raw('COALESCE(pah.nominal_batch, ah.total_honor) as effective_nominal')
+                )
+                ->get();
+            foreach ($pivotRows as $pr) {
+                $hid = (string) $pr->honor_id;
+                $disbursedByHonor[$hid]['mitra_ids'][(int) $pr->alokasi_honor_id] = true;
+                $disbursedByHonor[$hid]['nominal'] = ($disbursedByHonor[$hid]['nominal'] ?? 0.0) + (float) $pr->effective_nominal;
+            }
+        }
 
         $totalMitraHonor = 0;
-        $honors = $honorModels->map(function (Honor $h) use (&$totalMitraHonor, $skKpaByHonor): array {
+        $honors = $honorModels->map(function (Honor $h) use (&$totalMitraHonor, $skKpaByHonor, $skKpaCountByHonor, $disbursedByHonor): array {
             $alokasiCount = (int) ($h->alokasi_honors_count ?? 0);
+            $totalHonor = (float) ($h->alokasi_honors_sum_total_honor ?? 0);
             $totalMitraHonor += $alokasiCount;
             /** @var NomorSurat|null $sk */
             $sk = $skKpaByHonor->get($h->id);
 
             $skCacheVer = $sk ? "{$sk->id}-".($sk->updated_at->timestamp ?? 0) : '0';
+            $disbMitra = isset($disbursedByHonor[$h->id]['mitra_ids']) ? count($disbursedByHonor[$h->id]['mitra_ids']) : 0;
+            $disbNom = (float) ($disbursedByHonor[$h->id]['nominal'] ?? 0.0);
+            $remNom = max(0.0, $totalHonor - $disbNom);
+            $disbStatus = $disbMitra === 0
+                ? 'none'
+                : (($disbMitra >= $alokasiCount && $alokasiCount > 0 && $remNom < 1.0) ? 'full' : 'partial');
 
             return [
                 'id' => $h->id,
                 'jabatan' => $h->jabatan,
                 'jenis_honor' => $h->jenis_honor,
                 'alokasi_count' => $alokasiCount,
-                'total_honor' => (float) ($h->alokasi_honors_sum_total_honor ?? 0),
+                'total_honor' => $totalHonor,
                 'edit_url' => url("/a/honors/{$h->id}/edit"),
                 'nominatif_pdf_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'pdf', 'v' => $skCacheVer]),
                 'nominatif_xlsx_url' => route('keuangan.nominatif.honor', ['honor' => $h->id, 'format' => 'xlsx', 'v' => $skCacheVer]),
                 'sk_kpa_url' => route('keuangan.sk-kpa.honor', ['honor' => $h->id, 'v' => $skCacheVer]),
+                'sk_kpa_id' => $sk?->id,
                 'sk_kpa_nomor' => $sk?->display_nomor,
+                'sk_kpa_perubahan_ke' => (int) ($sk->perubahan_ke ?? 0),
+                'sk_kpa_parent_nomor' => $sk?->parent?->display_nomor,
+                'sk_kpa_chain_count' => (int) ($skKpaCountByHonor->get($h->id) ?? 0),
                 'sk_kpa_tanggal' => $sk?->tanggal_nomor ? TanggalIndonesiaHelper::format($sk->tanggal_nomor, '') : null,
                 'sk_kpa_status' => $sk?->status,
+                'disbursed_mitra_count' => $disbMitra,
+                'disbursed_nominal' => $disbNom,
+                'remaining_nominal' => $remNom,
+                'disbursement_status' => $disbStatus,
             ];
         })->all();
 
         $agendaSurats = NomorSurat::query()
+            ->with('parent')
             ->where(function ($q) use ($manmit, $honorIds): void {
                 $q->where('kegiatan_manmit_id', $manmit->id);
                 if ($honorIds !== []) {
@@ -174,6 +221,8 @@ class RangkaianProgressService
                 'status' => $s->status ?? Constants::STATUS_NOMOR_SURAT_TERPAKAI,
                 'perihal' => (string) ($s->perihal ?? '-'),
                 'alasan' => $s->alasan_tanggal_mundur,
+                'perubahan_ke' => (int) ($s->perubahan_ke ?? 0),
+                'parent_nomor' => $s->parent?->display_nomor,
             ])->all();
 
         // 2. Sub-kegiatan + count ST per status (2 queries, O(1))
@@ -237,7 +286,7 @@ class RangkaianProgressService
         // 3. Pengajuan Sipancong grouped by jenis_belanja_kode + list per FP (1 query withCount)
         $pengajuans = Pengajuan::query()
             ->where('kegiatan_manmit_id', $manmit->id)
-            ->withCount('penugasans')
+            ->withCount(['penugasans', 'alokasiHonors'])
             ->orderByDesc('created_at')
             ->get([
                 'id',
@@ -252,6 +301,20 @@ class RangkaianProgressService
                 'status_pembayaran_id',
                 'link_folder_dokumen',
             ]);
+
+        $batchSumByFp = [];
+        if ($pengajuans->isNotEmpty()) {
+            $fpIds = $pengajuans->pluck('id')->all();
+            $honorSums = DB::table('sp_pengajuan_alokasi_honor as pah')
+                ->join('alokasi_honors as ah', 'ah.id', '=', 'pah.alokasi_honor_id')
+                ->whereIn('pah.pengajuan_id', $fpIds)
+                ->groupBy('pah.pengajuan_id')
+                ->select('pah.pengajuan_id', DB::raw('SUM(COALESCE(pah.nominal_batch, ah.total_honor)) as total_sum'))
+                ->pluck('total_sum', 'pengajuan_id');
+            foreach ($honorSums as $fpId => $sum) {
+                $batchSumByFp[(int) $fpId] = (float) $sum;
+            }
+        }
 
         $aturanMap = AturanJenisBelanja::query()->pluck('nama', 'kode')->all();
 
@@ -286,6 +349,17 @@ class RangkaianProgressService
                 $statusLabel = 'Perbaikan';
             }
 
+            $stCount = (int) ($p->penugasans_count ?? 0);
+            $ahCount = (int) ($p->alokasi_honors_count ?? 0);
+            $batchType = match (true) {
+                $stCount > 0 && $ahCount > 0 => 'both',
+                $ahCount > 0 => 'honor',
+                $stCount > 0 => 'st',
+                default => 'none',
+            };
+            $batchSum = (float) ($batchSumByFp[$p->id] ?? 0.0);
+            $delta = $ahCount > 0 ? round($nominal - $batchSum, 2) : null;
+
             $pengajuansList[] = [
                 'id' => $p->id,
                 'nomor_fp' => (string) ($p->nomor_form_pembayaran ?: '-'),
@@ -295,7 +369,11 @@ class RangkaianProgressService
                 'nominal' => $nominal,
                 'status_label' => $statusLabel,
                 'bucket' => $bucket,
-                'penugasans_count' => (int) ($p->penugasans_count ?? 0),
+                'penugasans_count' => $stCount,
+                'alokasi_honors_count' => $ahCount,
+                'batch_type' => $batchType,
+                'batch_sum_nominal' => $batchSum,
+                'reconciliation_delta' => $delta,
                 'ak_url' => route('keuangan.analisis-kebutuhan.pengajuan', ['pengajuan' => $p->id]),
                 'nominatif_pdf_url' => route('keuangan.nominatif.pengajuan', ['pengajuan' => $p->id, 'format' => 'pdf']),
                 'nominatif_xlsx_url' => route('keuangan.nominatif.pengajuan', ['pengajuan' => $p->id, 'format' => 'xlsx']),
@@ -635,6 +713,8 @@ class RangkaianProgressService
         return [
             'manmit' => $manmit,
             'has_kak_induk' => $hasKakInduk,
+            'kak_source' => $hasOwnKak ? 'own' : ($isInheritedKak ? 'inherited' : 'none'),
+            'parent_manmit' => $parentManmitMeta,
             'kak_is_ai' => $kakIsAi,
             'profile' => $profile,
             'contract_links' => $contractLinks,

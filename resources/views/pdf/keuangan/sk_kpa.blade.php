@@ -43,6 +43,9 @@
     $dipaTgl = (string) ($dipa_tanggal ?? '1 Desember '.($tahunAnggaran - 1));
     $kpaNama = $kpa->nama ?? '..............................';
     $kpaNip = $kpa->nip ?? '..............................';
+    $isPerubahan = ! empty($is_perubahan) && is_array($parent_sk ?? null);
+    $ordinalMap = [1 => 'KESATU', 2 => 'KEDUA', 3 => 'KETIGA', 4 => 'KEEMPAT', 5 => 'KELIMA'];
+    $ordinalPerubahan = $ordinalMap[(int) ($perubahan_ke ?? 1)] ?? ('KE-'.(int) ($perubahan_ke ?? 1));
   @endphp
 
   @include('pdf.keuangan._kop_bps', ['kopVariant' => 'center'])
@@ -52,7 +55,13 @@
     {{ $satkerLengkapUpper }}<br>
     NOMOR: {{ $nomor_sk }}
     <div class="sub">TENTANG</div>
-    PENETAPAN PETUGAS {{ strtoupper($jabatan) }} ({{ strtoupper($jenis_honor) }})<br>
+    @if($isPerubahan)
+      PERUBAHAN {{ $ordinalPerubahan }} ATAS KEPUTUSAN KUASA PENGGUNA ANGGARAN<br>
+      NOMOR {{ $parent_sk['nomor'] ?? '-' }} TANGGAL {{ strtoupper((string) ($parent_sk['tanggal'] ?? '-')) }}<br>
+      TENTANG PENETAPAN PETUGAS {{ strtoupper($jabatan) }} ({{ strtoupper($jenis_honor) }})<br>
+    @else
+      PENETAPAN PETUGAS {{ strtoupper($jabatan) }} ({{ strtoupper($jenis_honor) }})<br>
+    @endif
     {{ strtoupper($kegiatan_nama) }} {{ $satkerLengkapUpper }}<br>
     TAHUN ANGGARAN {{ $tahunAnggaran }}
     <div class="sub" style="margin-top:8px;">KUASA PENGGUNA ANGGARAN {{ $satkerLengkapUpper }},</div>
@@ -88,7 +97,9 @@
     <tr>
       <td class="lbl">Memperhatikan</td>
       <td class="sep">:</td>
-      <td>Daftar Isian Pelaksanaan Anggaran (DIPA) {{ $satker_lengkap ?? $satker }} Nomor: {{ $dipaNo }} tanggal {{ $dipaTgl }} Tahun Anggaran {{ $tahunAnggaran }}.</td>
+      <td>
+        Daftar Isian Pelaksanaan Anggaran (DIPA) {{ $satker_lengkap ?? $satker }} Nomor: {{ $dipaNo }} tanggal {{ $dipaTgl }} Tahun Anggaran {{ $tahunAnggaran }}@if($isPerubahan); serta Keputusan Kuasa Pengguna Anggaran {{ $satker_lengkap ?? $satker }} Nomor {{ $parent_sk['nomor'] ?? '-' }} tanggal {{ $parent_sk['tanggal'] ?? '-' }}@endif.
+      </td>
     </tr>
   </table>
 

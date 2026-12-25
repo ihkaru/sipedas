@@ -2,6 +2,7 @@
 
 namespace App\Models\Sipancong;
 
+use App\Models\AlokasiHonor;
 use App\Models\Kegiatan;
 use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
@@ -52,6 +53,18 @@ class Pengajuan extends Model implements HasMedia
     public function penugasans(): BelongsToMany
     {
         return $this->belongsToMany(Penugasan::class, 'sp_pengajuan_penugasan', 'pengajuan_id', 'penugasan_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Batch alokasi honor mitra yang dibayar melalui 1 pengajuan FP BOS ini (mendukung pecah bayar/termin).
+     *
+     * @return BelongsToMany<AlokasiHonor, $this>
+     */
+    public function alokasiHonors(): BelongsToMany
+    {
+        return $this->belongsToMany(AlokasiHonor::class, 'sp_pengajuan_alokasi_honor', 'pengajuan_id', 'alokasi_honor_id')
+            ->withPivot('nominal_batch')
             ->withTimestamps();
     }
 

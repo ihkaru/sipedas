@@ -2,10 +2,13 @@
 
 namespace App\Services\Keuangan;
 
+use App\Models\AlokasiHonor;
 use App\Models\Kegiatan;
+use App\Models\NomorSurat;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Models\Sipancong\Pengajuan;
+use App\Supports\Constants;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 
@@ -103,8 +106,71 @@ class KuitansiDocumentService
      */
     public function renderFromPengajuan(Pengajuan $pengajuan, ?float $nominalOverride = null, ?string $nomorBukti = null): Response
     {
-        $pengajuan->loadMissing(['kegiatan', 'penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
+        $pengajuan->loadMissing([
+            'kegiatan',
+            'alokasiHonors.honor',
+            'alokasiHonors.mitra',
+            'penugasans.pegawai',
+            'penugasans.mitra',
+            'penugasans.suratTugas',
+            'penugasans.tujuanSuratTugas',
+        ]);
         $tgl = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
+
+        // Kasus Honor Mitra batch (`sp_pengajuan_alokasi_honor`)
+        if ($pengajuan->alokasiHonors->isNotEmpty() && $pengajuan->penugasans->isEmpty()) {
+            $alokasiList = $pengajuan->alokasiHonors;
+            /** @var AlokasiHonor|null $firstAh */
+            $firstAh = $alokasiList->first();
+            $firstMitra = $firstAh !== null ? $firstAh->mitra : null;
+            $sumBatch = $alokasiList->sum(static fn ($ah): float => ($ah->pivot->nominal_batch !== null && (float) $ah->pivot->nominal_batch > 0)
+                ? (float) $ah->pivot->nominal_batch
+                : (float) ($ah->total_honor ?? 0));
+            $nominal = ($nominalOverride !== null && $nominalOverride > 0)
+                ? $nominalOverride
+                : ((float) ($pengajuan->nominal_pengajuan ?? 0) > 0 ? (float) $pengajuan->nominal_pengajuan : (float) $sumBatch);
+
+            $honorIds = $alokasiList->pluck('honor_id')->filter()->unique()->values()->all();
+            $skNomor = '-';
+            $skTanggal = null;
+            if ($honorIds !== []) {
+                $sk = NomorSurat::query()
+                    ->whereIn('honor_id', $honorIds)
+                    ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+                    ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                    ->orderByDesc('perubahan_ke')
+                    ->orderByDesc('id')
+                    ->first();
+                if ($sk !== null) {
+                    $skNomor = $sk->display_nomor;
+                    $skTanggal = $sk->tanggal_nomor;
+                }
+            }
+
+            $namaPenerima = $alokasiList->count() === 1 && $firstMitra !== null
+                ? (string) $firstMitra->nama_1
+                : null;
+            $identitasPenerima = $alokasiList->count() === 1 && $firstMitra !== null
+                ? ('ID Sobat. '.$firstMitra->id_sobat)
+                : '-';
+
+            $payload = $this->buildPayload(
+                keperluan: (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran Honor FP {$pengajuan->nomor_form_pembayaran}"),
+                nominal: $nominal,
+                tanggal: $tgl,
+                namaPenerima: $namaPenerima,
+                identitasPenerima: $identitasPenerima,
+                nomorBukti: $nomorBukti ?? ($pengajuan->nomor_bukti_kuitansi ?: "FP-{$pengajuan->nomor_form_pembayaran}"),
+                nomorSt: $skNomor,
+                tanggalSt: $skTanggal,
+                lokasiTugas: null,
+            );
+
+            return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
+                ->setPaper('a4', 'portrait')
+                ->stream("kuitansi_fp_{$pengajuan->id}.pdf");
+        }
+
         $stList = $pengajuan->penugasans;
         $first = $stList->first();
 

@@ -225,6 +225,21 @@ class AgendaSuratService
                 ? Constants::STATUS_NOMOR_SURAT_RESERVED
                 : (string) ($input['status'] ?? Constants::STATUS_NOMOR_SURAT_TERPAKAI);
 
+            $parentId = filled($input['parent_nomor_surat_id'] ?? null) ? (int) $input['parent_nomor_surat_id'] : null;
+            $perubahanKe = 0;
+            if ($parentId !== null) {
+                $parent = NomorSurat::find($parentId);
+                if ($parent !== null) {
+                    $maxSibling = (int) NomorSurat::query()
+                        ->where('parent_nomor_surat_id', $parent->id)
+                        ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                        ->max('perubahan_ke');
+                    $perubahanKe = max((int) $parent->perubahan_ke, $maxSibling) + 1;
+                } else {
+                    $parentId = null;
+                }
+            }
+
             $record = new NomorSurat([
                 'nomor' => $nomor,
                 'sub_nomor' => $subNomor,
@@ -244,6 +259,8 @@ class AgendaSuratService
                 'alasan_tanggal_mundur' => $alasan !== '' ? $alasan : null,
                 'kegiatan_manmit_id' => $input['kegiatan_manmit_id'] ?? null,
                 'honor_id' => $input['honor_id'] ?? null,
+                'parent_nomor_surat_id' => $parentId,
+                'perubahan_ke' => $perubahanKe,
                 'created_by_user_id' => $userId,
                 'meta_json' => [
                     'mode' => $mode,
@@ -251,6 +268,7 @@ class AgendaSuratService
                     'compliance_level' => $compliance['level'],
                     'is_sisipan' => $subNomor !== null,
                     'ai_suggested' => (bool) ($input['ai_suggested'] ?? false),
+                    'is_perubahan' => $perubahanKe > 0,
                 ],
             ]);
             $record->nomor_formatted = $record->display_nomor;

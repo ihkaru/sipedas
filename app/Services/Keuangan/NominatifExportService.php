@@ -2,6 +2,7 @@
 
 namespace App\Services\Keuangan;
 
+use App\Models\AlokasiHonor;
 use App\Models\Honor;
 use App\Models\Kegiatan;
 use App\Models\NomorSurat;
@@ -97,6 +98,7 @@ class NominatifExportService
             ->where('honor_id', $honor->id)
             ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
             ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+            ->orderByDesc('perubahan_ke')
             ->orderByDesc('id')
             ->first();
         if ($registeredSk) {
@@ -236,13 +238,20 @@ class NominatifExportService
     }
 
     /**
-     * Daftar Nominatif spesifik untuk 1 pengajuan FP BOS (hanya ST/penugasan yang masuk batch FP tersebut).
+     * Daftar Nominatif spesifik untuk 1 pengajuan FP BOS:
+     * - Bila ada batch `alokasiHonors` (pecah bayar Honor Mitra), gunakan daftar mitra tersebut 1:1.
+     * - Bila tidak, gunakan batch `penugasans` (ST/SPD/Translok) seperti sebelumnya.
      *
      * @return array<string, mixed>
      */
     public function buildFromPengajuan(Pengajuan $pengajuan, float $tarifPerUnit = 0.0, float $pph21Rate = 0.0): array
     {
-        $pengajuan->loadMissing(['kegiatanManmit', 'penugasans.pegawai', 'penugasans.mitra']);
+        $pengajuan->loadMissing(['kegiatanManmit', 'alokasiHonors.honor', 'alokasiHonors.mitra', 'penugasans.pegawai', 'penugasans.mitra']);
+        $alokasiList = $pengajuan->alokasiHonors;
+        if ($alokasiList->isNotEmpty()) {
+            return $this->buildFromPengajuanAlokasiHonors($pengajuan, $pph21Rate);
+        }
+
         $penugasans = $pengajuan->penugasans;
 
         $totalVol = 0;
@@ -328,6 +337,110 @@ class NominatifExportService
             'ppk' => Pegawai::getPpkByDate($isoTanggal),
             'rows' => $rows,
             'total_volume' => (float) $totalVol,
+            'total_bruto' => $totalBruto,
+            'total_pph21' => $totalPph,
+            'total_netto' => $totalNetto,
+            'terbilang_netto' => strtoupper(TerbilangHelper::rupiah($totalNetto)),
+        ];
+    }
+
+    /**
+     * Daftar Penerimaan Honor spesifik untuk batch `sp_pengajuan_alokasi_honor` (pecah bayar/termin).
+     *
+     * @return array<string, mixed>
+     */
+    private function buildFromPengajuanAlokasiHonors(Pengajuan $pengajuan, float $pph21Rate = 0.0): array
+    {
+        $alokasiList = $pengajuan->alokasiHonors;
+        $rate = $pph21Rate > 0 ? $pph21Rate : (float) config('dokter_v.pph21_default_rate', 0.0);
+
+        $rows = [];
+        $no = 1;
+        $totalVol = 0.0;
+        $totalBruto = 0.0;
+        $totalPph = 0.0;
+        $totalNetto = 0.0;
+        $satuanLabel = 'Dokumen';
+
+        foreach ($alokasiList as $alokasi) {
+            $honor = $alokasi->honor;
+            if ($honor !== null && filled($honor->satuan_honor)) {
+                $satuanLabel = (string) $honor->satuan_honor;
+            }
+            $volume = (float) ($alokasi->target_per_satuan_honor ?? 0);
+            $tarif = (float) ($honor->harga_per_satuan ?? 0);
+            $pivotBatch = $alokasi->pivot->nominal_batch ?? null;
+            $bruto = ($pivotBatch !== null && (float) $pivotBatch > 0)
+                ? (float) $pivotBatch
+                : (float) ($alokasi->total_honor ?? ($volume * $tarif));
+            $pph = round($bruto * $rate);
+            $netto = $bruto - $pph;
+
+            $rows[] = [
+                'no' => $no++,
+                'nama' => (string) ($alokasi->mitra->nama_1 ?? '-'),
+                'identitas' => (string) ($alokasi->mitra->id_sobat ?? '-'),
+                'peran' => (string) ($honor->jabatan ?? 'Petugas'),
+                'volume' => $volume,
+                'tarif' => $tarif,
+                'bruto' => $bruto,
+                'pph21_rate' => $rate,
+                'pph21' => $pph,
+                'netto' => $netto,
+                'nomor_rekening' => $this->resolveRekening($alokasi->mitra),
+            ];
+
+            $totalVol += $volume;
+            $totalBruto += $bruto;
+            $totalPph += $pph;
+            $totalNetto += $netto;
+        }
+
+        $isoTanggal = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
+        /** @var AlokasiHonor|null $firstAlokasi */
+        $firstAlokasi = $alokasiList->first();
+        $firstHonor = $firstAlokasi !== null ? $firstAlokasi->honor : null;
+        $periode = TanggalIndonesiaHelper::range(
+            $firstHonor !== null ? ($firstHonor->tanggal_mulai_kegiatan ?? $firstHonor->tanggal_akhir_kegiatan ?? $isoTanggal) : $isoTanggal,
+            $firstHonor !== null ? ($firstHonor->tanggal_akhir_kegiatan ?? $isoTanggal) : $isoTanggal
+        );
+        $effectiveManmit = $pengajuan->kegiatanManmit?->resolveEffectiveKakManmit();
+        $pokMeta = $this->extractPokMeta(
+            $effectiveManmit?->kak_induk_json,
+            '521213',
+            'Belanja Honor Output Kegiatan',
+            $periode,
+            (int) substr($isoTanggal, 0, 4)
+        );
+        $honorIds = $alokasiList->pluck('honor_id')->filter()->unique()->values()->all();
+        if ($honorIds !== []) {
+            $sks = NomorSurat::query()
+                ->whereIn('honor_id', $honorIds)
+                ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+                ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+                ->orderByDesc('perubahan_ke')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('honor_id');
+            if ($sks->isNotEmpty()) {
+                $pokMeta['dasar_label'] = 'Dasar SK KPA';
+                $pokMeta['dasar_nomor'] = $sks->map(
+                    static fn (NomorSurat $s): string => $s->display_nomor.($s->tanggal_nomor ? ' tanggal '.TanggalIndonesiaHelper::format($s->tanggal_nomor) : '')
+                )->implode(', ');
+            }
+        }
+
+        return [
+            'judul' => 'DAFTAR PENERIMAAN',
+            'subjudul' => trim(($pengajuan->uraian_pengajuan ?: "FP-{$pengajuan->nomor_form_pembayaran}")." (FP {$pengajuan->nomor_form_pembayaran})"),
+            'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
+            'ibukota' => config('satker.ibukota', 'Mempawah'),
+            'pok_meta' => $pokMeta,
+            'satuan_label' => $satuanLabel,
+            'tanggal' => TanggalIndonesiaHelper::format($isoTanggal),
+            'ppk' => Pegawai::getPpkByDate($isoTanggal),
+            'rows' => $rows,
+            'total_volume' => $totalVol,
             'total_bruto' => $totalBruto,
             'total_pph21' => $totalPph,
             'total_netto' => $totalNetto,

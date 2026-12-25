@@ -247,9 +247,19 @@
                                 @if($hasKak) ✓ @else 1 @endif
                             </span>
                             <div>
-                                <div class="text-sm font-semibold text-gray-900 dark:text-white">KAK Induk (1× pakai ulang)</div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-semibold text-gray-900 dark:text-white">KAK Induk (1× pakai ulang)</span>
+                                    @if(($progress['kak_source'] ?? 'none') === 'inherited' && ! empty($progress['parent_manmit']))
+                                        <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                                            Diwarisi dari {{ $progress['parent_manmit']['id'] }}
+                                        </span>
+                                    @endif
+                                </div>
                                 <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
                                     @if($hasKak)
+                                        @if(($progress['kak_source'] ?? 'none') === 'inherited' && ! empty($progress['parent_manmit']))
+                                            Mengikuti KAK induk tahunan <a href="{{ $progress['parent_manmit']['progress_url'] }}" class="font-medium text-primary-600 hover:underline">{{ $progress['parent_manmit']['nama'] }}</a>.
+                                        @endif
                                         @if($kakPokCount > 0)
                                             {{ $kakIsAi ? 'Draf AI' : 'Draf standar' }} &middot; {{ $kakPokCount }} baris POK &middot; Pagu Rp {{ number_format($kakPagu, 0, ',', '.') }} &middot; Sisa Rp {{ number_format($kakSisa, 0, ',', '.') }}@if($kakAsOf) (as-of {{ $kakAsOf }})@endif
                                         @else
@@ -267,7 +277,7 @@
                                 wire:click="mountAction('kelola_kak')"
                                 class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                             >
-                                {{ $hasKak ? 'Edit KAK / POK' : 'Buat KAK' }}
+                                {{ ($progress['kak_source'] ?? 'none') === 'inherited' ? 'Override Lokal' : ($hasKak ? 'Edit KAK / POK' : 'Buat KAK') }}
                             </button>
                             @if($hasKak)
                                 <a
@@ -330,22 +340,50 @@
                                                 <div class="flex flex-wrap items-center gap-2">
                                                     <span class="text-sm font-medium text-gray-900 dark:text-white">{{ $h['jabatan'] }} ({{ $h['jenis_honor'] }})</span>
                                                     @if(! empty($h['sk_kpa_nomor']))
-                                                        <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                                                        <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" @if(! empty($h['sk_kpa_parent_nomor'])) title="Mengubah SK {{ $h['sk_kpa_parent_nomor'] }}" @endif>
                                                             {{ $h['sk_kpa_nomor'] }}
+                                                            @if((int) ($h['sk_kpa_perubahan_ke'] ?? 0) > 0)
+                                                                &middot; Perub. ke-{{ $h['sk_kpa_perubahan_ke'] }}
+                                                            @endif
+                                                        </span>
+                                                    @endif
+                                                    @if(($h['disbursement_status'] ?? 'none') === 'partial')
+                                                        <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-950/40 dark:text-blue-300">
+                                                            Sebagian: {{ $h['disbursed_mitra_count'] }}/{{ $h['alokasi_count'] }} mitra
+                                                        </span>
+                                                    @elseif(($h['disbursement_status'] ?? 'none') === 'full')
+                                                        <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                            Terjadwal Penuh
                                                         </span>
                                                     @endif
                                                 </div>
-                                                <div class="text-xs text-gray-500 tabular-nums">{{ $h['alokasi_count'] }} mitra &middot; Rp {{ number_format($h['total_honor'], 0, ',', '.') }}</div>
+                                                <div class="text-xs text-gray-500 tabular-nums">
+                                                    {{ $h['alokasi_count'] }} mitra &middot; Rp {{ number_format($h['total_honor'], 0, ',', '.') }}
+                                                    @if(($h['disbursed_mitra_count'] ?? 0) > 0)
+                                                        &middot; Masuk FP: Rp {{ number_format($h['disbursed_nominal'], 0, ',', '.') }}
+                                                        @if(($h['remaining_nominal'] ?? 0) > 0)
+                                                            (sisa Rp {{ number_format($h['remaining_nominal'], 0, ',', '.') }})
+                                                        @endif
+                                                    @endif
+                                                </div>
+                                                @if(($h['disbursed_mitra_count'] ?? 0) > 0 && ($h['total_honor'] ?? 0) > 0)
+                                                    @php
+                                                        $pctHonor = min(100, (int) round(($h['disbursed_nominal'] / $h['total_honor']) * 100));
+                                                    @endphp
+                                                    <div class="mt-1.5 h-1.5 w-48 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                                                        <div class="h-full rounded-full {{ $pctHonor >= 100 ? 'bg-emerald-600' : 'bg-blue-600' }}" style="width: {{ $pctHonor }}%"></div>
+                                                    </div>
+                                                @endif
                                             </div>
                                             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                                                 <a href="{{ $h['edit_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Kelola Alokasi</a>
                                                 <a href="{{ $h['sk_kpa_url'] }}" target="_blank" class="font-medium text-amber-700 hover:underline dark:text-amber-400">SK KPA + Lamp. 1</a>
                                                 <button
                                                     type="button"
-                                                    wire:click="mountAction('terbitkanSkKpa', { honor_id: @js((string) $h['id']) })"
+                                                    wire:click="mountAction('terbitkanSkKpa', { honor_id: @js((string) $h['id']), parent_nomor_surat_id: @js($h['sk_kpa_id'] ?? null) })"
                                                     class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
                                                 >
-                                                    {{ ! empty($h['sk_kpa_nomor']) ? 'Ganti No. SK' : 'Ambil No. SK' }}
+                                                    {{ ! empty($h['sk_kpa_nomor']) ? 'SK Perubahan' : 'Ambil No. SK' }}
                                                 </button>
                                                 <a href="{{ $h['nominatif_pdf_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">Nominatif PDF</a>
                                                 <a href="{{ $h['nominatif_xlsx_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Excel</a>
@@ -593,7 +631,26 @@
                                                 </td>
                                                 <td class="px-2 py-2 text-gray-700 dark:text-gray-300">{{ $fp['uraian'] }}</td>
                                                 <td class="px-2 py-2 text-right font-medium tabular-nums">{{ number_format($fp['nominal'], 0, ',', '.') }}</td>
-                                                <td class="px-2 py-2 text-center tabular-nums">{{ $fp['penugasans_count'] }} ST</td>
+                                                <td class="px-2 py-2 text-center tabular-nums">
+                                                    <div class="inline-flex flex-col items-center gap-0.5">
+                                                        @if(($fp['alokasi_honors_count'] ?? 0) > 0)
+                                                            <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">{{ $fp['alokasi_honors_count'] }} Mitra</span>
+                                                        @endif
+                                                        @if(($fp['penugasans_count'] ?? 0) > 0)
+                                                            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $fp['penugasans_count'] }} ST</span>
+                                                        @endif
+                                                        @if(($fp['alokasi_honors_count'] ?? 0) === 0 && ($fp['penugasans_count'] ?? 0) === 0)
+                                                            <span class="text-gray-400">-</span>
+                                                        @endif
+                                                        @if($fp['reconciliation_delta'] !== null)
+                                                            @if(abs((float) $fp['reconciliation_delta']) < 1.0)
+                                                                <span class="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">✓ Cocok</span>
+                                                            @else
+                                                                <span class="text-[10px] font-medium text-amber-700 dark:text-amber-400">Selisih {{ number_format(abs((float) $fp['reconciliation_delta']), 0, ',', '.') }}</span>
+                                                            @endif
+                                                        @endif
+                                                    </div>
+                                                </td>
                                                 <td class="px-2 py-2 text-center whitespace-nowrap">
                                                     <span class="rounded-full px-2 py-0.5 text-[11px] font-medium {{ $fp['bucket'] === 'cair' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : ($fp['bucket'] === 'bendahara' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : ($fp['bucket'] === 'ppspm' ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300')) }}">
                                                         {{ $fp['status_label'] }}
@@ -601,7 +658,7 @@
                                                 </td>
                                                 <td class="py-2 pl-2 text-right whitespace-nowrap">
                                                     <div class="inline-flex flex-wrap justify-end gap-2.5">
-                                                        <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Kelola ST</button>
+                                                        <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Kelola Batch</button>
                                                         <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                                         <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
                                                         <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
@@ -664,7 +721,12 @@
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach($agendaSurats as $sr)
                                 <tr>
-                                    <td class="py-2 pr-3 font-mono font-semibold text-gray-900 dark:text-white whitespace-nowrap">{{ $sr['nomor'] }}</td>
+                                    <td class="py-2 pr-3 whitespace-nowrap">
+                                        <div class="font-mono font-semibold text-gray-900 dark:text-white">{{ $sr['nomor'] }}</div>
+                                        @if((int) ($sr['perubahan_ke'] ?? 0) > 0)
+                                            <div class="text-[11px] text-amber-700 dark:text-amber-300">Perubahan ke-{{ $sr['perubahan_ke'] }}@if(! empty($sr['parent_nomor'])) dari {{ $sr['parent_nomor'] }}@endif</div>
+                                        @endif
+                                    </td>
                                     <td class="px-2 py-2">{{ $sr['jenis_label'] }}</td>
                                     <td class="px-2 py-2 whitespace-nowrap">{{ $sr['tanggal'] }}</td>
                                     <td class="px-2 py-2">{{ $sr['status'] }}</td>

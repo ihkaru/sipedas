@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -30,6 +32,8 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $alasan_tanggal_mundur
  * @property string|null $kegiatan_manmit_id
  * @property string|null $honor_id
+ * @property int|null $parent_nomor_surat_id
+ * @property int $perubahan_ke
  * @property array<string, mixed>|null $meta_json
  * @property int|null $tahun
  * @property-read string|null $nomor_surat_tugas
@@ -37,6 +41,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read string|null $nomor_surat_perjanjian_kerja
  * @property-read string|null $nomor_surat_bast
  * @property-read string $display_nomor
+ * @property-read self|null $parent
  */
 class NomorSurat extends Model
 {
@@ -188,6 +193,29 @@ class NomorSurat extends Model
     public function honor()
     {
         return $this->belongsTo(Honor::class, 'honor_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_nomor_surat_id');
+    }
+
+    /**
+     * @return HasMany<self, $this>
+     */
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_nomor_surat_id')
+            ->orderBy('perubahan_ke')
+            ->orderBy('id');
+    }
+
+    public function isPerubahan(): bool
+    {
+        return (int) ($this->perubahan_ke ?? 0) > 0 || $this->parent_nomor_surat_id !== null;
     }
 
     public function createdBy()
