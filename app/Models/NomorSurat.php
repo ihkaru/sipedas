@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -55,171 +56,101 @@ class NomorSurat extends Model
         return $this->hasMany(Penugasan::class, 'surat_tugas_id');
     }
 
-    public static function generateNomorSuratTugas(Carbon $tanggal_pengajuan)
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public static function generateNomorSuratTugas(Carbon $tanggal_pengajuan, array $context = [])
     {
-        $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
-            ->where('jenis', Constants::JENIS_NOMOR_SURAT_TUGAS)
-            ->orderBy('tanggal_nomor', 'desc')
-            ->orderBy('nomor', 'desc')
-            ->first();
-        if (! $nomorSuratTerakhir) {
-            // dump("lok1");
-            $nomorSuratTerakhir = self::create([
-                'nomor' => 1,
-                'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_TUGAS,
-                'tahun' => $tanggal_pengajuan->year,
-            ]);
-            $nomorSuratBaru = $nomorSuratTerakhir;
-        } else {
-            $tanggal_nomor_terakhir = Carbon::parse($nomorSuratTerakhir->tanggal_nomor);
-            if ($tanggal_nomor_terakhir->startOfDay() <= $tanggal_pengajuan->startOfDay()) {
-                // dump("lok2");
-                $nomorSuratBaru = self::create([
-                    'nomor' => $nomorSuratTerakhir->nomor + 1,
-                    'tanggal_nomor' => $tanggal_pengajuan,
-                    'jenis' => Constants::JENIS_NOMOR_SURAT_TUGAS,
-                    'tahun' => $tanggal_pengajuan->year,
-                ]);
-            }
-            if ($tanggal_nomor_terakhir->startOfDay() > $tanggal_pengajuan->startOfDay()) {
-                // dump($tanggal_nomor_terakhir,$tanggal_pengajuan);
-                $nomor_terakhir_sesuai_tanggal_pengajuan = self::whereDate('tanggal_nomor', '<=', $tanggal_pengajuan->toDateString())
-                    ->where('tahun', $tanggal_pengajuan->year)
-                    ->where('jenis', Constants::JENIS_NOMOR_SURAT_TUGAS)
-                    ->orderBy('tanggal_nomor', 'desc')
-                    ->orderBy('nomor', 'asc')
-                    ->orderBy('sub_nomor', 'desc')
-                    ->first();
-                if (! $nomor_terakhir_sesuai_tanggal_pengajuan) {
-                    // dump("lok3");
-                    $nomor_terakhir_sesuai_tanggal_pengajuan = self::orderBy('nomor', 'asc')
-                        ->where('tahun', $tanggal_pengajuan->year)
-                        ->where('jenis', Constants::JENIS_NOMOR_SURAT_TUGAS)
-                        ->orderBy('sub_nomor', 'desc')
-                        ->first();
-                } else {
-                    // dump("lok5");
-                    $nomor_terakhir_sesuai_tanggal_pengajuan = self::where('nomor', $nomor_terakhir_sesuai_tanggal_pengajuan->nomor)
-                        ->where('tahun', $tanggal_pengajuan->year)
-                        ->where('jenis', Constants::JENIS_NOMOR_SURAT_TUGAS)
-                        ->orderBy('nomor', 'desc')
-                        ->orderBy('sub_nomor', 'desc')
-                        ->first();
-                    // dump($nomor_terakhir_sesuai_tanggal_pengajuan->nomorSuratTugas);
-                }
-                // dump("lok4");
-                // dump($nomor_terakhir_sesuai_tanggal_pengajuan->nomorSuratTugas);
-                $nomorSuratBaru = self::create([
-                    'nomor' => $nomor_terakhir_sesuai_tanggal_pengajuan->nomor,
-                    'sub_nomor' => $nomor_terakhir_sesuai_tanggal_pengajuan->sub_nomor ? $nomor_terakhir_sesuai_tanggal_pengajuan->sub_nomor + 1 : 1,
-                    'tanggal_nomor' => $tanggal_pengajuan,
-                    'tahun' => $tanggal_pengajuan->year,
-                    'jenis' => Constants::JENIS_NOMOR_SURAT_TUGAS,
-                ]);
-            }
-        }
-
-        // dump("Tanggal Pengajuan: $tanggal_pengajuan");
-        // dump(NomorSurat::orderBy("tanggal_nomor","asc")->orderBy('nomor',"asc")->orderBy('sub_nomor')->get()->pluck('nomor_surat_tugas'));
-        return $nomorSuratBaru;
+        return self::generateKronologisDenganSisipan(Constants::JENIS_NOMOR_SURAT_TUGAS, $tanggal_pengajuan, $context);
     }
 
-    public static function generateNomorSuratPerjadin(Carbon $tanggal_pengajuan)
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public static function generateNomorSuratPerjadin(Carbon $tanggal_pengajuan, array $context = [])
     {
-        $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
-            ->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS)
-            ->orderBy('tanggal_nomor', 'desc')
-            ->orderBy('nomor', 'desc')
-            ->first();
-        if (! $nomorSuratTerakhir) {
-            // dump("lok1");
-            $nomorSuratTerakhir = self::create([
-                'nomor' => 1,
-                'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS,
-                'tahun' => $tanggal_pengajuan->year,
-            ]);
-            $nomorSuratBaru = $nomorSuratTerakhir;
-        } else {
-            $tanggal_nomor_terakhir = Carbon::parse($nomorSuratTerakhir->tanggal_nomor);
-            if ($tanggal_nomor_terakhir->startOfDay() <= $tanggal_pengajuan->startOfDay()) {
-                // dump("lok2");
-                $nomorSuratBaru = self::create([
-                    'nomor' => $nomorSuratTerakhir->nomor + 1,
-                    'tanggal_nomor' => $tanggal_pengajuan,
-                    'jenis' => Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS,
-                    'tahun' => $tanggal_pengajuan->year,
-                ]);
-            }
-            if ($tanggal_nomor_terakhir->startOfDay() > $tanggal_pengajuan->startOfDay()) {
-                // dump($tanggal_nomor_terakhir,$tanggal_pengajuan);
-                $nomor_terakhir_sesuai_tanggal_pengajuan = self::whereDate('tanggal_nomor', '<=', $tanggal_pengajuan->toDateString())
-                    ->where('tahun', $tanggal_pengajuan->year)
-                    ->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS)
-                    ->orderBy('tanggal_nomor', 'desc')
-                    ->orderBy('nomor', 'asc')
-                    ->orderBy('sub_nomor', 'desc')
-                    ->first();
-                if (! $nomor_terakhir_sesuai_tanggal_pengajuan) {
-                    // dump("lok3");
-                    $nomor_terakhir_sesuai_tanggal_pengajuan = self::where('tahun', $tanggal_pengajuan->year)
-                        ->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS)
+        return self::generateKronologisDenganSisipan(Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS, $tanggal_pengajuan, $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private static function generateKronologisDenganSisipan(string $jenis, Carbon $tanggal_pengajuan, array $context = []): self
+    {
+        return DB::transaction(function () use ($jenis, $tanggal_pengajuan, $context): self {
+            $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
+                ->where('jenis', $jenis)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL))
+                ->orderBy('tanggal_nomor', 'desc')
+                ->orderBy('nomor', 'desc')
+                ->lockForUpdate()
+                ->first();
+
+            $nomor = 1;
+            $subNomor = null;
+
+            if ($nomorSuratTerakhir) {
+                $tanggalNomorTerakhir = Carbon::parse($nomorSuratTerakhir->tanggal_nomor);
+                if ($tanggalNomorTerakhir->startOfDay() <= $tanggal_pengajuan->copy()->startOfDay()) {
+                    $nomor = (int) self::where('tahun', $tanggal_pengajuan->year)
+                        ->where('jenis', $jenis)
+                        ->lockForUpdate()
+                        ->max('nomor') + 1;
+                } else {
+                    $anchor = self::whereDate('tanggal_nomor', '<=', $tanggal_pengajuan->toDateString())
+                        ->where('tahun', $tanggal_pengajuan->year)
+                        ->where('jenis', $jenis)
+                        ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL))
+                        ->orderBy('tanggal_nomor', 'desc')
                         ->orderBy('nomor', 'asc')
                         ->orderBy('sub_nomor', 'desc')
+                        ->lockForUpdate()
                         ->first();
-                } else {
-                    // dump("lok5");
-                    $nomor_terakhir_sesuai_tanggal_pengajuan = self::where('nomor', $nomor_terakhir_sesuai_tanggal_pengajuan->nomor)
-                        ->where('tahun', $tanggal_pengajuan->year)
-                        ->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS)
-                        ->orderBy('nomor', 'desc')
-                        ->orderBy('sub_nomor', 'desc')
-                        ->first();
-                    // dump($nomor_terakhir_sesuai_tanggal_pengajuan->nomorSuratTugas);
-                }
-                // dump("lok4");
-                // dump($nomor_terakhir_sesuai_tanggal_pengajuan->nomorSuratTugas);
-                $nomorSuratBaru = self::create([
-                    'nomor' => $nomor_terakhir_sesuai_tanggal_pengajuan->nomor,
-                    'sub_nomor' => $nomor_terakhir_sesuai_tanggal_pengajuan->sub_nomor ? $nomor_terakhir_sesuai_tanggal_pengajuan->sub_nomor + 1 : 1,
-                    'tanggal_nomor' => $tanggal_pengajuan,
-                    'tahun' => $tanggal_pengajuan->year,
-                    'jenis' => Constants::JENIS_NOMOR_SURAT_PERJALAN_DINAS,
-                ]);
-            }
-        }
 
-        // dump("Tanggal Pengajuan: $tanggal_pengajuan");
-        // dump(NomorSurat::orderBy("tanggal_nomor","asc")->orderBy('nomor',"asc")->orderBy('sub_nomor')->get()->pluck('nomor_surat_tugas'));
-        return $nomorSuratBaru;
+                    if (! $anchor) {
+                        $anchor = self::where('tahun', $tanggal_pengajuan->year)
+                            ->where('jenis', $jenis)
+                            ->orderBy('nomor', 'asc')
+                            ->orderBy('sub_nomor', 'desc')
+                            ->lockForUpdate()
+                            ->first();
+                    } else {
+                        $anchor = self::where('nomor', $anchor->nomor)
+                            ->where('tahun', $tanggal_pengajuan->year)
+                            ->where('jenis', $jenis)
+                            ->orderBy('nomor', 'desc')
+                            ->orderBy('sub_nomor', 'desc')
+                            ->lockForUpdate()
+                            ->first();
+                    }
+
+                    $nomor = (int) ($anchor->nomor ?? 1);
+                    $subNomor = $anchor && $anchor->sub_nomor ? (int) $anchor->sub_nomor + 1 : 1;
+                }
+            }
+
+            $record = new self(array_merge([
+                'nomor' => $nomor,
+                'sub_nomor' => $subNomor,
+                'tanggal_nomor' => $tanggal_pengajuan,
+                'jenis' => $jenis,
+                'tahun' => $tanggal_pengajuan->year,
+                'status' => Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+                'sumber' => 'DOKTERV',
+            ], self::filterAllowedContext($context)));
+            $record->nomor_formatted = $record->display_nomor;
+            $record->save();
+
+            return $record;
+        });
     }
 
-    public static function generateNomorSuratPerjanjianKerja(Carbon $tanggal_pengajuan)
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public static function generateNomorSuratPerjanjianKerja(Carbon $tanggal_pengajuan, array $context = [])
     {
-        $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
-            ->whereMonth('tanggal_nomor', $tanggal_pengajuan->month)
-            ->where('jenis', Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA)
-            ->orderBy('nomor', 'desc')
-            ->first();
-
-        if (! $nomorSuratTerakhir) {
-            $nomorSuratBaru = self::create([
-                'nomor' => 1,
-                'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA,
-                'tahun' => $tanggal_pengajuan->year,
-            ]);
-        } else {
-            $nomorSuratBaru = self::create([
-                'nomor' => $nomorSuratTerakhir->nomor + 1,
-                'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA,
-                'tahun' => $tanggal_pengajuan->year,
-            ]);
-        }
-
-        return $nomorSuratBaru;
+        return self::generateBulananBerurutan(Constants::JENIS_NOMOR_SURAT_PERJANJIAN_KERJA, $tanggal_pengajuan, $context);
     }
 
     public function scopeBast(Builder $query): void
@@ -314,31 +245,58 @@ class NomorSurat extends Model
         ]);
     }
 
-    public static function generateNomorSuratBast(Carbon $tanggal_pengajuan)
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public static function generateNomorSuratBast(Carbon $tanggal_pengajuan, array $context = [])
     {
-        $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
-            ->whereMonth('tanggal_nomor', $tanggal_pengajuan->month)
-            ->where('jenis', Constants::JENIS_NOMOR_SURAT_BAST)
-            ->orderBy('nomor', 'desc')
-            ->first();
+        return self::generateBulananBerurutan(Constants::JENIS_NOMOR_SURAT_BAST, $tanggal_pengajuan, $context);
+    }
 
-        if (! $nomorSuratTerakhir) {
-            $nomorSuratBaru = self::create([
-                'nomor' => 1,
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private static function generateBulananBerurutan(string $jenis, Carbon $tanggal_pengajuan, array $context = []): self
+    {
+        return DB::transaction(function () use ($jenis, $tanggal_pengajuan, $context): self {
+            $nomorSuratTerakhir = self::where('tahun', $tanggal_pengajuan->year)
+                ->whereMonth('tanggal_nomor', $tanggal_pengajuan->month)
+                ->where('jenis', $jenis)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL))
+                ->orderBy('nomor', 'desc')
+                ->lockForUpdate()
+                ->first();
+
+            $record = new self(array_merge([
+                'nomor' => $nomorSuratTerakhir ? (int) $nomorSuratTerakhir->nomor + 1 : 1,
                 'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_BAST,
+                'jenis' => $jenis,
                 'tahun' => $tanggal_pengajuan->year,
-            ]);
-        } else {
-            $nomorSuratBaru = self::create([
-                'nomor' => $nomorSuratTerakhir->nomor + 1,
-                'tanggal_nomor' => $tanggal_pengajuan,
-                'jenis' => Constants::JENIS_NOMOR_SURAT_BAST,
-                'tahun' => $tanggal_pengajuan->year,
-            ]);
+                'status' => Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+                'sumber' => 'DOKTERV',
+            ], self::filterAllowedContext($context)));
+            $record->nomor_formatted = $record->display_nomor;
+            $record->save();
+
+            return $record;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    private static function filterAllowedContext(array $context): array
+    {
+        $allowed = ['sifat', 'kode_unit', 'kode_klasifikasi', 'perihal', 'tujuan', 'pembuat', 'link_dokumen', 'kegiatan_manmit_id', 'honor_id', 'created_by_user_id', 'alasan_tanggal_mundur'];
+        $clean = [];
+        foreach ($allowed as $key) {
+            if (array_key_exists($key, $context) && $context[$key] !== null && $context[$key] !== '') {
+                $clean[$key] = is_string($context[$key]) ? mb_strimwidth(trim($context[$key]), 0, $key === 'perihal' ? 500 : 255, '...') : $context[$key];
+            }
         }
 
-        return $nomorSuratBaru;
+        return $clean;
     }
 
     protected function nomorSuratTugas(): Attribute

@@ -50,6 +50,9 @@
     <tr><td class="lbl">Akun Belanja</td><td class="sep">:</td><td>{{ $meta['akun'] ?? '-' }}</td></tr>
     <tr><td class="lbl">Periode Pelaksanaan</td><td class="sep">:</td><td>{{ $meta['periode'] ?? $tanggal }}</td></tr>
     <tr><td class="lbl">Tahun Anggaran</td><td class="sep">:</td><td>{{ $meta['tahun_anggaran'] ?? now()->year }}</td></tr>
+    @if(! empty($meta['dasar_nomor']))
+      <tr><td class="lbl">{{ $meta['dasar_label'] ?? 'Dasar Surat' }}</td><td class="sep">:</td><td>{{ $meta['dasar_nomor'] }}</td></tr>
+    @endif
   </table>
 
   <table class="data">

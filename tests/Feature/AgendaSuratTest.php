@@ -7,6 +7,7 @@ use App\Models\KegiatanManmit;
 use App\Models\KlasifikasiSurat;
 use App\Models\NomorSurat;
 use App\Services\AI\AiJsonClient;
+use App\Services\Keuangan\NominatifExportService;
 use App\Services\Keuangan\SkKpaHonorService;
 use App\Services\Surat\AgendaSuratService;
 use App\Services\Surat\AgendaSuratSheetSyncService;
@@ -304,5 +305,66 @@ class AgendaSuratTest extends TestCase
         $payload = app(SkKpaHonorService::class)->buildPayload($honor);
         $this->assertSame('017.1/KPA/2026', $payload['nomor_sk']);
         $this->assertStringContainsString('Juni 2026', $payload['tanggal']);
+
+        // Daftar Nominatif Honor otomatis menarik dasar SK KPA terdaftar
+        $nominatif = app(NominatifExportService::class)->buildFromHonor($honor);
+        $this->assertSame('Dasar SK KPA', $nominatif['pok_meta']['dasar_label'] ?? null);
+        $this->assertStringContainsString('017.1/KPA/2026', (string) ($nominatif['pok_meta']['dasar_nomor'] ?? ''));
+    }
+
+    public function test_legacy_st_spd_spk_bast_generators_populate_agenda_surat_metadata(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'IMK26-META-TEST',
+            'nama' => 'Survei IMK Metadata',
+            'tgl_mulai_pelaksanaan' => '2026-01-01',
+            'tgl_akhir_pelaksanaan' => '2026-12-31',
+        ]);
+        $honor = Honor::create([
+            'id' => 'HNR-META-TEST',
+            'kegiatan_manmit_id' => $manmit->id,
+            'jabatan' => 'PPL',
+            'jenis_honor' => 'PENDATAAN',
+            'harga_per_satuan' => 53000,
+            'satuan_honor' => 'DOK',
+            'tanggal_akhir_kegiatan' => '2026-05-31',
+        ]);
+
+        $st = NomorSurat::generateNomorSuratTugas(Carbon::parse('2026-05-10'), [
+            'perihal' => 'Surat Tugas: Pengawasan IMK',
+            'kode_klasifikasi' => 'KP.650',
+            'kegiatan_manmit_id' => $manmit->id,
+        ]);
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_TERPAKAI, $st->status);
+        $this->assertSame('DOKTERV', $st->sumber);
+        $this->assertNotEmpty($st->nomor_formatted);
+        $this->assertSame($manmit->id, $st->kegiatan_manmit_id);
+
+        // Tandai batal lalu pastikan generator berikutnya tetap menghitung nomor dengan aman
+        app(AgendaSuratService::class)->cancelSlot($st, 'Batal uji');
+        $st2 = NomorSurat::generateNomorSuratTugas(Carbon::parse('2026-05-05'), [
+            'perihal' => 'ST kedua setelah batal',
+            'kegiatan_manmit_id' => $manmit->id,
+        ]);
+        $this->assertSame(1, $st2->nomor);
+        $this->assertNull($st2->sub_nomor);
+
+        $spk = NomorSurat::generateNomorSuratPerjanjianKerja(Carbon::parse('2026-04-30'), [
+            'perihal' => 'SPK Mitra PPL',
+            'kegiatan_manmit_id' => $manmit->id,
+            'honor_id' => $honor->id,
+        ]);
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_TERPAKAI, $spk->status);
+        $this->assertNotEmpty($spk->nomor_formatted);
+        $this->assertSame($honor->id, $spk->honor_id);
+
+        $bast = NomorSurat::generateNomorSuratBast(Carbon::parse('2026-05-29'), [
+            'perihal' => 'BAST Mitra PPL',
+            'kegiatan_manmit_id' => $manmit->id,
+            'honor_id' => $honor->id,
+        ]);
+        $this->assertSame(Constants::STATUS_NOMOR_SURAT_TERPAKAI, $bast->status);
+        $this->assertNotEmpty($bast->nomor_formatted);
+        $this->assertSame($honor->id, $bast->honor_id);
     }
 }

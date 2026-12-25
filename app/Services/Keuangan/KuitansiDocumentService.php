@@ -103,10 +103,20 @@ class KuitansiDocumentService
      */
     public function renderFromPengajuan(Pengajuan $pengajuan, ?float $nominalOverride = null, ?string $nomorBukti = null): Response
     {
-        $pengajuan->loadMissing(['penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
+        $pengajuan->loadMissing(['kegiatan', 'penugasans.pegawai', 'penugasans.mitra', 'penugasans.suratTugas', 'penugasans.tujuanSuratTugas']);
         $tgl = TanggalIndonesiaHelper::isoDate($pengajuan->tanggal_pengajuan, now()->toDateString()) ?? now()->toDateString();
         $stList = $pengajuan->penugasans;
         $first = $stList->first();
+
+        $nomorStList = $stList
+            ->map(static fn ($p): ?string => $p->suratTugas?->nomor_surat_tugas)
+            ->filter()
+            ->unique()
+            ->values()
+            ->implode(', ');
+        $nomorSt = $nomorStList !== ''
+            ? $nomorStList
+            : ($pengajuan->kegiatan?->nomor_surat_referensi ?: '-');
 
         $nominal = ($nominalOverride !== null && $nominalOverride > 0)
             ? $nominalOverride
@@ -134,7 +144,7 @@ class KuitansiDocumentService
             namaPenerima: $namaPenerima,
             identitasPenerima: $identitasPenerima,
             nomorBukti: $nomorBukti ?? ($pengajuan->nomor_bukti_kuitansi ?: "FP-{$pengajuan->nomor_form_pembayaran}"),
-            nomorSt: $first->suratTugas->nomor_surat_tugas ?? '-',
+            nomorSt: $nomorSt,
             tanggalSt: $first->tgl_pengajuan_tugas ?? $tgl,
             lokasiTugas: $lokasi !== '' ? $lokasi : null,
         );

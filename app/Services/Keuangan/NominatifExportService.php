@@ -4,8 +4,10 @@ namespace App\Services\Keuangan;
 
 use App\Models\Honor;
 use App\Models\Kegiatan;
+use App\Models\NomorSurat;
 use App\Models\Pegawai;
 use App\Models\Sipancong\Pengajuan;
+use App\Supports\Constants;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -91,6 +93,17 @@ class NominatifExportService
         $isoTanggal = TanggalIndonesiaHelper::isoDate($honor->tanggal_akhir_kegiatan, now()->toDateString()) ?? now()->toDateString();
         $periode = TanggalIndonesiaHelper::range($honor->tanggal_mulai_kegiatan ?? $honor->tanggal_akhir_kegiatan, $honor->tanggal_akhir_kegiatan);
         $pokMeta = $this->extractPokMeta($honor->kegiatanManmit?->kak_induk_json, '521213', 'Belanja Honor Output Kegiatan', $periode, (int) substr($isoTanggal, 0, 4));
+        $registeredSk = NomorSurat::query()
+            ->where('honor_id', $honor->id)
+            ->where('jenis', Constants::JENIS_NOMOR_SK_KPA)
+            ->where('status', '!=', Constants::STATUS_NOMOR_SURAT_BATAL)
+            ->orderByDesc('id')
+            ->first();
+        if ($registeredSk) {
+            $pokMeta['dasar_label'] = 'Dasar SK KPA';
+            $pokMeta['dasar_nomor'] = $registeredSk->display_nomor
+                .($registeredSk->tanggal_nomor ? ' tanggal '.TanggalIndonesiaHelper::format($registeredSk->tanggal_nomor) : '');
+        }
 
         return [
             'judul' => 'DAFTAR PENERIMAAN',
@@ -188,8 +201,21 @@ class NominatifExportService
 
         $isoTanggal = TanggalIndonesiaHelper::isoDate($kegiatan->tgl_akhir_perjadin, now()->toDateString()) ?? now()->toDateString();
         $periode = TanggalIndonesiaHelper::range($kegiatan->tgl_awal_perjadin, $kegiatan->tgl_akhir_perjadin);
-        $kegiatan->loadMissing('kegiatanManmit');
+        $kegiatan->loadMissing(['kegiatanManmit', 'penugasans.suratTugas']);
         $pokMeta = $this->extractPokMeta($kegiatan->kegiatanManmit?->kak_induk_json, '524113', 'Belanja Perjalanan Dinas Dalam Kota', $periode, (int) substr($isoTanggal, 0, 4));
+        $stList = $kegiatan->penugasans
+            ->map(static fn ($p): ?string => $p->suratTugas?->nomor_surat_tugas)
+            ->filter()
+            ->unique()
+            ->values()
+            ->implode(', ');
+        if ($stList !== '') {
+            $pokMeta['dasar_label'] = 'Dasar Surat Tugas';
+            $pokMeta['dasar_nomor'] = $stList;
+        } elseif (filled($kegiatan->nomor_surat_referensi)) {
+            $pokMeta['dasar_label'] = 'Dasar Surat';
+            $pokMeta['dasar_nomor'] = (string) $kegiatan->nomor_surat_referensi;
+        }
 
         return [
             'judul' => 'DAFTAR NOMINATIF',
@@ -279,6 +305,17 @@ class NominatifExportService
             $periode,
             (int) substr($isoTanggal, 0, 4)
         );
+        $pengajuan->loadMissing('penugasans.suratTugas');
+        $batchSt = $penugasans
+            ->map(static fn ($p): ?string => $p->suratTugas?->nomor_surat_tugas)
+            ->filter()
+            ->unique()
+            ->values()
+            ->implode(', ');
+        if ($batchSt !== '') {
+            $pokMeta['dasar_label'] = 'Dasar Surat Tugas';
+            $pokMeta['dasar_nomor'] = $batchSt;
+        }
 
         return [
             'judul' => 'DAFTAR PENERIMAAN',

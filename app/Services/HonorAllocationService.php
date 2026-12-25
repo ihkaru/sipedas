@@ -286,8 +286,16 @@ class HonorAllocationService
                     ->value('surat_perjanjian_kerja_id');
             }
 
+            $kegiatanNama = (string) ($honor->kegiatanManmit->nama ?? $honor->id);
+            $mitraNama = (string) ($mitra->nama_1 ?? '-');
             $suratPerjanjianKerjaId = $existingSpkId
-                ?: NomorSurat::generateNomorSuratPerjanjianKerja($tanggalPengajuanSpk)->id;
+                ?: NomorSurat::generateNomorSuratPerjanjianKerja($tanggalPengajuanSpk, [
+                    'kode_klasifikasi' => 'PL.300',
+                    'perihal' => "SPK Mitra {$honor->jabatan}: {$kegiatanNama}",
+                    'tujuan' => $mitraNama,
+                    'kegiatan_manmit_id' => $honor->kegiatan_manmit_id,
+                    'honor_id' => $honor->id,
+                ])->id;
 
             // 2. Resolusi Nomor Surat BAST (Berita Acara Serah Terima)
             $existingBastId = AlokasiHonor::where('mitra_id', $mitra->id)
@@ -296,7 +304,12 @@ class HonorAllocationService
                 ->value('surat_bast_id');
 
             $suratBastId = $existingBastId
-                ?: NomorSurat::generateNomorSuratBast($tanggalPengajuanBast)->id;
+                ?: NomorSurat::generateNomorSuratBast($tanggalPengajuanBast, [
+                    'perihal' => "BAST Mitra {$honor->jabatan}: {$kegiatanNama}",
+                    'tujuan' => $mitraNama,
+                    'kegiatan_manmit_id' => $honor->kegiatan_manmit_id,
+                    'honor_id' => $honor->id,
+                ])->id;
 
             // 3. Simpan AlokasiHonor
             $alokasi = new AlokasiHonor([

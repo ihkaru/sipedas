@@ -688,19 +688,31 @@ class Penugasan extends Model
 
             return $this->save();
         }
+        $this->loadMissing('kegiatan');
+        $context = [
+            'sifat' => 'B',
+            'kode_klasifikasi' => 'KP.650',
+            'perihal' => $this->kegiatan?->nama ? "Surat Tugas: {$this->kegiatan->nama}" : 'Surat Tugas',
+            'kegiatan_manmit_id' => $this->kegiatan?->kegiatan_manmit_id,
+        ];
+
         if ($mode_langsung) {
-            $surat_tugas = NomorSurat::create([
+            $surat_tugas = new NomorSurat([
                 'nomor' => $data['nomor'],
                 'sub_nomor' => $data['subnomor'] == '' ? null : $data['subnomor'],
                 'tanggal_nomor' => $data['tanggal_nomor'],
                 'jenis' => Constants::JENIS_NOMOR_SURAT_TUGAS,
                 'tahun' => $data['tanggal_nomor']->year,
-            ]);
+                'status' => Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+                'sumber' => 'MANUAL',
+            ] + $context);
+            $surat_tugas->nomor_formatted = $surat_tugas->display_nomor;
+            $surat_tugas->save();
             $this->surat_tugas_id = $surat_tugas->id;
 
             return $this->save();
         }
-        $this->surat_tugas_id = NomorSurat::generateNomorSuratTugas(Carbon::parse($this->tgl_pengajuan_tugas))->id;
+        $this->surat_tugas_id = NomorSurat::generateNomorSuratTugas(Carbon::parse($this->tgl_pengajuan_tugas), $context)->id;
 
         return $this->save();
     }
@@ -715,7 +727,12 @@ class Penugasan extends Model
 
             return $this->save();
         }
-        $this->surat_perjadin_id = NomorSurat::generateNomorSuratPerjadin(Carbon::parse($this->tgl_pengajuan_tugas))->id;
+        $this->loadMissing('kegiatan');
+        $this->surat_perjadin_id = NomorSurat::generateNomorSuratPerjadin(Carbon::parse($this->tgl_pengajuan_tugas), [
+            'kode_klasifikasi' => 'PL.300',
+            'perihal' => $this->kegiatan?->nama ? "SPD: {$this->kegiatan->nama}" : 'Surat Perjalanan Dinas',
+            'kegiatan_manmit_id' => $this->kegiatan?->kegiatan_manmit_id,
+        ])->id;
 
         return $this->save();
     }
