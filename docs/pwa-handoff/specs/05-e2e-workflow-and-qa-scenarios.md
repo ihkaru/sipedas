@@ -151,7 +151,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
   3. `[QA] Pemeriksaan Lapangan Angkutan Laut Simoppel 2026 (Non-SPPD)` (`NON_SPPD`, level Nama Tempat)
   4. `[QA] Pendataan Survei Khusus Lembaga Non Profit (SKLNP) 2026` (SPPD Dalam Kota, periode >1 bulan lalu untuk uji SPTJM & PPK)
 
-### Checklist Skenario `QA-01` s.d. `QA-20`
+### Checklist Skenario `QA-01` s.d. `QA-21`
 
 | Kode | Aktor | Skenario & Endpoint Kunci | Hasil yang Diharapkan |
 | :--- | :--- | :--- | :--- |
@@ -175,5 +175,6 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
 | `QA-18` | Pegawai | Uji PWA di mode **Light**, **Dark**, dan **System** (`colorScheme: 'light' | 'dark'`), termasuk `/kamera`, `/foto-lapangan`, `/penugasan/:id/laporan` | Warna status bar (`<meta name="theme-color">`) & gesture handle bawah menyatu dengan latar `<Navbar>`/`<Toolbar>`; border adaptif (alpha) tidak tampak kasar; `axe-core` 0 pelanggaran kontras; tidak ada jargon teknis (`S3`, `Inbox`, `IndexedDB`, `ETag`) di UI; menu tabbar tidak diduplikasi sebagai tombol statis di Beranda. |
 | `QA-19` | Pegawai | Buka `/penugasan/:id/laporan` → pindah tab → kembali; lalu ubah laporan dari perangkat lain dan simpan ulang di tab lama | Request `GET` kedua mengirim `If-None-Match` dan menerima **`304 Not Modified`** (header `ETag` & `X-Server-Time` terbaca via CORS); saat terjadi perubahan di perangkat lain, server membalas **`412 Precondition Failed`** dan UI menampilkan dialog **Muat Versi Terbaru** (bukan menimpa diam-diam). |
 | `QA-20` | Pegawai | Uji viewport sempit (`320×640` & `360×800`) dengan nama kegiatan BPS panjang + kode ST tanpa spasi, serta cek `<input>`/`<select>`/autofill di mode Light & Dark | Nol horizontal overflow (`scrollWidth <= clientWidth`), flex text memakai `min-width: 0`, badge/tombol `flex-shrink: 0` tidak terpotong atau terwrap per huruf, dan warna latar `<input>`/`<select>`/autofill menyatu mulus dengan permukaan card induk di kedua tema. |
+| `QA-21` | Pegawai | Audit kartu daftar `/jadwal`, `/laporan`, `/foto-lapangan` dan semua badge/banner berwarna di mode Light & Dark | Tidak ada teks enum/underscore mentah bocor (`MENDEKATI_BATAS`, `belum_dibuat`, `STATUS_PENGAJUAN_*`, `PERJALAN_DINAS_*`); tiap kartu memiliki **maks 1 badge status utama** (atribut sekunder di metadata row `·`); seluruh pasangan teks↔latar lolos kontras **WCAG 2.2 >= 4.5:1** (ikon/border kontrol >= 3:1). |
 
 *Catatan Pemeliharaan Staging*: Admin staging dapat mereset seluruh data `[QA]` kapan saja dengan menjalankan ulang `StagingTranslokQaSeeder` di environment staging tanpa memengaruhi data pegawai atau kegiatan lain.

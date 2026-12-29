@@ -68,6 +68,18 @@ Gunakan arsitektur **3-layer semantic token** (`color-scheme: light dark` + CSS 
 }
 ```
 
+### Aturan Kontras Pasangan Foreground ↔ Background (WCAG 2.2 + APCA)
+- **Wajib uji kedua mode secara terpisah** — pasangan warna yang lolos di mode terang sering gagal di mode gelap (mis. teks putih di atas kuning pucat, teks abu gelap di atas badge biru gelap, atau label muted yang tenggelam).
+- **Ambang wajib:**
+  - Teks normal (`<18px`): **WCAG 2.2 >= 4.5:1** (target persepsi modern **APCA `Lc >= 60–75`** sesuai ukuran/polaritas).
+  - Teks besar (`>=18px` bold / `>=24px`) & komponen non-teks (border input, ikon aksi, focus ring): **WCAG 2.2 >= 3:1**.
+- **Gunakan pasangan token (`*-bg` selalu dipasangkan dengan `*-fg` pasangannya)** — jangan pernah mencampur `--tone-warn-bg` dengan `color: white` atau `--text-muted` sembarangan.
+- **Larangan keras:**
+  - Jangan gunakan `filter: invert(1)` atau membalik hex secara naif (warna status jadi rusak).
+  - Jangan gunakan `#000000` murni untuk kanvas dark mode (picu *halation* / silau).
+  - Jangan gunakan aksen neon/saturasi tinggi di dark mode — turunkan saturasi & naikkan lightness-nya agar nyaman dibaca.
+  - Uji seluruh state interaktif (`default`, `hover/pressed`, `focus`, `disabled`).
+
 ### Aturan Kunci Button, Card & Border (Anti-Jelek saat Pindah Light ↔ Dark)
 - **Jangan pakai `border: 1px solid #E2E8F0` / `border-gray-200` statis** — saat mode gelap aktif, garis abu terang itu terlihat seperti "bingkai neon" kasar. Gunakan `--border-subtle` berbasis **alpha (`rgba`)**, atau card **tanpa border** yang dibedakan lewat elevasi luminance (`--surface-card` di atas `--surface-canvas`).
 - **Tombol sekunder/outline:** pakai `--border-control` (kontras >= **3:1** terhadap latar di kedua mode) dan teks `--text-primary` / `--f7-theme-color`.
@@ -202,15 +214,64 @@ Untuk menjaga kualitas UI/UX secara otomatis di CI / sebelum rilis (tanpa mengan
 | Lapisan Gate | Tool Deterministik | Apa yang Dicek Otomatis |
 | :--- | :--- | :--- |
 | **1. Token, Border & Input CSS** | `stylelint` (`color-no-hex`, `declaration-property-value-disallowed-list`) | Tolak hex mentah (`#e2e8f0`, `#fff`, `#000`), `background: white` pada input, & border solid statis di file komponen `src/pages/**` dan `src/components/**`; wajib pakai `var(--...)` semantic token. |
-| **2. Copy / Anti-Jargon UI** | Script AST/ripgrep di CI | Blokir kata teknis terlarang (`S3`, `RustFS`, `IndexedDB`, `Inbox`, `ETag`, `client_uuid`, `412`) di teks tampilan Svelte (`.svelte`, di luar komentar/kode API). |
-| **3. Kontras & Visual Dual-Mode** | `Playwright` + `@axe-core/playwright` | Jalankan rute utama (`/`, `/jadwal`, `/laporan`, `/profil`, `/kamera`, `/foto-lapangan`, `/penugasan/:id/laporan`) dengan `colorScheme: 'light'` **dan** `colorScheme: 'dark'`; pastikan `violations === []` (WCAG AA >= 4.5:1 teks, >= 3:1 border kontrol) + cek background `<input>` serasi dengan permukaan card induk + simpan screenshot untuk inspeksi. |
+| **2. Copy, Anti-Jargon & Anti-Enum Underscore** | Script AST/ripgrep + TypeScript `Record<Enum, Meta>` | Blokir kata teknis terlarang (`S3`, `RustFS`, `IndexedDB`, `Inbox`, `ETag`, `client_uuid`, `412`) di teks tampilan `.svelte`; verifikasi tidak ada enum mentah ber-underscore (`MENDEKATI_BATAS`, `STATUS_PENGAJUAN_`, `PERJALAN_DINAS_`, `belum_dibuat`) yang dirender langsung. |
+| **3. Kontras & Visual Dual-Mode (WCAG 2.2)** | `Playwright` + `@axe-core/playwright` | Jalankan rute utama (`/`, `/jadwal`, `/laporan`, `/profil`, `/kamera`, `/foto-lapangan`, `/penugasan/:id/laporan`) dengan `colorScheme: 'light'` **dan** `colorScheme: 'dark'`; pastikan `violations === []` (WCAG AA >= 4.5:1 teks, >= 3:1 border/ikon kontrol, plus sanity-check APCA bila diaktifkan) + cek background `<input>` serasi dengan permukaan card induk + simpan screenshot untuk inspeksi. |
 | **4. Layout Overflow & Stress-Test Teks Panjang** | Assertion Playwright (`viewport: 360×800` & `320×640`) | Injeksi nama kegiatan & nomor ST panjang tanpa spasi, lalu pastikan `document.documentElement.scrollWidth <= window.innerWidth` (nol horizontal overflow) dan badge/tombol tidak terpotong atau menumpuk vertikal. |
 | **5. Seam Status Bar Check** | Assertion Playwright | Verifikasi `<meta name="viewport">` memuat `viewport-fit=cover`, `<meta name="theme-color">` selalu sama dengan `getComputedStyle(navbar).backgroundColor` pada mode `light` maupun `dark`, dan `paddingBottom` tabbar menghormati safe-area. |
 | **6. SWR / Offline Check** | Assertion Playwright | Buka `/penugasan/:id/laporan` → navigasi keluar → kembali; verifikasi request kedua mengirim `If-None-Match` dan menerima `304`, serta tidak me-render spinner layar penuh bila cache sudah tersedia. |
 
 ---
 
-## 6. Kamus Bahasa Sederhana (Hapus Jargon Teknis dari UI)
+## 6. Anti-"Badge Soup" pada Kartu Mobile (Batas & Alternatif Desain)
+
+Menumpuk 4–6 badge/pill dalam 1 kartu mobile merusak fokus mata dan membuat pengguna lambat memindai daftar.
+
+### Aturan Wajib Kartu Daftar Mobile
+1. **Batas keras: maks 1 badge status utama per kartu** (yang paling menentukan tindakan user saat ini, mis. `Terlambat` / `Mendekati Batas` / `Menunggu PPK`).
+2. **Ganti badge sekunder menjadi Metadata Row teks bersih** dipisah titik tengah (`·`) dengan warna `--text-secondary`:
+   - ❌ **Badge Soup:** `[Perjalanan Dalam Kota]` `[ST Bersama · 4 org]` `[Disetujui]` `[Draft]` `[Mendekati Batas]`
+   - ✅ **Bersih & Cepat Dipindai:**
+     - Baris 1 (Judul + 1 Badge): **`Survei IMK 2026 — Uji Lapangan`** &nbsp;&nbsp; `[Mendekati Batas]`
+     - Baris 2 (Metadata teks): `Dalam Kota · ST Bersama (4 org) · 10–12 Des 2026`
+     - Baris 3 (Tersier): `Kec. Segedong · Draf tersimpan`
+3. **Alternatif lain pengganti badge berlebih:**
+   - **Aksen border kiri kartu (`3px solid`)** untuk menandai urgensi/status (tanpa menambah pill baru).
+   - **Primary + Overflow (`+2`)** bila memang ada banyak label tag di halaman detail.
+   - **Progressive Disclosure:** pindahkan informasi teknis/sekunder (nomor SPD, sumber koordinat, status disposisi detail) ke halaman detail atau `<Sheet>`, bukan dipajang semua di kartu daftar.
+   - **Uji Redundansi & Uji Aksi:** jangan taruh badge `[Perjadin]` di setiap kartu halaman yang memang sudah berisi daftar Perjadin; tanyakan *"apakah badge ini mengubah aksi user sekarang?"* Jika tidak, hapus atau jadikan teks kecil.
+
+---
+
+## 7. Larangan Teks Underscore / Enum Mentah (Exhaustive Label Mapping)
+
+**Jangan pernah merender nilai enum API mentah** (seperti `MENDEKATI_BATAS`, `STATUS_PENGAJUAN_DISETUJUI`, `PERJALAN_DINAS_DALAM_KOTA`, `belum_dibuat`) langsung ke UI. Gunakan **dictionary TypeScript `Record<UnionType, LabelMeta>`** yang bersifat *exhaustive* (build gagal bila backend menambah status baru belum dipetakan) + fungsi fallback aman yang mengganti `_` dengan spasi.
+
+```ts
+// src/lib/status-labels.ts — gunakan `as const` union + Record (tanpa TS enum)
+export function formatFallbackLabel(raw: string): string {
+  return raw
+    .replace(/^(STATUS_PENGAJUAN_|LEVEL_PENUGASAN_|TRANSPORTASI_)/, '')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+```
+
+### Peta Label Resmi dari `contracts/openapi.yaml`
+
+| Field / Enum API | Nilai Mentah (DILARANG di UI) | Label Manusia di UI |
+| :--- | :--- | :--- |
+| `status_tenggat` | `AMAN` / `MENDEKATI_BATAS` / `TERLAMBAT` / `SELESAI_DIAJUKAN` | `Aman` / `Mendekati Batas` / `Terlambat` / `Sudah Diajukan` |
+| `status_dispensasi` | `NONE` / `MENUNGGU_PPK` / `DISETUJUI` / `DITOLAK` | *(sembunyikan)* / `Menunggu PPK` / `Disetujui PPK` / `Ditolak PPK` |
+| `status_pengajuan` | `STATUS_PENGAJUAN_DIKIRIM` / `PERLU_REVISI` / `DISETUJUI` / `DICETAK` / `DIKUMPULKAN` / `DICAIRKAN` / `DIBATALKAN` / `DITOLAK` | `Diajukan` / `Perlu Revisi` / `Disetujui` / `Dicetak` / `Dikumpulkan` / `Cair` / `Dibatalkan` / `Ditolak` |
+| `status_laporan` | `belum_dibuat` / `draft` / `selesai` | `Belum Dibuat` / `Draf` / `Selesai` |
+| `jenis_surat_tugas` | `NON_SPPD` / `PERJALAN_DINAS_DALAM_KOTA` / `PERJALANAN_DINAS_LUAR_KOTA` / `PERJALANAN_DINAS_PAKET_MEETING` | `Non-SPPD` / `Dalam Kota` / `Luar Kota` / `Paket Meeting` |
+| `field_photos.status` | `UNLINKED` / `LINKED` / `ARCHIVED` | `Belum Tertaut` / `Sudah Tertaut` / `Diarsipkan` |
+| `coord_source` / `time_source` | `GPS_DEVICE` / `DEVICE_CLOCK` / `EXIF` / `MANUAL_ADJUSTED` | `GPS Perangkat` / `Jam Perangkat` / `Dari Foto` / `Disesuaikan Manual` |
+
+---
+
+## 8. Kamus Bahasa Sederhana (Hapus Jargon Teknis dari UI)
 
 **Prinsip:** pengguna lapangan adalah pegawai/mitra statistik BPS, bukan engineer backend. Tulis apa yang mereka rasakan & lakukan.
 
@@ -227,7 +288,7 @@ Untuk menjaga kualitas UI/UX secara otomatis di CI / sebelum rilis (tanpa mengan
 
 ---
 
-## 7. Prinsip Anti-Duplikasi Navigasi (Bottom Tabbar vs Beranda)
+## 9. Prinsip Anti-Duplikasi Navigasi (Bottom Tabbar vs Beranda)
 
 1. **Satu Tujuan Utama = Satu Pintu Navigasi Permanen:** keempat menu utama (**`Beranda`**, **`Jadwal`**, **`Laporan`**, **`Profil`**) **hanya** hidup di `<Toolbar tabbar icons bottom>`.
    - **Jangan** taruh tombol logo/link `"Beranda"`, `"Buka Jadwal"`, `"Lihat Profil"`, atau tombol peluncur duplikat di `<Navbar>` atas maupun di deretan kartu cepat statis Beranda.

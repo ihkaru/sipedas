@@ -31,8 +31,8 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 
 | Komponen | Implementasi `framework7-svelte` & Standar |
 |:---|:---|
-| `StatusBadge` | `<Badge>` pill untuk `status_tenggat` (`AMAN`, `MENDEKATI_BATAS`, `TERLAMBAT`, `SELESAI_DIAJUKAN`) dan `status_pengajuan` (`DIKIRIM`, `DISETUJUI`, `DIKUMPULKAN`, dll.). |
-| `GroupBadge` | `<Chip>` sekunder ringkas (`ST Bersama · N org`) saat `is_surat_tugas_bersama === true`, dengan `<Icon f7="person_2_fill" size="14px" />`. |
+| `StatusBadge` | `<Badge>` pill (maks **1 badge status utama per kartu**) yang selalu dipetakan via `Record<Enum, StatusMeta>` — **dilarang** menampilkan teks underscore mentah seperti `MENDEKATI_BATAS`, `MENUNGGU_PPK`, atau `belum_dibuat`. Info sekunder taruh di metadata row teks (`·`). |
+| `GroupBadge` | Teks metadata inline (`ST Bersama · N org`) pada kartu daftar agar bebas *badge soup*; boleh memakai `<Chip>` ringkas hanya di halaman detail. |
 | `StepProgressBar` | `<Progressbar>` + label langkah ringkas untuk progres jadwal (`Dijadwalkan → Disetujui → Visum Dicap* → Dikumpulkan`) dan form laporan (`1. Foto GPS → 2. Isi Laporan → 3. Pencairan`). |
 | `FilterChipRow` | Deretan `<Chip>` / `<Segmented>` di `<Subnavbar>` atau baris horizontal (`overflow-x: auto; white-space: nowrap`) untuk filter di `/jadwal` dan `/laporan` (`Perlu Dikerjakan`, `Semua Perjadin`, `Tampilkan Non-SPPD`). |
 | `StickyActionBar` | `<Toolbar bottom>` di dalam `<Page>` untuk aksi form panjang (`/penugasan/:id/laporan`). |
