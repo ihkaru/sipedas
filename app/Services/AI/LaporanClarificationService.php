@@ -47,9 +47,9 @@ class LaporanClarificationService
             return $raw;
         }
 
-        $configured = strtolower(trim((string) config('services.ai.clarification_mode', self::MODE_AUTO)));
+        $configured = strtolower(trim((string) config('services.ai.clarification_mode', self::MODE_OFF)));
 
-        return in_array($configured, self::VALID_MODES, true) ? $configured : self::MODE_AUTO;
+        return in_array($configured, self::VALID_MODES, true) ? $configured : self::MODE_OFF;
     }
 
     public function resolveMaxRounds(): int

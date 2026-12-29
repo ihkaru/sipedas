@@ -25,7 +25,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => ['Content-Disposition', 'X-Request-Id'],
+    'exposed_headers' => ['Content-Disposition', 'X-Request-Id', 'X-Server-Time', 'ETag', 'Last-Modified'],
 
     'max_age' => 3600,
 

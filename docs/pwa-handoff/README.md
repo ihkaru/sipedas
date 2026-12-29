@@ -59,7 +59,8 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 | [specs/02-ui-design-system.md](specs/02-ui-design-system.md) | Pedoman visual *outdoor-friendly*, pemetaan komponen `framework7-svelte`, CSS vars, kompresi foto, & microcopy Indonesia. |
 | [specs/03-environment-and-coolify.md](specs/03-environment-and-coolify.md) | Konfigurasi `.env`, `vite.config.ts` Svelte + `vite-plugin-pwa`, `Dockerfile` + `nginx.conf`, dan deploy `dokterv.dvlpid.my.id` di Coolify. |
 | [specs/04-implementation-checklist.md](specs/04-implementation-checklist.md) | Rencana milestone `M0`–`M5` lengkap dengan prompt siap-tempel untuk AGY CLI dan kriteria uji. |
-| [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 2 pintu masuk × 4 fase, matriks jenis ST, peta reminder Event ST & `T1`–`T9` (PWA + fallback Desktop), & skenario `QA-01`–`QA-12`. |
+| [specs/05-e2e-workflow-and-qa-scenarios.md](specs/05-e2e-workflow-and-qa-scenarios.md) | Diagram alur end-to-end 2 pintu masuk × 4 fase, matriks jenis ST, peta reminder Event ST & `T1`–`T9` (PWA + fallback Desktop), & skenario `QA-01`–`QA-19`. |
+| [specs/06-ui-theme-caching-and-copy-standards.md](specs/06-ui-theme-caching-and-copy-standards.md) | Standar SWR / `ETag` / `304` / `412` / `?since=`, tema `light`/`dark`/`system` & border adaptif, edge-to-edge safe-area & `theme-color`, gate deterministik CI (`stylelint`, `axe-core`, Playwright), kamus anti-jargon (`S3`/`Inbox`), & anti-duplikasi tabbar. |
 
 ---
 

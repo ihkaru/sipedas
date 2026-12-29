@@ -485,6 +485,7 @@ class LaporanPerjadinApiTest extends TestCase
 
         $coarsePayload = [
             'use_ai' => true,
+            'clarification_mode' => 'auto',
             'tanggal_laporan' => '2026-11-10',
             'tabel_kegiatan' => [
                 [
@@ -494,6 +495,17 @@ class LaporanPerjadinApiTest extends TestCase
                 ],
             ],
         ];
+
+        // 0. Legacy PWA (tanpa clarification_mode) tetap langsung diproses AI tanpa tertahan
+        $legacyRes = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin/check", [
+            'use_ai' => true,
+            'tanggal_laporan' => '2026-11-10',
+            'tabel_kegiatan' => $coarsePayload['tabel_kegiatan'],
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('data.clarification.mode', 'off')
+            ->assertJsonPath('data.clarification.status', 'proceed');
+        $this->assertNotNull($legacyRes->json('data.clarification'));
 
         // 1. Dry-run check preview melaporkan needs_clarification tanpa menyimpan DB
         $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin/check", $coarsePayload, $headers)

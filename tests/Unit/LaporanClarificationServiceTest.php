@@ -19,6 +19,31 @@ class LaporanClarificationServiceTest extends TestCase
         $this->service = new LaporanClarificationService;
     }
 
+    public function test_omitted_mode_defaults_to_off_for_legacy_pwa_compatibility(): void
+    {
+        Config::set('services.ai.clarification_mode', 'off');
+        $identitas = [
+            'jenis_surat_tugas' => 'PERJALANAN_DINAS_LUAR_KOTA',
+            'tgl_mulai_tugas' => '2026-12-10',
+            'tgl_akhir_tugas' => '2026-12-10',
+        ];
+        $isi = ['mode_laporan' => 'harian'];
+        $hasil = [
+            'daerah_dikunjungi' => 'Kota Pontianak',
+            'tabel_kegiatan' => [
+                [
+                    'tanggal' => '2026-12-10',
+                    'waktu' => '07:00-18:00',
+                    'uraian_kegiatan' => 'Rapat koordinasi teknis luar daerah.',
+                ],
+            ],
+        ];
+
+        $result = $this->service->evaluate($identitas, $isi, $hasil);
+        $this->assertSame('off', $result['mode']);
+        $this->assertSame('proceed', $result['status']);
+    }
+
     public function test_out_of_district_coarse_time_block_triggers_single_round_clarification(): void
     {
         $identitas = [

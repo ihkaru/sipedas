@@ -1,0 +1,237 @@
+# Standar Tema Dark/Light, Edge-to-Edge, SWR Caching & Bahasa UI (`dokterv.dvlpid.my.id`)
+
+Dokumen ini menetapkan standar teknis & UX wajib untuk tim frontend PWA **Dokter V Mobile Companion** (`Framework7 v9 + Svelte 5 + Vite + TypeScript + vite-plugin-pwa`) berdasarkan praktik terbaik 2026 dan kapabilitas aktual REST API `/api/pwa/*`.
+
+---
+
+## 1. Pola Minim Reload & Pembaruan Data Transparan (SWR + API Kita)
+
+Backend `/api/pwa/*` (lihat `openapi.yaml v1.2.0` dan `PwaApiHeadersMiddleware`) sudah menyediakan seluruh primitif HTTP standar:
+
+| Mekanisme | Status Backend Saat Ini | Peran di PWA |
+| :--- | :--- | :--- |
+| **Strong `ETag` + `If-None-Match` → `304 Not Modified`** | **Aktif di semua `GET /api/pwa/*`** (termasuk `version_etag` semantik pada detail laporan). | Saat pindah tab, tampilkan cache dulu lalu kirim `If-None-Match`. Jika `304`, **nol re-parse JSON & nol re-render**. |
+| **`Cache-Control: private, no-cache` + `Vary: Authorization`** | **Aktif otomatis** (tidak menimpa `private, max-age=3600` pada signed media preview). | Browser/SW boleh menyimpan respons lokal secara privat per-user, namun wajib revalidasi `ETag`. |
+| **Delta / Incremental Sync (`?since=<ISO-8601>`)** | **Aktif** di `/api/pwa/penugasan`, `/api/pwa/jadwal-translok`, `/api/pwa/field-photos`. | Tarik hanya baris yang `updated_at >= last_synced_at` lalu merge ke store/IndexedDB. |
+| **CORS `exposed_headers`** | **Diekspos**: `ETag`, `Last-Modified`, `X-Server-Time`, `X-Request-Id`, `Content-Disposition`. | Pastikan klien membaca `res.headers.get('ETag')` dan `res.headers.get('X-Server-Time')`. |
+| **Optimistic Concurrency (`If-Match` → `412`)** | **Aktif** di `PUT/POST /api/pwa/penugasan/{id}/laporan` (`current_updated_at` + `ETag`). | Cegah overwrite diam-diam saat laporan diedit dari dua tab/perangkat. |
+
+### Aturan UX Saat Data Baru Tiba (Jangan Ubah Layar Diam-Diam)
+1. **Navigasi Instan (*Stale-While-Revalidate*):** simpan cache per-endpoint di memory + IndexedDB (Svelte store / TanStack Query). Saat user kembali ke tab yang pernah dibuka, **langsung tampilkan data terakhir** — hindari full-page skeleton/spinner yang bikin layar melompat.
+2. **Indikator Revalidasi Halus (Non-Blocking):** selama background fetch berjalan, tampilkan bar/chip tipis `"Menyinkronkan…"` atau timestamp `"Diperbarui 2 mnt lalu"` (mengacu `X-Server-Time`).
+3. **Deferred Swap / Banner *"Data Baru Tersedia"* pada Form/Detail Aktif:**
+   - Pada **daftar pasif** yang sedang tidak difokuskan user → boleh merge item yang berubah + sorotan warna halus 1–2 detik + badge `"Diperbarui"`.
+   - Pada **form yang sedang diedit** (mis. `Isi Laporan`) atau detail yang sedang dibaca → **jangan pernah menimpa isi form atau menggeser posisi scroll secara diam-diam**. Bandingkan `ETag` respons baru dengan `ETag` yang dirender; jika berbeda, munculkan banner/pill `"Versi terbaru tersedia · Muat Ulang"`.
+4. **Penanganan Konflik `412 Precondition Failed`:** tampilkan dialog jelas `"Laporan sudah diubah di perangkat lain. Muat versi terbaru agar perubahan Anda tidak tertimpa?"` dengan opsi **Muat Versi Terbaru** / **Salin Catatan Saya**.
+5. **Opt-In Klarifikasi AI (`clarification_mode`):** server memakai default **`off`** bila field tidak dikirim (demi kompatibilitas PWA lama). PWA baru **wajib** mengirim `"clarification_mode": "auto"` secara eksplisit saat memakai fitur klarifikasi 1-sesi.
+
+---
+
+## 2. Dark / Light / System Mode & Komponen Berbasis Warna
+
+Gunakan arsitektur **3-layer semantic token** (`color-scheme: light dark` + CSS `light-dark()` + class **`.dark`** Framework7 v9 / `autoDarkTheme: true`). **Komponen UI dilarang memakai hex mentah** — hanya bind ke semantic token.
+
+> *Catatan Framework7 v9:* gunakan class **`.dark`** pada `<html>` (dan `autoDarkTheme: true` di init Framework7). Bila ada style lama memakai `.theme-dark`, migrasikan ke `.dark` agar tidak terpecah antara background dan komponen bawaan Framework7.
+
+```css
+:root {
+  color-scheme: light dark;
+
+  /* 1. Permukaan (hindari pure #000000 agar tidak halation/silau) */
+  --surface-canvas: light-dark(#F8FAFC, #0F172A);
+  --surface-card: light-dark(#FFFFFF, #1E293B);
+  --surface-elevated: light-dark(#FFFFFF, #243247); /* naik luminance ~5–8% di dark mode */
+  --surface-bar: light-dark(#FFFFFF, #0F172A);       /* wajib sama dengan theme-color! */
+
+  /* 2. Teks & Border Adaptif (alpha border, bukan abu solid terang!) */
+  --text-primary: light-dark(#0F172A, #F8FAFC);
+  --text-secondary: light-dark(#475569, #CBD5E1);
+  --border-subtle: light-dark(rgba(15, 23, 42, 0.08), rgba(248, 250, 252, 0.12));
+  --border-control: light-dark(rgba(15, 23, 42, 0.24), rgba(248, 250, 252, 0.28)); /* >= 3:1 */
+
+  /* 3. Badge & Banner Semantik (wajib pasang icon/label, bukan warna saja) */
+  --tone-info-bg: light-dark(#EFF6FF, rgba(59, 130, 246, 0.16));
+  --tone-info-fg: light-dark(#1E40AF, #BFDBFE);
+  --tone-info-border: light-dark(#BFDBFE, rgba(96, 165, 250, 0.35));
+
+  --tone-success-bg: light-dark(#ECFDF5, rgba(16, 185, 129, 0.16));
+  --tone-success-fg: light-dark(#065F46, #A7F3D0);
+  --tone-success-border: light-dark(#A7F3D0, rgba(52, 211, 153, 0.35));
+
+  --tone-warn-bg: light-dark(#FFFBEB, rgba(245, 158, 11, 0.16));
+  --tone-warn-fg: light-dark(#92400E, #FDE68A);
+  --tone-warn-border: light-dark(#FDE68A, rgba(251, 191, 36, 0.35));
+
+  --tone-danger-bg: light-dark(#FEF2F2, rgba(239, 68, 68, 0.16));
+  --tone-danger-fg: light-dark(#991B1B, #FECACA);
+  --tone-danger-border: light-dark(#FECACA, rgba(248, 113, 113, 0.35));
+}
+```
+
+### Aturan Kunci Button, Card & Border (Anti-Jelek saat Pindah Light ↔ Dark)
+- **Jangan pakai `border: 1px solid #E2E8F0` / `border-gray-200` statis** — saat mode gelap aktif, garis abu terang itu terlihat seperti "bingkai neon" kasar. Gunakan `--border-subtle` berbasis **alpha (`rgba`)**, atau card **tanpa border** yang dibedakan lewat elevasi luminance (`--surface-card` di atas `--surface-canvas`).
+- **Tombol sekunder/outline:** pakai `--border-control` (kontras >= **3:1** terhadap latar di kedua mode) dan teks `--text-primary` / `--f7-theme-color`.
+- **Banner:** gunakan latar lembut (`--tone-*-bg`), teks tinggi kontras (`--tone-*-fg`, WCAG **>= 4.5:1**), dan garis aksen sisi kiri `3px solid var(--tone-*-border)` alih-alih kotak solid menyala.
+- **Ikon SVG:** selalu gunakan `currentColor` (hindari fill hex permanen).
+- **Anti-FOUC saat boot:** pasang inline script kecil di `<head>` sebelum Svelte mount untuk membaca preferensi tema (`light` / `dark` / `system`) dan memasang class `.dark` + atribut `color-scheme` sebelum paint pertama.
+
+### Konsistensi Warna Input, Select, Textarea & Autofill (Anti-"Kotak Aneh")
+Masalah yang sering terjadi: kotak `<input>`/`<select>`/`<textarea>` tampak putih terang di tengah card gelap, atau abu kusam di tengah card putih — terutama saat browser menyalakan **autofill** atau *user-agent stylesheet* tidak mengikuti mode.
+
+1. **Sinkronkan Hierarki Surface (Base → Card/List → Input):**
+   ```css
+   :root {
+     color-scheme: light;
+     --f7-page-bg-color: #F8FAFC;
+     --f7-card-bg-color: #FFFFFF;
+     --f7-list-bg-color: #FFFFFF;
+     --f7-input-bg-color: transparent;        /* menyatu di dalam list inset */
+     /* atau jika input standalone (boxed): #F1F5F9 di atas card #FFFFFF */
+   }
+
+   html.dark {
+     color-scheme: dark;
+     --f7-page-bg-color: #0F172A;             /* Layer 0: canvas */
+     --f7-card-bg-color: #1E293B;             /* Layer 1: card / list */
+     --f7-list-bg-color: #1E293B;
+     --f7-input-bg-color: #243247;            /* Layer 2: input sedikit lebih terang, BUKAN putih/abu terang */
+   }
+   ```
+   - **Di dalam `<List strong inset>` Framework7:** gunakan struktur standar `<ListItem>` / `<ListInput>` (`item-content item-input` → `item-input-wrap`) dengan input **`transparent`** agar otomatis menyatu dengan permukaan card/list tanpa kotak ganda.
+   - **Input berdiri sendiri (*boxed* / searchbar):** naikkan luminance tipis ~5–8% dari permukaan card (`--surface-input`), **jangan** pernah memakai `background: #fff` atau `bg-gray-100` hardcoded.
+2. **Wajib Override Autofill Browser (Chrome/Safari):**
+   ```css
+   input:-webkit-autofill,
+   input:-webkit-autofill:hover,
+   input:-webkit-autofill:focus,
+   textarea:-webkit-autofill,
+   select:-webkit-autofill {
+     -webkit-text-fill-color: var(--text-primary) !important;
+     -webkit-box-shadow: 0 0 0 1000px var(--f7-input-bg-color) inset !important;
+     transition: background-color 5000s ease-in-out 0s;
+   }
+   ```
+   Pastikan `color-scheme: light` / `color-scheme: dark` ikut diset pada `html` agar *datepicker*, *dropdown select*, dan *scrollbar* bawaan OS tidak berkedip putih di mode gelap.
+3. **Placeholder & Fokus Input:** teks placeholder wajib punya kontras layak di kedua mode (`--text-secondary`), dan border kontrol fokus memakai `--f7-theme-color` / kontras >= **3:1**.
+
+---
+
+## 3. Ketahanan Layout terhadap Teks Panjang (Anti-Wrap Aneh & Overflow)
+
+Nama kegiatan BPS, nama pegawai bergelar panjang, dan badge status sering memiliki panjang tak terduga. Pada Flexbox mobile, item default memiliki `min-width: auto` sehingga menolak mengecil dan mendorong badge/tombol keluar layar atau memecah teks per huruf secara buruk.
+
+### Resep CSS Wajib untuk Baris Flex Mobile
+```css
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+/* 1. Wajib pada child teks fleksibel agar boleh menyusut */
+.row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 2. Lindungi ikon, badge status, dan tombol aksi agar tidak ter-squish / terwrap aneh */
+.row-icon,
+.row-badge,
+.row-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 3. Truncation 1 baris (subjudul, nama lokasi, label pendek) */
+.truncate-1 {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 4. Clamp 2 baris (nama kegiatan BPS panjang pada kartu) */
+.truncate-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere; /* aman untuk kode/nomor ST panjang tanpa spasi */
+  min-width: 0;
+}
+```
+- **Chip / filter horizontal:** gunakan `overflow-x: auto; flex-wrap: nowrap; white-space: nowrap;` pada deretan filter agar chip tidak bertumpuk 3 baris memenuhi layar.
+- **Teks angka & tanggal:** gunakan `font-variant-numeric: tabular-nums;` agar kolom kuota/tenggat sejajar dan tidak menggeser elemen sebelah saat angka berubah.
+- **Aturan ruang tombol di kartu sempit (`320px–360px`):** bila kartu memiliki judul panjang + badge + 2 tombol, **tumpuk metadata dan tombol di baris bawah terpisah** (`flex-direction: column`), bukan dipaksa 1 baris horizontal.
+
+---
+
+## 4. Edge-to-Edge Safe Area, Status Bar & Gesture Handle
+
+Untuk menghilangkan celah warna yang "terputus" di belakang jam/status bar HP (atas) maupun gesture pill (bawah) di Android Chrome & iOS Safari:
+
+1. **Viewport wajib `viewport-fit=cover`:**
+   ```html
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+   ```
+2. **Dual `<meta name="theme-color">` + Sinkronisasi Dinamis JS:**
+   ```html
+   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+   <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)">
+   ```
+   - Saat pengguna mengganti tema manual (Light/Dark/System) atau masuk halaman berlatar gelap (mis. `/kamera` `#0B1120`), **helper JS wajib memperbarui `content` tag `theme-color`** agar status bar HP persis sama warnanya dengan piksel teratas `<Navbar>` / header halaman.
+   - Nilai `theme_color` & `background_color` di `manifest.webmanifest` harus cocok dengan warna dasar (`#FFFFFF` / `#0F172A`).
+3. **iOS Safari Standalone:**
+   ```html
+   <meta name="apple-mobile-web-app-capable" content="yes">
+   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+   ```
+   Karena `black-translucent` membuat status bar transparan, `<Navbar>` / container teratas **wajib** diberi `background: var(--surface-bar); padding-top: env(safe-area-inset-top);` sehingga teks status bar kontras di kedua mode.
+4. **Gesture Handle Area (Bawah — Android Edge-to-Edge & iOS Home Indicator):**
+   - `<Toolbar tabbar icons bottom>` dan `<Toolbar bottom>` wajib memiliki `background: var(--surface-bar);` yang melebar **penuh sampai tepi bawah layar** (termasuk di belakang area `env(safe-area-inset-bottom)`), lalu isi tombolnya diberi `padding-bottom: env(safe-area-inset-bottom, 0px);` (bukan `margin-bottom`!).
+   - Hindari menumpuk ruang putih/abu ganda antara konten `<Page>` dan tabbar — gunakan `--f7-toolbar-height` Framework7 dengan `background` satu kesatuan token `--surface-bar`.
+   - Untuk sticky footer dinamis di Android Chrome, manfaatkan fallback `env(safe-area-inset-bottom, 0px)` (serta `env(safe-area-max-inset-bottom)` bila didukung) agar tidak memicu *layout thrashing* saat scroll.
+
+---
+
+## 5. Gate Deteksi Deterministik untuk Stack PWA (`Framework7 Svelte + Vite + Playwright`)
+
+Untuk menjaga kualitas UI/UX secara otomatis di CI / sebelum rilis (tanpa mengandalkan review mata saja):
+
+| Lapisan Gate | Tool Deterministik | Apa yang Dicek Otomatis |
+| :--- | :--- | :--- |
+| **1. Token, Border & Input CSS** | `stylelint` (`color-no-hex`, `declaration-property-value-disallowed-list`) | Tolak hex mentah (`#e2e8f0`, `#fff`, `#000`), `background: white` pada input, & border solid statis di file komponen `src/pages/**` dan `src/components/**`; wajib pakai `var(--...)` semantic token. |
+| **2. Copy / Anti-Jargon UI** | Script AST/ripgrep di CI | Blokir kata teknis terlarang (`S3`, `RustFS`, `IndexedDB`, `Inbox`, `ETag`, `client_uuid`, `412`) di teks tampilan Svelte (`.svelte`, di luar komentar/kode API). |
+| **3. Kontras & Visual Dual-Mode** | `Playwright` + `@axe-core/playwright` | Jalankan rute utama (`/`, `/jadwal`, `/laporan`, `/profil`, `/kamera`, `/foto-lapangan`, `/penugasan/:id/laporan`) dengan `colorScheme: 'light'` **dan** `colorScheme: 'dark'`; pastikan `violations === []` (WCAG AA >= 4.5:1 teks, >= 3:1 border kontrol) + cek background `<input>` serasi dengan permukaan card induk + simpan screenshot untuk inspeksi. |
+| **4. Layout Overflow & Stress-Test Teks Panjang** | Assertion Playwright (`viewport: 360×800` & `320×640`) | Injeksi nama kegiatan & nomor ST panjang tanpa spasi, lalu pastikan `document.documentElement.scrollWidth <= window.innerWidth` (nol horizontal overflow) dan badge/tombol tidak terpotong atau menumpuk vertikal. |
+| **5. Seam Status Bar Check** | Assertion Playwright | Verifikasi `<meta name="viewport">` memuat `viewport-fit=cover`, `<meta name="theme-color">` selalu sama dengan `getComputedStyle(navbar).backgroundColor` pada mode `light` maupun `dark`, dan `paddingBottom` tabbar menghormati safe-area. |
+| **6. SWR / Offline Check** | Assertion Playwright | Buka `/penugasan/:id/laporan` → navigasi keluar → kembali; verifikasi request kedua mengirim `If-None-Match` dan menerima `304`, serta tidak me-render spinner layar penuh bila cache sudah tersedia. |
+
+---
+
+## 6. Kamus Bahasa Sederhana (Hapus Jargon Teknis dari UI)
+
+**Prinsip:** pengguna lapangan adalah pegawai/mitra statistik BPS, bukan engineer backend. Tulis apa yang mereka rasakan & lakukan.
+
+| ❌ Hindari di UI (Jargon Teknis) | ✅ Gunakan di UI (Bahasa Sehari-hari) |
+| :--- | :--- |
+| `S3`, `Tersimpan S3`, `S3 Sync`, `Galeri S3` | **`Tersimpan`**, **`Tersimpan di server`**, **`Galeri Foto`** |
+| `Inbox`, `Inbox Foto` | **`Galeri Foto`**, **`Foto Belum Tertaut`** |
+| `IndexedDB`, `Local Queue`, `Outbox` | **`Tersimpan di perangkat`** / **`Menunggu Sinyal`** |
+| `EXIF`, `Metadata EXIF` | **`Tanggal & lokasi foto`** |
+| `client_uuid`, `Idempotency-Key` | *(sembunyikan sepenuhnya — internal teknis)* |
+| `ETag`, `304`, `412 Precondition Failed` | **`Versi terbaru tersedia · Muat Ulang`** / **`Data sudah diubah di perangkat lain`** |
+| `API`, `Endpoint`, `Payload` | **`Server`** / **`Data laporan`** |
+| `Dashboard` | **`Beranda`** |
+
+---
+
+## 7. Prinsip Anti-Duplikasi Navigasi (Bottom Tabbar vs Beranda)
+
+1. **Satu Tujuan Utama = Satu Pintu Navigasi Permanen:** keempat menu utama (**`Beranda`**, **`Jadwal`**, **`Laporan`**, **`Profil`**) **hanya** hidup di `<Toolbar tabbar icons bottom>`.
+   - **Jangan** taruh tombol logo/link `"Beranda"`, `"Buka Jadwal"`, `"Lihat Profil"`, atau tombol peluncur duplikat di `<Navbar>` atas maupun di deretan kartu cepat statis Beranda.
+2. **Peran Beranda = Tindakan Mendesak Kontekstual (bukan Menu Duplikat):**
+   - Tampilkan kartu di `/` **hanya jika ada aksi nyata** (`count > 0`, mis. `"2 kuota jadwal belum diisi"`, `"3 foto belum dihubungkan ke Surat Tugas"`, `"1 berkas mendekati batas waktu"`). Jika `0`, sembunyikan agar Beranda tetap tenang & cepat dipahami.
+3. **Header Atas (`<Navbar>`) Minimal:** hanya untuk **judul halaman**, tombol **Kembali (`<`)** saat masuk sub-halaman, dan maksimal 1 aksi kontekstual halaman tersebut (bukan duplikat tabbar).
+4. **Gunakan Kata Benda untuk Tab:** `Beranda`, `Jadwal`, `Laporan`, `Profil` (3–5 item, target sentuh >= `44×44px`, status aktif terkunci jelas).

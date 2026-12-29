@@ -6,18 +6,21 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 
 ## 1. Karakter Visual (*Calm Government-Modern*)
 
-- **Tema Utama**: BPS Teal (`#0D9488`) dengan `theme="auto"` (Material di Android, iOS di iPhone/iPad), latar terang netral (`#F8FAFC`), dan `<Card>` putih bersih (`#FFFFFF`) agar **kontras tetap terbaca jelas di bawah sinar matahari lapangan**.
-- **Hindari kepadatan berlebih**: maksimum 2 tombol aksi per kartu; aksi sekunder (seperti *Batalkan Jadwal* atau *Reschedule*) taruh di halaman detail, `<Sheet>`, atau `<Actions>` konfirmasi.
-- **Dukung `safe-area-inset-bottom`**: komponen `<Toolbar>` Framework7 otomatis menangani ruang aman iOS home indicator / Android gesture bar.
+- **Tema Utama**: BPS Teal (`#0D9488`) dengan `theme="auto"` (Material di Android, iOS di iPhone/iPad), mendukung penuh **`light` / `dark` / `system` (`color-scheme: light dark`)** melalui semantic CSS token & Framework7 v9 **`.dark`** / `autoDarkTheme: true` (bukan pure `#000000`). Input di dalam `<List>` memakai `transparent`, input *boxed* memakai `--surface-input`, serta override `:-webkit-autofill` agar warna input selalu menyatu dengan latar sekitarnya. Lihat standar lengkap (termasuk aturan `min-width: 0` anti-wrap & overflow) di [06-ui-theme-caching-and-copy-standards.md](06-ui-theme-caching-and-copy-standards.md).
+- **Hindari kepadatan & duplikasi navigasi**: maksimum 2 tombol aksi per kartu; aksi sekunder taruh di halaman detail, `<Sheet>`, atau `<Actions>`. Jangan duplikasi tujuan bottom tabbar (`Beranda`, `Jadwal`, `Laporan`, `Profil`) sebagai tombol peluncur di header atau kartu utama Beranda.
+- **Edge-to-edge & `safe-area-inset-*`**: gunakan `viewport-fit=cover`, dual `<meta name="theme-color" media="(prefers-color-scheme: ...)">` (disinkronkan dinamis lewat JS saat ganti tema/rute), serta warna latar `<Navbar>` / `<Toolbar>` yang menyatu penuh ke area status bar dan gesture handle bawah.
 
 ```css
-/* src/styles/app.css — selaras contracts/design-tokens.json */
+/* src/styles/app.css — selaras contracts/design-tokens.json + light/dark adaptif */
 :root {
+  color-scheme: light dark;
   --f7-theme-color: #0D9488;
   --f7-theme-color-rgb: 13, 148, 136;
   --f7-theme-color-shade: #0F766E;
   --f7-theme-color-tint: #14B8A6;
-  --f7-page-bg-color: #F8FAFC;
+  --f7-page-bg-color: light-dark(#F8FAFC, #0F172A);
+  --surface-card: light-dark(#FFFFFF, #1E293B);
+  --border-subtle: light-dark(rgba(15, 23, 42, 0.10), rgba(248, 250, 252, 0.12));
   --f7-font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
 }
 ```
@@ -38,7 +41,7 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 | `LocationSelector` | `<List strong inset>` + `<ListItem smartSelect>` (atau `<ListInput type="select">`) mengikuti `kegiatan.level_lokasi_pegawai` (`KECAMATAN` sebagai default baru, `DESA_KELURAHAN`, `KABUPATEN_KOTA`, `NAMA_TEMPAT`, atau disembunyikan pada `TANPA_LOKASI`). |
 | `CameraGpsCapture` | `<Button>` / layar `/kamera` dengan `<input type="file" accept="image/*" capture="environment" class="display-none" />`, otomatis panggil Geolocation API + baca EXIF galeri, overlay watermark Canvas, kompres gambar `<1.5 MB`, masukkan ke IndexedDB queue (`client_uuid`), dan pratinjau lewat `<PhotoBrowser>`. |
 | `QuickCameraFab` | `<Fab position="right-bottom">` di atas `<Toolbar tabbar>` pada 4 tab utama (`<Icon f7="camera_fill" />`) — 1 tap ke `/kamera` tanpa memilih ST lebih dulu. |
-| `SyncStatusPill` | `<Chip>` ringkas status upload S3 per foto: `Menunggu Sinyal` (abu/kuning), `Mengunggah...` (`<Preloader>`), `Tersimpan S3` (teal/hijau), `Gagal — Coba Lagi` (merah). |
+| `SyncStatusPill` | `<Chip>` ringkas status unggah per foto (**tanpa istilah `S3`**): `Menunggu Sinyal` (netral/kuning), `Mengunggah...` (`<Preloader>`), `Tersimpan` (teal/hijau), `Gagal — Coba Lagi` (merah). |
 | `ManualOverrideSheet` | `<Sheet>` tersembunyi (hanya terbuka/tertutup lewat utilitas `tapUnlock` **7× ketuk** pada pill GPS/waktu) berisi marker peta / input `lat, lng`, picker `datetime`, tombol reset ke GPS asli, dan indikator halus `Disesuaikan Manual` saat aktif. |
 | `OfflineQueueBanner` | `<Card outline>` non-blocking di `/` dan `/foto-lapangan` bila ada foto mengantre di IndexedDB (`"N foto menunggu sinyal"` + tombol **Kirim Ulang**). |
 | `AppTabbar` | `<Toolbar tabbar icons bottom>` dengan 4 item (`Beranda`, `Jadwal`, `Laporan`, `Profil`), ikon `framework7-icons` + label jelas. |
@@ -75,7 +78,7 @@ Seluruh warna, tipografi, radius, dan ukuran target mengacu pada [design-tokens.
 | ST Bersama (Form Laporan) | *"ST Bersama (N orang) — laporan ini diisi terpisah untuk penugasan Anda pribadi."* |
 | Lokasi `TANPA_LOKASI` | *"Penugasan ini tidak memerlukan tujuan wilayah spesifik."* |
 | Filter Non-SPPD (`/laporan`) | *"Tampilkan Non-SPPD (rapat/Zoom tanpa translok)"* |
-| Foto tersimpan offline | *"Tersimpan di perangkat — otomatis terkirim ke S3 saat sinyal tersedia."* |
-| Foto tersinkron S3 | *"Foto tersimpan di S3. Hubungkan ke Surat Tugas kapan saja di menu Foto Lapangan."* |
+| Foto tersimpan offline | *"Tersimpan di perangkat — otomatis terkirim saat sinyal tersedia."* |
+| Foto tersinkron ke server | *"Foto tersimpan. Hubungkan ke Surat Tugas kapan saja di Galeri Foto."* |
 | 7-Tap Manual Unlock / Lock | *"Mode penyesuaian lokasi & waktu aktif."* / *"Mode penyesuaian ditutup."* |
 | Foto belum terkait di Beranda | *"{N} foto lapangan belum dihubungkan ke Surat Tugas."* |

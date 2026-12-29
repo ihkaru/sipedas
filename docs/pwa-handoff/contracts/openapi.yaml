@@ -1,11 +1,21 @@
 openapi: 3.1.0
 info:
   title: Dokter V PWA Mobile Companion API
-  version: "1.1.0"
+  version: "1.2.0"
   description: >-
     Kontrak resmi REST API PWA (/api/pwa/*) dan handshake SSO SAML (/pwa/sso/*)
     untuk Dokter V Mobile Companion (dokterv.dvlpid.my.id). Token Sanctum ber-ability
     ["pwa"] hanya berlaku pada /api/pwa/* dan ditolak 403 pada /api/v1/*.
+
+    Protokol Caching, Sinkronisasi & Konflik (SWR / Zero-Reload UX):
+    - Seluruh endpoint GET /api/pwa/* (HTTP 200 JSON) otomatis mengirim header `ETag` (strong SHA-1 atau `version_etag` semantik pada detail laporan), `Cache-Control: private, no-cache`, `Vary: Authorization`, `X-Request-Id`, dan `X-Server-Time`.
+    - Klien dapat mengirim `If-None-Match` (mendukung daftar dipisah koma, prefix `W/`, dan wildcard `*`) untuk menerima `304 Not Modified` tanpa payload bila data belum berubah.
+    - Endpoint daftar `GET /api/pwa/penugasan`, `GET /api/pwa/jadwal-translok`, dan `GET /api/pwa/field-photos` mendukung parameter `?since=<ISO-8601>` untuk delta/incremental sync.
+    - Endpoint tulis laporan `PUT/POST /api/pwa/penugasan/{id}/laporan` mendukung `If-Match` dan mengembalikan `412 Precondition Failed` (berisi `current_updated_at` dan header `ETag` terbaru) agar perubahan dari perangkat lain tidak tertimpa diam-diam.
+    - Header respons `ETag`, `Last-Modified`, `X-Server-Time`, `X-Request-Id`, dan `Content-Disposition` diekspos pada `Access-Control-Expose-Headers` sehingga dapat dibaca langsung oleh `fetch()` lintas origin.
+
+    Kompatibilitas PWA Lama (Clarification Opt-In):
+    - `clarification_mode` pada `POST/PUT .../laporan` bersifat **opt-in eksplisit** (default server `"off"` bila field tidak dikirim) agar PWA versi lama yang tidak mengenali `clarification_required` tetap mendapatkan pemolesan AI tanpa perubahan perilaku diam-diam. PWA baru wajib mengirim `"clarification_mode": "auto"` (atau `"strict"`).
 servers:
   - url: https://admin-stg.dvlpid.my.id
     description: Staging (branch feat/translok-perjadin-matrix)
@@ -442,6 +452,10 @@ paths:
         - name: kegiatan_id
           in: query
           schema: { type: string }
+        - name: since
+          in: query
+          description: "Filter delta/incremental sync (ISO-8601). Hanya kembalikan jadwal yang updated_at, penugasan.updated_at, atau laporan.updated_at >= since."
+          schema: { type: string, format: date-time }
         - name: sudah_dikumpulkan
           in: query
           schema: { type: boolean }
@@ -1743,8 +1757,8 @@ components:
     ClarificationModeEnum:
       type: string
       enum: [auto, strict, off]
-      default: auto
-      description: "auto (default): tanya 1 sesi hanya bila terdeteksi rentang waktu lebar (mis. 07:00-18:00 dalam 1 baris luar daerah) atau konteks terlalu tipis; strict: tanya lebih lengkap; off: matikan klarifikasi."
+      default: off
+      description: "Opt-in eksplisit untuk menjaga kompatibilitas PWA lama. off (default bila tidak dikirim / tidak diset AI_CLARIFICATION_MODE): langsung jalankan AI; auto: tanya 1 sesi hanya bila terdeteksi rentang waktu lebar (mis. 07:00-18:00 luar daerah) atau konteks sangat minim (<15 karakter); strict: tanya lebih lengkap (<40 karakter + kendala lapangan)."
 
     ClarificationQuestion:
       type: object

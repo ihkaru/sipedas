@@ -124,6 +124,22 @@ class PwaJadwalTranslokController extends Controller
             $query->whereDate('tanggal', '<=', (string) $request->query('to'));
         }
 
+        if ($request->filled('since')) {
+            try {
+                $since = \Illuminate\Support\Carbon::parse((string) $request->query('since'));
+                $query->where(function (Builder $dq) use ($since): void {
+                    $dq->where('updated_at', '>=', $since)
+                        ->orWhereHas('penugasan', fn (Builder $pq) => $pq->where('updated_at', '>=', $since))
+                        ->orWhereHas('penugasan.laporanPerjadin', fn (Builder $lq) => $lq->where('updated_at', '>=', $since));
+                });
+            } catch (\Throwable) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Parameter since harus berupa tanggal/timestamp ISO-8601 yang valid.',
+                ], 422);
+            }
+        }
+
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
             $query->where(function (Builder $q) use ($search): void {

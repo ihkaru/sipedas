@@ -140,8 +140,8 @@ Floating Action Button (QuickCameraFab — selalu 1 tap di atas tabbar pada 4 ta
 - **Tab `Isi Laporan`**:
   - Mode `Harian` (per tanggal atau hari kerja saja via `workdays_only=true`) atau `Periodik`.
   - **Sticky Action Bar** di bawah layar untuk **Simpan Draf** (`is_draft: true`), **Simpan & Rapikan AI** (`use_ai: true`), serta tautan **Cetak Laporan PDF F4** dan **Cetak ST (`dokumen.surat_tugas.url_cetak_efektif`)**.
-  - **Klarifikasi Selektif 1-Sesi (`Mixed-Initiative` / MCP Form Mode)**:
-    - Default `clarification_mode: "auto"` (opsi lain: `"strict"` atau `"off"`). Bisa dipratinjau di `POST .../check` (`data.clarification`) maupun saat `use_ai: true` (`clarification_required: true`, `clarification`).
+  - **Klarifikasi Selektif 1-Sesi (`Mixed-Initiative` / MCP Form Mode — Opt-In)**:
+    - **Kompatibilitas PWA lama:** Server memakai default **`off`** bila klien *tidak* mengirim `clarification_mode`, sehingga PWA lama tetap berjalan normal. **PWA baru wajib mengirim eksplisit `clarification_mode: "auto"`** (opsi lain: `"strict"` atau `"off"`). Bisa dipratinjau di `POST .../check` (`data.clarification`) maupun saat `use_ai: true` (`clarification_required: true`, `clarification`).
     - Jika server mendeteksi **1 baris rentang jam lebar** (mis. `07:00-18:00` pada perjalanan luar Kab. Mempawah) atau catatan sangat minim (`<15` karakter di mode `auto`, `<40` karakter di mode `strict`), **draf tetap tersimpan aman** (tidak memblokir/tidak hilang) dan PWA menampilkan sheet/kartu **Konfirmasi Singkat (1 dari 1 sesi)** berisi maks 4 pertanyaan terstruktur (`session_breakdown`, `jam_inti_siang`, `output_utama`, serta `kendala_lapangan` khusus `strict`).
     - Dua tombol aksi jelas: **Lanjutkan & Rapikan AI** (mengirim ulang `clarification_round: 1`, `clarification_answers: {...}`, `use_ai: true`) dan **Lewati & Tetap Simpan** (`skip_clarification: true`, `use_ai: true`). Server membatasi **`max_rounds = 1`** agar tidak pernah menanyakan ulang berantai.
     - **Kebijakan Non-Blocking Tanggal Foto**: Jika metadata/EXIF foto (`taken_at`/`tanggal`) berada di luar rentang ST, tampilkan **chip info non-blocking** (`code: "photo_date_mismatch"`, `severity: "info"`, `blocking: false`) di bagian atas tab — **tidak pernah** memblokir penyimpanan, pengiriman AI, atau pengajuan pencairan.
@@ -156,12 +156,12 @@ Floating Action Button (QuickCameraFab — selalu 1 tap di atas tabbar pada 4 ta
 
 ---
 
-### H. `/kamera` (*Foto-First Quick Capture* — Tanpa Pilih ST)
+### H. `/kamera` (*Foto Cepat Lapangan* — Tanpa Pilih ST)
 Prinsip: **buka → jepret → selesai**. Tidak ada dropdown Surat Tugas, tidak ada form wajib.
 
 ```text
 +---------------------------------------+
-| <- Tutup     Foto Cepat    [S3 Sync]  |
+| <- Tutup     Foto Cepat  [Tersimpan]  |
 +---------------------------------------+
 | [       Pratinjau Kamera / Foto     ] |
 | [                                   ] |
@@ -169,13 +169,15 @@ Prinsip: **buka → jepret → selesai**. Tidak ada dropdown Surat Tugas, tidak 
 | [  Lat 0.0663, Long 109.1992 (±8m)  ] |  <- Ketuk pill ini 7x (<=2.5s)
 | [  Sel, 21 Des 2026 • 14:25 WIB     ] |     untuk buka/tutup penyesuaian manual
 +---------------------------------------+
-|  [Galeri (EXIF)]  ( O JEPRET )  [Inbox]|
+|  [Dari Galeri]   ( O JEPRET ) [Galeri]|
 +---------------------------------------+
 ```
+> *Catatan penamaan UI:* **Jangan** tampilkan istilah teknis `S3`, `IndexedDB`, `EXIF`, atau `Inbox` pada layar pengguna — lihat kamus bahasa sederhana di [06-ui-theme-caching-and-copy-standards.md](06-ui-theme-caching-and-copy-standards.md).
+
 - **Default (`Manual Mode` terkunci/tersembunyi)**:
-  - GPS dan jam berjalan otomatis (read-only). Jika sedang memilih gambar dari galeri, baca **EXIF** terlebih dahulu untuk mengisi koordinat & waktu asli.
-  - Setelah jepret, gambar dikompresi (`<1.5 MB`), diberi watermark kontras tinggi (opsional: simpan salinan bersih jika didukung backend), lalu masuk antrean **IndexedDB** dengan `client_uuid` dan langsung diunggah ke `POST /api/pwa/field-photos` bila online.
-  - Tampilkan toast singkat: *"Foto tersimpan & dikirim ke S3"* (atau *"Tersimpan offline — otomatis terkirim saat sinyal kembali"*).
+  - GPS dan jam berjalan otomatis (read-only). Jika memilih gambar dari galeri, baca metadata foto (**EXIF**) di balik layar untuk mengisi koordinat & waktu asli.
+  - Setelah jepret, gambar dikompresi (`<1.5 MB`), diberi watermark kontras tinggi (opsional: simpan salinan bersih jika didukung backend), lalu masuk antrean lokal perangkat (**IndexedDB** secara teknis) dengan `client_uuid` dan langsung diunggah ke `POST /api/pwa/field-photos` bila online.
+  - Tampilkan toast singkat: *"Foto tersimpan di galeri"* (atau *"Tersimpan di perangkat — otomatis terkirim saat sinyal kembali"*).
 - **Hidden Manual Coordinate & Timestamp Override (`7-Tap Toggle`)**:
   - **Cara membuka**: ketuk pill/badge **GPS & Timestamp** sebanyak **`7` kali berturut-turut** (jeda antar ketukan `<= 2.5` detik total). Opsional: getaran haptic singkat + toast halus *"Mode penyesuaian lokasi/waktu aktif"*.
   - **Isi `ManualOverrideSheet`**:
@@ -185,8 +187,8 @@ Prinsip: **buka → jepret → selesai**. Tidak ada dropdown Surat Tugas, tidak 
   - **Cara menutup**: ketuk pill/badge yang sama **`7` kali lagi** (atau otomatis tertutup & reset saat pengguna meninggalkan halaman `/kamera`).
   - **Provenance Audit**: PWA tetap mengirim nilai asli perangkat (`captured_at`, `device_latitude`, `device_longitude`) berdampingan dengan nilai efektif (`effective_taken_at`, `effective_latitude`, `effective_longitude`), `coord_source`, `time_source`, dan `is_manual_override: true`.
 
-### I. `/foto-lapangan` (Inbox Foto S3 & Penghubung ke Surat Tugas)
-Saat pulang ke rumah/kantor, pengguna membuka **Inbox Foto** (dari kartu Beranda `"N Foto Belum Terkait"`, tombol `[Inbox]` di `/kamera`, atau tab Laporan).
+### I. `/foto-lapangan` (Galeri Foto & Penghubung ke Surat Tugas)
+Saat pulang ke rumah/kantor, pengguna membuka **Galeri Foto** (dari kartu tugas mendesak Beranda `"N Foto Belum Terkait"`, tombol `[Galeri]` di `/kamera`, atau tombol aksi di tab Laporan — **jangan** duplikasi ke bottom tabbar dan jangan pakai label `"Inbox"`).
 ```text
 +---------------------------------------+
 | <- Kembali    Foto Lapangan           |
