@@ -10,6 +10,7 @@ use App\Models\JadwalTranslok;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
 use App\Models\User;
+use App\Services\FiscalYearScopeService;
 use App\Services\LaporanPerjadinService;
 use App\Services\PerjadinDeadlineService;
 use App\Services\SuratTugas\TranslokQuotaService;
@@ -18,20 +19,26 @@ use App\Supports\Constants;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class PwaDashboardController extends Controller
 {
     public function index(
         Request $request,
         TranslokScheduleService $scheduleService,
-        PerjadinDeadlineService $deadlineService
+        PerjadinDeadlineService $deadlineService,
+        FiscalYearScopeService $fiscalService
     ): JsonResponse {
         /** @var User $user */
         $user = $request->user();
         $user->loadMissing('pegawai');
         $nip = $user->pegawai?->nip;
 
-        $translokSummary = $scheduleService->getPersonalSummary($nip);
+        $filter = $fiscalService->resolveFilter($request);
+        $tahun = $filter['tahun'];
+        $activeYear = $filter['active_year'];
+
+        $translokSummary = $scheduleService->getPersonalSummary($nip, $tahun);
 
         $laporanSummary = [
             'belum_dibuat' => 0,
@@ -57,6 +64,7 @@ class PwaDashboardController extends Controller
                     ]);
                 });
 
+            $fiscalService->applyPenugasanYearScope($myPenugasans, $tahun, ! $filter['is_archived'] && ! $request->filled('tahun'));
             TranslokQuotaService::applyPerjadinOrTranslokFilter($myPenugasans);
 
             foreach ($myPenugasans->get() as $penugasan) {
@@ -83,7 +91,7 @@ class PwaDashboardController extends Controller
             }
 
             $today = now()->toDateString();
-            $upcomingJadwals = JadwalTranslok::applyActiveFilter(
+            $upcomingJadwalsQuery = JadwalTranslok::applyActiveFilter(
                 JadwalTranslok::query()
                     ->with([
                         'kegiatan',
@@ -96,7 +104,12 @@ class PwaDashboardController extends Controller
                     ->whereHas('alokasiTranslok', fn (Builder $q) => $q->where('nip', $nip))
                     ->orderBy('tanggal', 'asc')
                     ->limit(5)
-            )->get();
+            );
+            // Saat default tahun aktif, jangan sembunyikan jadwal mendatang awal tahun depan (mis. 4 Jan)
+            if ($filter['is_archived'] || $request->filled('tahun')) {
+                $fiscalService->applyJadwalYearScope($upcomingJadwalsQuery, $tahun);
+            }
+            $upcomingJadwals = $upcomingJadwalsQuery->get();
 
             $upcomingPenugasansQuery = Penugasan::query()
                 ->with([
@@ -126,29 +139,71 @@ class PwaDashboardController extends Controller
                 })
                 ->whereDoesntHave('jadwalTransloks', fn (Builder $q) => JadwalTranslok::applyActiveFilter($q));
 
+            if ($filter['is_archived'] || $request->filled('tahun')) {
+                $fiscalService->applyPenugasanYearScope($upcomingPenugasansQuery, $tahun);
+            }
             TranslokQuotaService::applyPerjadinOrTranslokFilter($upcomingPenugasansQuery);
             $upcomingPenugasans = $upcomingPenugasansQuery->orderBy('tgl_mulai_tugas', 'asc')->limit(5)->get();
 
-            $pendingCollectAsPj = JadwalTranslok::applyActiveFilter(
+            $pendingCollectQuery = JadwalTranslok::applyActiveFilter(
                 JadwalTranslok::query()
                     ->where('sudah_dikumpulkan', false)
                     ->whereDate('tanggal', '<=', $today)
                     ->whereHas('kegiatan', fn (Builder $q) => $q->where('pj_kegiatan_id', $nip))
-            )->count();
+            );
+            $fiscalService->applyJadwalYearScope($pendingCollectQuery, $tahun);
+            $pendingCollectAsPj = $pendingCollectQuery->count();
         }
 
-        $pendingDispensasiPpk = LaporanPerjadinService::canApproveDispensasi($user, null)
-            ? LaporanPerjadin::query()->where('status_dispensasi', LaporanPerjadin::DISPENSASI_MENUNGGU_PPK)->count()
-            : 0;
+        $pendingDispensasiPpk = 0;
+        if (LaporanPerjadinService::canApproveDispensasi($user, null)) {
+            $dispQuery = Penugasan::query()
+                ->whereHas('laporanPerjadin', fn (Builder $q) => $q->where('status_dispensasi', LaporanPerjadin::DISPENSASI_MENUNGGU_PPK));
+            $fiscalService->applyPenugasanYearScope($dispQuery, $tahun);
+            $pendingDispensasiPpk = $dispQuery->count();
+        }
 
-        $unlinkedFieldPhotosCount = FieldPhoto::query()
+        $photoQuery = FieldPhoto::query()
             ->ownedBy($user)
-            ->where('status', FieldPhoto::STATUS_UNLINKED)
+            ->where('status', FieldPhoto::STATUS_UNLINKED);
+        $fiscalService->applyFieldPhotoYearScope($photoQuery, $tahun);
+        $unlinkedFieldPhotosCount = $photoQuery->count();
+
+        // Ringkasan arsip tahun sebelumnya (non-destruktif; tidak mencemari KPI tahun aktif)
+        $previousYear = $activeYear - 1;
+        $prevPhotosCount = FieldPhoto::query()
+            ->ownedBy($user)
+            ->where(function (Builder $pq) use ($activeYear): void {
+                $pq->where('status', FieldPhoto::STATUS_ARCHIVED)
+                    ->orWhere('effective_taken_at', '<', Carbon::create($activeYear, 1, 1, 0, 0, 0)->toDateTimeString());
+            })
             ->count();
+
+        $prevPenugasanCount = 0;
+        if (! empty($nip)) {
+            $prevQuery = Penugasan::query()
+                ->where('nip', $nip)
+                ->whereDate('tgl_akhir_tugas', '<', Carbon::create($activeYear, 1, 1)->toDateString());
+            TranslokQuotaService::applyPerjadinOrTranslokFilter($prevQuery);
+            $prevPenugasanCount = $prevQuery->count();
+        }
 
         return response()->json([
             'success' => true,
             'data' => [
+                'fiscal_context' => [
+                    'tahun_aktif' => $activeYear,
+                    'tahun' => $tahun,
+                    'is_archived' => $filter['is_archived'],
+                    'grace_days' => $fiscalService->graceDays(),
+                    'available_years' => $fiscalService->availableYearsForUser($user),
+                ],
+                'archive_summary' => [
+                    'previous_year' => $previousYear,
+                    'archived_penugasan_count' => $prevPenugasanCount,
+                    'archived_photos_count' => $prevPhotosCount,
+                    'has_archived_data' => ($prevPenugasanCount + $prevPhotosCount) > 0,
+                ],
                 'translok_summary' => $translokSummary,
                 'laporan_summary' => $laporanSummary,
                 'field_photos_summary' => [

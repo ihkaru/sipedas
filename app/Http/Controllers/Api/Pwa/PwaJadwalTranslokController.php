@@ -8,6 +8,7 @@ use App\Models\AlokasiTranslok;
 use App\Models\JadwalTranslok;
 use App\Models\Penugasan;
 use App\Models\User;
+use App\Services\FiscalYearScopeService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Services\TranslokReminderService;
 use App\Supports\Constants;
@@ -15,6 +16,7 @@ use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class PwaJadwalTranslokController extends Controller
 {
@@ -116,6 +118,9 @@ class PwaJadwalTranslokController extends Controller
             }
         }
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $filter = $fiscalService->resolveFilter($request);
+
         if ($request->filled('from')) {
             $query->whereDate('tanggal', '>=', (string) $request->query('from'));
         }
@@ -124,9 +129,14 @@ class PwaJadwalTranslokController extends Controller
             $query->whereDate('tanggal', '<=', (string) $request->query('to'));
         }
 
+        // Terapkan filter tahun default hanya bila client tidak menentukan rentang tanggal from/to eksplisit
+        if ($request->filled('tahun') || (! $request->filled('from') && ! $request->filled('to'))) {
+            $fiscalService->applyJadwalYearScope($query, $filter['tahun']);
+        }
+
         if ($request->filled('since')) {
             try {
-                $since = \Illuminate\Support\Carbon::parse((string) $request->query('since'));
+                $since = Carbon::parse((string) $request->query('since'));
                 $query->where(function (Builder $dq) use ($since): void {
                     $dq->where('updated_at', '>=', $since)
                         ->orWhereHas('penugasan', fn (Builder $pq) => $pq->where('updated_at', '>=', $since))
@@ -155,12 +165,12 @@ class PwaJadwalTranslokController extends Controller
         return response()->json([
             'success' => true,
             'data' => PwaJadwalTranslokResource::collection($paginator->items())->resolve($request),
-            'meta' => [
+            'meta' => $fiscalService->buildMeta($filter, $user, [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
-            ],
+            ]),
         ]);
     }
 

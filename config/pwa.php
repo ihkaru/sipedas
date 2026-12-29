@@ -25,4 +25,6 @@ return [
 
     'field_photos_preview_ttl_minutes' => (int) env('PWA_FIELD_PHOTOS_PREVIEW_TTL_MINUTES', 120),
 
+    'fiscal_cutoff_grace_days' => max(0, (int) env('PWA_FISCAL_CUTOFF_GRACE_DAYS', 0)),
+
 ];

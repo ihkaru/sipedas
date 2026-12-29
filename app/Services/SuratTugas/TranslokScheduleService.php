@@ -8,6 +8,7 @@ use App\Models\Kegiatan;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
 use App\Models\User;
+use App\Services\LaporanPerjadinService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
@@ -282,7 +283,7 @@ class TranslokScheduleService
                         return "{$d['kegiatan']} — {$jenisLabel} ({$statusLabel})";
                     }, $detailsByDate[$tgl]);
 
-                    $messages["items.{$idx}.tanggal"] = ["Tanggal {$tgl} bentrok dengan agenda perjadin/translok lain: " . implode('; ', $desc) . ' (tidak boleh dobel translok di tanggal yang sama).'];
+                    $messages["items.{$idx}.tanggal"] = ["Tanggal {$tgl} bentrok dengan agenda perjadin/translok lain: ".implode('; ', $desc).' (tidak boleh dobel translok di tanggal yang sama).'];
                 }
 
                 if (empty($messages)) {
@@ -522,6 +523,7 @@ class TranslokScheduleService
         foreach ($mitraAlokasis as $idx => $alokasi) {
             if (empty($alokasi->id_sobat)) {
                 $skipped++;
+
                 continue;
             }
 
@@ -672,7 +674,7 @@ class TranslokScheduleService
                 ->exists();
 
             if (! $hasRemainingUncollected) {
-                app(\App\Services\LaporanPerjadinService::class)->markSubmittedByCollection($penugasan, $collectedAt);
+                app(LaporanPerjadinService::class)->markSubmittedByCollection($penugasan, $collectedAt);
 
                 if ($penugasan->riwayatPengajuan !== null && in_array($penugasan->riwayatPengajuan->status, [
                     Constants::STATUS_PENGAJUAN_DISETUJUI,
@@ -824,6 +826,7 @@ class TranslokScheduleService
                     'lokasi_tujuan' => $lokasiRows,
                     'transportasi' => $transportasi,
                 ]);
+
                 continue;
             }
 
@@ -988,7 +991,7 @@ class TranslokScheduleService
      *
      * @return array{incomplete_slots: int, incomplete_kegiatan: int, uncollected_overdue: int}
      */
-    public function getPersonalSummary(?string $nip): array
+    public function getPersonalSummary(?string $nip, ?int $tahun = null): array
     {
         if (empty($nip)) {
             return [
@@ -999,15 +1002,31 @@ class TranslokScheduleService
         }
 
         $today = now()->toDateString();
+        $yearStart = $tahun !== null ? Carbon::create($tahun, 1, 1)->toDateString() : null;
+        $yearEnd = $tahun !== null ? Carbon::create($tahun, 12, 31)->toDateString() : null;
+        $isPastYear = $tahun !== null && $tahun < now()->year;
 
-        $alokasis = AlokasiTranslok::query()
+        $alokasis = $isPastYear ? collect() : AlokasiTranslok::query()
             ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
             ->where('nip', $nip)
-            ->whereHas('kegiatan', function (Builder $q) use ($today): void {
+            ->whereHas('kegiatan', function (Builder $q) use ($today, $yearStart, $yearEnd): void {
                 $q->where('has_translok', true)
-                    ->where(function (Builder $dq) use ($today): void {
-                        $dq->whereNull('tgl_akhir_perjadin')
-                            ->orWhereDate('tgl_akhir_perjadin', '>=', $today);
+                    ->where(function (Builder $dq) use ($today, $yearStart, $yearEnd): void {
+                        $dq->where(function (Builder $activeRange) use ($today, $yearEnd): void {
+                            $activeRange->whereNotNull('tgl_akhir_perjadin')
+                                ->whereDate('tgl_akhir_perjadin', '>=', $today);
+                            if ($yearEnd !== null) {
+                                $activeRange->where(function (Builder $s) use ($yearEnd): void {
+                                    $s->whereNull('tgl_awal_perjadin')
+                                        ->orWhereDate('tgl_awal_perjadin', '<=', $yearEnd);
+                                });
+                            }
+                        })->orWhere(function (Builder $nf) use ($yearStart, $yearEnd): void {
+                            $nf->whereNull('tgl_akhir_perjadin');
+                            if ($yearStart !== null && $yearEnd !== null) {
+                                $nf->whereBetween('created_at', ["{$yearStart} 00:00:00", "{$yearEnd} 23:59:59"]);
+                            }
+                        });
                     });
             })
             ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
@@ -1025,12 +1044,16 @@ class TranslokScheduleService
 
         $overdueDays = (int) config('dokter_v.reminders.overdue_start_days', 3);
         $overdueCutoff = now()->copy()->startOfDay()->subDays($overdueDays)->toDateString();
-        $uncollectedOverdue = JadwalTranslok::applyActiveFilter(
+        $uncollectedQuery = JadwalTranslok::applyActiveFilter(
             JadwalTranslok::query()
                 ->where('sudah_dikumpulkan', false)
                 ->whereDate('tanggal', '<=', $overdueCutoff)
                 ->whereHas('alokasiTranslok', fn (Builder $q) => $q->where('nip', $nip))
-        )->count();
+        );
+        if ($yearStart !== null && $yearEnd !== null) {
+            $uncollectedQuery->whereDate('tanggal', '>=', $yearStart)->whereDate('tanggal', '<=', $yearEnd);
+        }
+        $uncollectedOverdue = $uncollectedQuery->count();
 
         return [
             'incomplete_slots' => $incompleteSlots,

@@ -291,10 +291,15 @@ class FieldPhotoService
             ? $this->matchSuggestedPenugasans($photo, $candidatePenugasans)
             : [];
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $fiscalYear = $fiscalService->fiscalYearForDate($photo->effective_taken_at);
+
         return [
             'id' => $photo->id,
             'client_uuid' => $photo->client_uuid,
             'status' => $photo->status,
+            'fiscal_year' => $fiscalYear,
+            'is_archived' => $photo->status === FieldPhoto::STATUS_ARCHIVED || $fiscalService->isArchivedYear($fiscalYear),
             'penugasan_id' => $photo->penugasan_id,
             'storage_disk' => $photo->storage_disk,
             'storage_key' => $photo->storage_key,
@@ -325,7 +330,7 @@ class FieldPhotoService
      *
      * @return Collection<int, Penugasan>
      */
-    public function loadCandidatePenugasansForUser(User $user): Collection
+    public function loadCandidatePenugasansForUser(User $user, ?int $tahun = null): Collection
     {
         $user->loadMissing('pegawai');
         $nip = $user->pegawai?->nip;
@@ -333,12 +338,17 @@ class FieldPhotoService
             return collect();
         }
 
-        return Penugasan::query()
+        $query = Penugasan::query()
             ->with(['kegiatan', 'suratTugas', 'tujuanSuratTugas'])
             ->where('nip', $nip)
             ->orderByDesc('tgl_mulai_tugas')
-            ->limit(60)
-            ->get();
+            ->limit(60);
+
+        if ($tahun !== null) {
+            app(FiscalYearScopeService::class)->applyPenugasanYearScope($query, $tahun);
+        }
+
+        return $query->get();
     }
 
     /**

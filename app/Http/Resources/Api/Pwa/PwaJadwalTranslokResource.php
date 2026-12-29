@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\Pwa;
 
 use App\Models\JadwalTranslok;
 use App\Models\LaporanPerjadin;
+use App\Services\FiscalYearScopeService;
 use App\Services\PerjadinDeadlineService;
 use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
@@ -57,8 +58,13 @@ class PwaJadwalTranslokResource extends JsonResource
         }
         $isBersama = $grupCount > 1;
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $fiscalYear = $fiscalService->fiscalYearForDate($this->tanggal);
+
         return [
             'id' => $this->id,
+            'fiscal_year' => $fiscalYear,
+            'is_archived' => $fiscalService->isArchivedYear($fiscalYear),
             'alokasi_translok_id' => $this->alokasi_translok_id,
             'kegiatan_id' => $this->kegiatan_id,
             'kegiatan_nama' => $kegiatan?->nama,

@@ -214,6 +214,17 @@ paths:
       tags: [Dashboard]
       security: [{ bearerAuth: [] }]
       summary: Ringkasan beranda (kuota, laporan, antrean PPK/PJ, jadwal terdekat)
+      parameters:
+        - name: tahun
+          in: query
+          required: false
+          description: Tahun anggaran yang ditampilkan (default tahun aktif server).
+          schema: { type: integer, example: 2026 }
+        - name: include_archived
+          in: query
+          required: false
+          description: Bila true dan tahun tidak diisi, sertakan data lintas tahun.
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Ringkasan dashboard
@@ -228,6 +239,23 @@ paths:
                     type: object
                     required: [translok_summary, laporan_summary, approval_summary, upcoming_jadwals]
                     properties:
+                      fiscal_context:
+                        type: object
+                        properties:
+                          tahun_aktif: { type: integer }
+                          tahun: { type: ["integer", "null"] }
+                          is_archived: { type: boolean }
+                          grace_days: { type: integer }
+                          available_years:
+                            type: array
+                            items: { type: integer }
+                      archive_summary:
+                        type: object
+                        properties:
+                          previous_year: { type: integer }
+                          archived_penugasan_count: { type: integer }
+                          archived_photos_count: { type: integer }
+                          has_archived_data: { type: boolean }
                       translok_summary:
                         type: object
                         properties:
@@ -1475,6 +1503,12 @@ components:
         last_page: { type: integer }
         per_page: { type: integer }
         total: { type: integer }
+        tahun_aktif: { type: integer }
+        tahun: { type: ["integer", "null"] }
+        is_archived: { type: boolean }
+        available_years:
+          type: array
+          items: { type: integer }
 
     KepatuhanTenggat:
       type: object

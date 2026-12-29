@@ -10,6 +10,7 @@ use App\Models\AlokasiTranslok;
 use App\Models\JadwalTranslok;
 use App\Models\Penugasan;
 use App\Models\User;
+use App\Services\FiscalYearScopeService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Services\TranslokReminderService;
 use App\Supports\Constants;
@@ -17,6 +18,7 @@ use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class PwaAlokasiTranslokController extends Controller
 {
@@ -35,6 +37,12 @@ class PwaAlokasiTranslokController extends Controller
             ], 403);
         }
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $filter = $fiscalService->resolveFilter($request);
+        $tahun = $filter['tahun'];
+        $yearStart = $tahun !== null ? Carbon::create($tahun, 1, 1)->toDateString() : null;
+        $yearEnd = $tahun !== null ? Carbon::create($tahun, 12, 31)->toDateString() : null;
+
         $activeOnly = $request->boolean('active_only', true);
         $onlyIncomplete = $request->boolean('only_incomplete', false);
         $search = trim((string) $request->query('q', ''));
@@ -44,12 +52,39 @@ class PwaAlokasiTranslokController extends Controller
             ->with(['kegiatan.kegiatanManmit', 'pegawai'])
             ->withCount(['jadwalTransloks' => fn (Builder $q) => JadwalTranslok::applyActiveFilter($q)])
             ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
-            ->whereHas('kegiatan', function (Builder $q) use ($activeOnly, $today): void {
+            ->whereHas('kegiatan', function (Builder $q) use ($activeOnly, $today, $yearStart, $yearEnd): void {
                 $q->where('has_translok', true);
                 if ($activeOnly) {
-                    $q->where(function (Builder $dq) use ($today): void {
-                        $dq->whereNull('tgl_akhir_perjadin')
-                            ->orWhereDate('tgl_akhir_perjadin', '>=', $today);
+                    $q->where(function (Builder $dq) use ($today, $yearStart, $yearEnd): void {
+                        $dq->where(function (Builder $activeRange) use ($today, $yearEnd): void {
+                            $activeRange->whereNotNull('tgl_akhir_perjadin')
+                                ->whereDate('tgl_akhir_perjadin', '>=', $today);
+                            if ($yearEnd !== null) {
+                                $activeRange->where(function (Builder $s) use ($yearEnd): void {
+                                    $s->whereNull('tgl_awal_perjadin')
+                                        ->orWhereDate('tgl_awal_perjadin', '<=', $yearEnd);
+                                });
+                            }
+                        })->orWhere(function (Builder $nf) use ($yearStart, $yearEnd): void {
+                            $nf->whereNull('tgl_akhir_perjadin');
+                            if ($yearStart !== null && $yearEnd !== null) {
+                                $nf->whereBetween('created_at', ["{$yearStart} 00:00:00", "{$yearEnd} 23:59:59"]);
+                            }
+                        });
+                    });
+                } elseif ($yearStart !== null && $yearEnd !== null) {
+                    $q->where(function (Builder $dq) use ($yearStart, $yearEnd): void {
+                        $dq->where(function (Builder $range) use ($yearStart, $yearEnd): void {
+                            $range->whereNotNull('tgl_akhir_perjadin')
+                                ->whereDate('tgl_akhir_perjadin', '>=', $yearStart)
+                                ->where(function (Builder $s) use ($yearEnd): void {
+                                    $s->whereNull('tgl_awal_perjadin')
+                                        ->orWhereDate('tgl_awal_perjadin', '<=', $yearEnd);
+                                });
+                        })->orWhere(function (Builder $nf) use ($yearStart, $yearEnd): void {
+                            $nf->whereNull('tgl_akhir_perjadin')
+                                ->whereBetween('created_at', ["{$yearStart} 00:00:00", "{$yearEnd} 23:59:59"]);
+                        });
                     });
                 }
             });
@@ -86,6 +121,7 @@ class PwaAlokasiTranslokController extends Controller
         return response()->json([
             'success' => true,
             'data' => PwaAlokasiTranslokResource::collection($rows)->resolve($request),
+            'meta' => $fiscalService->buildMeta($filter, $user),
         ]);
     }
 

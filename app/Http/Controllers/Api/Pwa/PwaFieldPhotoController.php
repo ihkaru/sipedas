@@ -7,6 +7,7 @@ use App\Models\FieldPhoto;
 use App\Models\Penugasan;
 use App\Models\User;
 use App\Services\FieldPhotoService;
+use App\Services\FiscalYearScopeService;
 use App\Services\LaporanPerjadinService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,12 +31,29 @@ class PwaFieldPhotoController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $filter = $fiscalService->resolveFilter($request);
+        $activeYear = $filter['active_year'];
+        $startOfActiveYear = Carbon::create($activeYear, 1, 1, 0, 0, 0)->toDateTimeString();
+
         $query = FieldPhoto::query()->ownedBy($user);
 
-        if ($request->filled('status')) {
-            $status = strtoupper(trim((string) $request->input('status')));
-            if (in_array($status, [FieldPhoto::STATUS_UNLINKED, FieldPhoto::STATUS_LINKED, FieldPhoto::STATUS_ARCHIVED], true)) {
+        $status = $request->filled('status') ? strtoupper(trim((string) $request->input('status'))) : null;
+        if ($status === FieldPhoto::STATUS_ARCHIVED) {
+            // Arsip dinamis: foto berstatus ARCHIVED atau foto tahun sebelumnya (non-destruktif)
+            $query->where(function ($aq) use ($startOfActiveYear): void {
+                $aq->where('status', FieldPhoto::STATUS_ARCHIVED)
+                    ->orWhere('effective_taken_at', '<', $startOfActiveYear);
+            });
+            if ($request->filled('tahun')) {
+                $fiscalService->applyFieldPhotoYearScope($query, (int) $request->query('tahun'));
+            }
+        } else {
+            if ($status !== null && in_array($status, [FieldPhoto::STATUS_UNLINKED, FieldPhoto::STATUS_LINKED], true)) {
                 $query->where('status', $status);
+            }
+            if (! $filter['include_archived']) {
+                $fiscalService->applyFieldPhotoYearScope($query, $filter['tahun']);
             }
         }
 
@@ -67,7 +85,10 @@ class PwaFieldPhotoController extends Controller
 
         $perPage = min(max((int) $request->input('per_page', 30), 1), 100);
         $paginated = $query->paginate($perPage);
-        $candidates = $this->service->loadCandidatePenugasansForUser($user);
+        $candidateYear = $status === FieldPhoto::STATUS_ARCHIVED
+            ? ($request->filled('tahun') ? (int) $request->query('tahun') : null)
+            : $filter['tahun'];
+        $candidates = $this->service->loadCandidatePenugasansForUser($user, $candidateYear);
 
         $items = collect($paginated->items())
             ->map(fn (FieldPhoto $photo): array => $this->service->serialize($photo, $candidates))
@@ -76,12 +97,12 @@ class PwaFieldPhotoController extends Controller
         return response()->json([
             'success' => true,
             'data' => $items,
-            'meta' => [
+            'meta' => $fiscalService->buildMeta($filter, $user, [
                 'current_page' => $paginated->currentPage(),
                 'last_page' => $paginated->lastPage(),
                 'per_page' => $paginated->perPage(),
                 'total' => $paginated->total(),
-            ],
+            ]),
         ]);
     }
 

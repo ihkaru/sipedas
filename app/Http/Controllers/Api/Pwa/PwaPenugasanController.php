@@ -11,6 +11,7 @@ use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
 use App\Models\User;
 use App\Services\ApiAuditService;
+use App\Services\FiscalYearScopeService;
 use App\Services\LaporanPerjadinService;
 use App\Services\SuratTugas\TranslokQuotaService;
 use App\Services\SuratTugas\TranslokScheduleService;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class PwaPenugasanController extends Controller
@@ -104,8 +106,13 @@ class PwaPenugasanController extends Controller
             $query->where('kegiatan_id', (string) $request->query('kegiatan_id'));
         }
 
-        if ($request->filled('tahun')) {
-            $query->whereYear('tgl_mulai_tugas', (int) $request->query('tahun'));
+        $fiscalService = app(FiscalYearScopeService::class);
+        $filter = $fiscalService->resolveFilter($request);
+        if (! $request->filled('bulan')) {
+            // Saat default tahun aktif tanpa `?tahun=`, ST mendatang awal tahun depan tetap tampil
+            $fiscalService->applyPenugasanYearScope($query, $filter['tahun'], ! $filter['is_archived'] && ! $request->filled('tahun'));
+        } elseif ($request->filled('tahun')) {
+            $fiscalService->applyPenugasanYearScope($query, (int) $request->query('tahun'));
         }
 
         if ($request->filled('bulan')) {
@@ -114,7 +121,7 @@ class PwaPenugasanController extends Controller
 
         if ($request->filled('updated_since')) {
             try {
-                $since = \Illuminate\Support\Carbon::parse((string) $request->query('updated_since'));
+                $since = Carbon::parse((string) $request->query('updated_since'));
                 $query->where(function (Builder $dq) use ($since): void {
                     $dq->where('updated_at', '>=', $since)
                         ->orWhereHas('laporanPerjadin', fn (Builder $lq) => $lq->where('updated_at', '>=', $since));
@@ -144,12 +151,12 @@ class PwaPenugasanController extends Controller
         return response()->json([
             'success' => true,
             'data' => PwaPenugasanResource::collection($paginator->items())->resolve($request),
-            'meta' => [
+            'meta' => $fiscalService->buildMeta($filter, $user, [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
-            ],
+            ]),
         ]);
     }
 
@@ -642,8 +649,11 @@ class PwaPenugasanController extends Controller
             $status = LaporanPerjadin::DISPENSASI_MENUNGGU_PPK;
         }
 
+        $fiscalService = app(FiscalYearScopeService::class);
+        $filter = $fiscalService->resolveFilter($request);
+
         $perPage = min(max((int) $request->query('per_page', 20), 1), 100);
-        $paginator = Penugasan::query()
+        $dispQuery = Penugasan::query()
             ->with([
                 'riwayatPengajuan',
                 'tujuanSuratTugas',
@@ -657,19 +667,20 @@ class PwaPenugasanController extends Controller
                 'laporanPerjadin',
             ])
             ->withCount('satuGrupPengajuan')
-            ->whereHas('laporanPerjadin', fn (Builder $q) => $q->where('status_dispensasi', $status))
-            ->orderByDesc('id')
-            ->paginate($perPage);
+            ->whereHas('laporanPerjadin', fn (Builder $q) => $q->where('status_dispensasi', $status));
+
+        $fiscalService->applyPenugasanYearScope($dispQuery, $filter['tahun']);
+        $paginator = $dispQuery->orderByDesc('id')->paginate($perPage);
 
         return response()->json([
             'success' => true,
             'data' => PwaPenugasanResource::collection($paginator->items())->resolve($request),
-            'meta' => [
+            'meta' => $fiscalService->buildMeta($filter, $user, [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
-            ],
+            ]),
         ]);
     }
 
