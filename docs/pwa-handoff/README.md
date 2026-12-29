@@ -72,7 +72,14 @@ Paket konteks *Spec-Driven Development* (SDD) siap-salin (*drop-in*) untuk memba
 
 ---
 
-## 4. Changelog Delta (Sinkron Fase 008–012 Draft)
+## 4. Changelog Delta (Sinkron Fase 008–013 & Production PWA Polish)
+
+- **Delta Production PWA Polish (Des 2026 — Obsidian Dark, Calendar, Motion, Multi-Year, GPS Map Camera)**:
+  - **Fiscal Year Rollover API (`FiscalYearScopeService`):** query params opsional `?tahun=`, `?include_archived=`, env `PWA_FISCAL_CUTOFF_GRACE_DAYS`, overlap ST lintas tahun, preservasi jadwal mendatang awal tahun depan, `fiscal_context` + `archive_summary` pada dashboard, arsip dinamis `field-photos?status=ARCHIVED`, serta `fiscal_year`/`is_archived` pada resource (`contracts/openapi.yaml` tersinkron).
+  - **Obsidian AMOLED Dark Mode & Framework7 Calendar Fix:** `#000000` / `#08080a` / `#050507`, `manifest.webmanifest` `theme_color: "#000000"`, reset `.toolbar.toolbar-top` & `el.replaceChildren()` pada kalender inline.
+  - **Motion & Universal SWR:** `@number-flow/svelte` dengan replay `page:afterout`/`page:beforein`, `transitions.dev` GPU-composited, SWR + `.dv-sync-indicator` di **100%** halaman data, stabilisasi signed `preview_url` (`photoCache.ts`), & `Tahun Data` global + empty states anti-slop.
+  - **GPS Map Camera:** multi-shot non-blocking + filmstrip + `multiple` gallery import + watermark mini-map satelit **Esri World Imagery** CORS-safe + pin merah + pre-warm & fallback offline.
+  - Rincian lengkap di [specs/06-ui-theme-caching-and-copy-standards.md](specs/06-ui-theme-caching-and-copy-standards.md) Bagian 10–14.
 
 - **Delta *Foto-First* Capture → S3 Inbox → Link ST (*Draft Phase 012*)**:
   - Menambahkan alur lapangan *zero-friction*: **Quick Camera (`/kamera`)** dengan GPS + timestamp otomatis, **IndexedDB offline queue** (`client_uuid` idempoten, aman untuk iOS Safari & jaringan desa), dan unggah ke **S3 RustFS bucket `dokterv`** melalui backend relay (tanpa secret S3 di `VITE_*`).

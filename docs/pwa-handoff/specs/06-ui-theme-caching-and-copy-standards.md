@@ -296,3 +296,59 @@ export function formatFallbackLabel(raw: string): string {
    - Tampilkan kartu di `/` **hanya jika ada aksi nyata** (`count > 0`, mis. `"2 kuota jadwal belum diisi"`, `"3 foto belum dihubungkan ke Surat Tugas"`, `"1 berkas mendekati batas waktu"`). Jika `0`, sembunyikan agar Beranda tetap tenang & cepat dipahami.
 3. **Header Atas (`<Navbar>`) Minimal:** hanya untuk **judul halaman**, tombol **Kembali (`<`)** saat masuk sub-halaman, dan maksimal 1 aksi kontekstual halaman tersebut (bukan duplikat tabbar).
 4. **Gunakan Kata Benda untuk Tab:** `Beranda`, `Jadwal`, `Laporan`, `Profil` (3–5 item, target sentuh >= `44×44px`, status aktif terkunci jelas).
+
+---
+
+## 10. Obsidian AMOLED Dark Mode & Android Gesture Bar (Implementasi Des 2026)
+
+- **Canvas & Permukaan Obsidian:** `html.dark` menggunakan latar utama **`#000000`**, permukaan kartu/kalender/list **`#08080a`**, track searchbar & segmented control **`#050507`**, dan border hairline **`rgba(255, 255, 255, 0.11)`** (hindari abu-abu pudar berlapis seperti `#161618` / `#27272a`).
+- **Kartu Prioritas / To-Do Tenang:** di mode gelap, gunakan permukaan `#08080a` + **hanya aksen garis kiri `3px`** (merah/amber/biru/teal) + tombol monokrom `#141418` — **dilarang** menumpuk blok isi warna-warni & tombol merah/oranye solid berturut-turut.
+- **Segmented & Filter Chips:** unselected `#000000` outline bersih; selected tint 20–24% + border hairline aksen (`Semua` diselaraskan ke **teal**, bukan biru elektrik).
+- **Android WebAPK Gesture Handle:** set `manifest.webmanifest` `theme_color` & `background_color` ke **`#000000`** untuk dark mode. Catatan Chromium Issue `40759522`: WebAPK meng-compile `theme_color` statis ke APK wrapper — perubahan `<meta name="theme-color">` langsung mengubah top bar, tetapi bottom gesture bar baru berubah setelah rebuild WebAPK (~24 jam) atau **uninstall → hapus site data → install ulang**.
+
+---
+
+## 11. Framework7 v9 Inline Calendar Guard
+
+- Framework7 v9 `renderToolbar()` menghasilkan `.toolbar.toolbar-top` (bukan `.toolbar.calendar-header`). Aturan global `.navbar ~ * .toolbar-top` menggeser toolbar bulan/tahun turun ~64px menimpa header hari & baris tanggal `1–6`.
+- **Wajib** override `.calendar-inline-wrap .calendar .toolbar.toolbar-top` (beserta selector `.md .navbar ~ *`) dengan `position: relative !important; top: 0 !important; transform: none !important;` dan reset `--f7-page-toolbar-top-offset: 0px !important;`.
+- Karena `calendar.destroy()` mode inline tidak menghapus DOM yang di-append ke `containerEl`, **wajib** memanggil `el.replaceChildren()` sebelum `f7.calendar.create(...)` dan di cleanup `$effect`.
+
+---
+
+## 12. Motion (`@number-flow/svelte` + `transitions.dev`) & Universal SWR
+
+- **NumberFlow (`@number-flow/svelte`, MIT):** bungkus dalam `AnimatedNumber.svelte` (`locales="id-ID"`, `tabular-nums`, `respectMotionPreference={true}`). Dengarkan `page:afterout` (reset senyap ke `0` saat tersembunyi) & `page:beforein` (roll `0 → nilai` tiap kembali ke halaman `keepAlive: true`).
+- **Transisi GPU-composited (`transitions.dev`):** hanya animasikan `transform` & `opacity` (`dv-panel-reveal`, `dv-agenda-swap`, `dv-todo-stagger`, `dv-todo-card`), penuh dukungan `@media (prefers-reduced-motion: reduce)`.
+- **Universal SWR & `.dv-sync-indicator`:** **seluruh** halaman data (`/`, `/jadwal`, `/laporan`, `/foto-lapangan`, `/dispensasi`, `/jadwal-translok/:id`, `/alokasi-translok/:id`, `/penugasan/:id/laporan`) wajib hidrasi sinkron via `readApiCache()` (tampilkan skeleton hanya jika cache kosong & data kosong) dan memakai bar tipis `.dv-sync-indicator` saat validasi latar belakang. Seluruh halaman list utama + Galeri + Dispensasi memakai `keepAlive: true`.
+- **Stabilisasi Signed Preview URL (`photoCache.ts`):** karena `FieldPhotoService::makePreviewUrl()` merotasi `?expires=&signature=` tiap request sementara `serveSignedPreview` sudah mengirim `Cache-Control: private, max-age=3600`, client wajib mempertahankan URL lama per `(id, sha256)` selama sisa masa berlaku `> 300s` (dan mengosongkannya saat logout via `clearApiCache()`).
+
+---
+
+## 13. Fiscal Year Rollover & Context-Matched Empty States
+
+- **API Kontrak (`FiscalYearScopeService`):**
+  - Query params standar opsional: `?tahun=<int>` (default tahun aktif server) dan `?include_archived=<bool>` (default `false`). Masa tenggang awal Januari dapat diatur via env `PWA_FISCAL_CUTOFF_GRACE_DAYS` (default `0`).
+  - **ST lintas tahun** (`29 Des – 2 Jan`) tetap tampil di kedua tahun (overlap filter). Saat default tahun aktif tanpa `?tahun=`, ST mendatang awal tahun berikutnya (`>= Jan 1` / `>= today`) tetap tampil.
+  - **Arsip foto non-destruktif:** `status=ARCHIVED` mengembalikan foto berstatus `ARCHIVED` **atau** foto tahun sebelumnya tanpa mutasi DB; `loadCandidatePenugasansForUser()` dibatasi ke tahun yang sama.
+  - **Metadata respons:** `meta.tahun_aktif`, `meta.tahun`, `meta.is_archived`, `meta.available_years`, plus `fiscal_context` & `archive_summary` pada `/api/pwa/dashboard`, dan `fiscal_year` / `is_archived` pada resource penugasan, jadwal, & foto.
+- **UX Multi-Tahun:** 1 kontrol global **`Tahun Data`** di `ProfilPage`, banner tenang `ArchiveBanner` (hanya baca) saat melihat arsip, tab **`Arsip`** di Galeri, chip `Arsip {tahun}` di Laporan, dan tautan tenang *Lihat Arsip* di Beranda.
+- **Empty States Anti-Slop:**
+  - *All caught up:* `"Semua tugas tahun {tahun} beres"` / `"Tidak ada laporan tertunda"` (tanpa exclamation/gimmick).
+  - *Filtered / dead-end:* `"Tidak ditemukan untuk '{query}'"` + CTA tunggal **`Hapus Filter`**.
+  - *Arsip / zero-data:* jelaskan konteks + maksimal 1 CTA relevan (`Buka Kamera` / `Kembali ke {tahun_aktif}`).
+- **Bahasa Profil:** petakan `user.roles` lewat `formatRoleLabel()` (bebas snake_case), ganti `Monitor` → `Pemantau`, `Akhiri Sesi SSO rIDM (Browser)` → `Keluar Akun BPS di Browser`.
+
+---
+
+## 14. GPS Map Camera: Multi-Shot Burst & Satellite Map Watermark
+
+- **Non-Blocking Multi-Shot Pipeline (`/kamera`):**
+  - Shutter (`Jepret`) **tidak pernah diblokir** oleh kompresi, unduh peta satelit, atau unggah S3.
+  - Gunakan `<input type="file" capture="environment">` untuk kualitas kamera native + `<input multiple>` pada `Dari HP`.
+  - Tiap jepretan langsung memicu **shutter flash (`dv-shutter-flash`)**, haptik (`navigator.vibrate(35)`), dan thumbnail instan di **filmstrip sesi (`dv-filmstrip`)** dengan status live (`…` proses / `◷` antre / `↑` unggah / `✓` selesai / `!` gagal).
+  - Pengguna bebas mengambil 2–3× foto beruntun lalu menekan **`Selesai (N)`** untuk kembali ke Galeri sementara unggahan selesai di latar belakang via `photoQueueStore`.
+- **Satellite Mini-Map Watermark (`satelliteMapTile.ts` + `watermarkCanvas.ts`):**
+  - Sumber tile gratis tanpa API key & CORS-safe (`Access-Control-Allow-Origin: *`): **Esri World Imagery** `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`.
+  - Gunakan `crossOrigin = 'anonymous'`, grid 2×2 Web Mercator agar koordinat selalu tepat di tengah crop persegi, marker pin merah + border putih + atribusi `Esri`, cache memori LRU (24 tile), dan `prewarmSatelliteTiles()` saat GPS terkunci.
+  - Timeout ketat `3.5s` dengan fallback aman (jika offline, watermark teks waktu + koordinat tetap tercetak tanpa gagal / tanpa tainted canvas).
