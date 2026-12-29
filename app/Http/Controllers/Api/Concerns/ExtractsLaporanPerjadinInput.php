@@ -24,6 +24,7 @@ trait ExtractsLaporanPerjadinInput
             'periodik',
             'foto_base64',
             'foto_dokumentasi',
+            'clarification_answers',
         ];
 
         foreach ($jsonArrayKeys as $key) {

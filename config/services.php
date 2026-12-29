@@ -43,6 +43,8 @@ return [
         'fallback_model' => env('AI_FALLBACK_MODEL'),
         'timeout' => (int) env('AI_TIMEOUT', 45),
         'execution_time_limit' => (int) env('AI_EXECUTION_TIME_LIMIT', 120),
+        'clarification_mode' => env('AI_CLARIFICATION_MODE', 'auto'),
+        'clarification_max_rounds' => (int) env('AI_CLARIFICATION_MAX_ROUNDS', 1),
     ],
 
     'whatsapp' => [

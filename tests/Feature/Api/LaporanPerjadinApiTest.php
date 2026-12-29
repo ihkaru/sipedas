@@ -375,6 +375,10 @@ class LaporanPerjadinApiTest extends TestCase
     public function test_manual_fallback_when_ai_fails_and_re_ai_polish_after_manual_fill(): void
     {
         $headers = ['X-API-KEY' => $this->apiKeyPlain];
+        config()->set('services.ai.fallback_models', '');
+        config()->set('services.ai.fallback_base_url', null);
+        config()->set('services.ai.fallback_api_key', null);
+        config()->set('services.ai.fallback_model', null);
 
         // 1. Call 1: AI mati (503) -> fallback manual tetap tersimpan
         // 2. Call 2: AI pulih (200) -> laporan manual dapat di-AI-kan ulang (re-AI)
@@ -445,5 +449,103 @@ class LaporanPerjadinApiTest extends TestCase
         $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", [
             'tabel_kegiatan' => 'invalid-string',
         ], $headers)->assertStatus(422);
+    }
+
+    public function test_selective_clarification_saves_draft_and_resumes_after_one_round_with_non_blocking_photo_advisory(): void
+    {
+        $headers = ['X-API-KEY' => $this->apiKeyPlain];
+        $this->penugasan->update([
+            'jenis_surat_tugas' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'nama_tempat_tujuan' => 'Kota Pontianak',
+        ]);
+
+        Http::fake([
+            '*' => Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'dasar_pelaksanaan' => '6695/ST/2026',
+                            'moda_transportasi' => 'Kendaraan Pribadi',
+                            'daerah_dikunjungi' => 'Kota Pontianak',
+                            'tabel_kegiatan' => [
+                                ['tanggal' => '2026-11-10', 'waktu' => '07.00 - 09.00', 'uraian_kegiatan' => 'Perjalanan menuju Pontianak.', 'permasalahan_pemecahan' => '-', 'keterangan' => '-'],
+                                ['tanggal' => '2026-11-10', 'waktu' => '09.00 - 12.00', 'uraian_kegiatan' => 'Rapat koordinasi teknis.', 'permasalahan_pemecahan' => '-', 'keterangan' => '-'],
+                                ['tanggal' => '2026-11-10', 'waktu' => '12.00 - 13.00', 'uraian_kegiatan' => 'Ishoma.', 'permasalahan_pemecahan' => '-', 'keterangan' => '-'],
+                                ['tanggal' => '2026-11-10', 'waktu' => '13.00 - 16.00', 'uraian_kegiatan' => 'Diskusi dan resume hasil.', 'permasalahan_pemecahan' => '-', 'keterangan' => '-'],
+                                ['tanggal' => '2026-11-10', 'waktu' => '16.00 - 18.00', 'uraian_kegiatan' => 'Perjalanan kembali ke Mempawah.', 'permasalahan_pemecahan' => '-', 'keterangan' => '-'],
+                            ],
+                            'ringkasan' => 'Rapat koordinasi terlaksana lancar.',
+                            'kesimpulan' => 'Hasil disepakati.',
+                            'tindak_lanjut' => '-',
+                        ]),
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $coarsePayload = [
+            'use_ai' => true,
+            'tanggal_laporan' => '2026-11-10',
+            'tabel_kegiatan' => [
+                [
+                    'tanggal' => '2026-11-10',
+                    'waktu' => '07:00-18:00',
+                    'uraian_kegiatan' => 'Menghadiri rapat koordinasi teknis survei industri di BPS Provinsi Kalbar.',
+                ],
+            ],
+        ];
+
+        // 1. Dry-run check preview melaporkan needs_clarification tanpa menyimpan DB
+        $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin/check", $coarsePayload, $headers)
+            ->assertOk()
+            ->assertJsonPath('data.clarification.status', 'needs_clarification')
+            ->assertJsonPath('data.clarification.max_rounds', 1)
+            ->assertJsonPath('data.clarification.reason_code', 'coarse_time_block');
+        $this->assertDatabaseCount('laporan_perjadins', 0);
+
+        // 2. Submit pertama menyimpan draf, menunda AI, mengembalikan pertanyaan 1 sesi
+        $first = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", $coarsePayload, $headers)
+            ->assertStatus(201)
+            ->assertJsonPath('ai_used', false)
+            ->assertJsonPath('clarification_required', true)
+            ->assertJsonPath('clarification.status', 'needs_clarification');
+        $this->assertDatabaseCount('laporan_perjadins', 1);
+        $this->assertSame('07:00-18:00', $first->json('data.hasil_kegiatan.tabel_kegiatan.0.waktu'));
+
+        // 3. Submit kedua dengan jawaban 1 sesi -> AI dipanggil dan jadwal dipecah kronologis
+        $second = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", array_merge($coarsePayload, [
+            'clarification_round' => 1,
+            'clarification_answers' => [
+                'session_breakdown' => ['Perjalanan berangkat & kembali', 'Sesi materi / rapat / pertemuan inti', 'Istirahat, sholat, & makan siang (ishoma)'],
+                'jam_inti_siang' => '12.00 - 13.00',
+            ],
+        ]), $headers)
+            ->assertOk()
+            ->assertJsonPath('ai_used', true)
+            ->assertJsonPath('clarification_required', false)
+            ->assertJsonPath('clarification.status', 'proceed');
+        $this->assertCount(5, $second->json('data.hasil_kegiatan.tabel_kegiatan'));
+
+        // 4. Foto dengan EXIF tanggal berbeda jauh tetap non-blocking (advisory info)
+        $laporan = LaporanPerjadin::where('penugasan_id', $this->penugasan->id)->firstOrFail();
+        $isiWithPhotoMeta = is_array($laporan->isi_kegiatan) ? $laporan->isi_kegiatan : [];
+        $isiWithPhotoMeta['foto_metadata'] = [
+            'laporan-perjadin/sample-exif.jpg' => ['taken_at' => '2026-10-20T09:00:00+07:00'],
+        ];
+        $laporan->update([
+            'isi_kegiatan' => $isiWithPhotoMeta,
+            'foto_dokumentasi' => ['laporan-perjadin/sample-exif.jpg'],
+        ]);
+
+        $photoRes = $this->postJson("/api/v1/penugasan/{$this->penugasan->id}/laporan-perjadin", [
+            'use_ai' => false,
+            'tabel_kegiatan' => [
+                ['tanggal' => '2026-11-10', 'waktu' => '08.00 - 11.30', 'uraian_kegiatan' => 'Rapat koordinasi sesi pagi selesai dilaksanakan dengan baik.'],
+            ],
+        ], $headers)->assertOk();
+        $this->assertFalse((bool) $photoRes->json('clarification_required'));
+        $this->assertSame('proceed', $photoRes->json('clarification.status'));
+        $this->assertSame('photo_date_mismatch', $photoRes->json('clarification.advisories.0.code'));
+        $this->assertFalse((bool) $photoRes->json('clarification.advisories.0.blocking'));
     }
 }

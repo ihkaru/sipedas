@@ -151,7 +151,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
   3. `[QA] Pemeriksaan Lapangan Angkutan Laut Simoppel 2026 (Non-SPPD)` (`NON_SPPD`, level Nama Tempat)
   4. `[QA] Pendataan Survei Khusus Lembaga Non Profit (SKLNP) 2026` (SPPD Dalam Kota, periode >1 bulan lalu untuk uji SPTJM & PPK)
 
-### Checklist Skenario `QA-01` s.d. `QA-14`
+### Checklist Skenario `QA-01` s.d. `QA-16`
 
 | Kode | Aktor | Skenario & Endpoint Kunci | Hasil yang Diharapkan |
 | :--- | :--- | :--- | :--- |
@@ -169,5 +169,7 @@ Environment staging sudah diisi data dummy terisolasi berawalan **`[QA]`** (meru
 | `QA-12` | PJ | PJ mengajukan ST Bersama campuran (`Pegawai + Mitra`) di Desktop → buka tab `/laporan` (`scope=mine`) vs `/jadwal?scope=pj` | `scope=mine` hanya menampilkan baris milik PJ (`nip = PJ`) dan tidak membanjiri daftar dengan baris Mitra/Pegawai lain; `scope=pj` tetap menampilkan tim. |
 | `QA-13` | Pegawai | *(Target Phase 012)* Matikan jaringan → buka FAB **Foto** (`/kamera`) → jepret 2 foto → nyalakan jaringan → buka `/foto-lapangan` → hubungkan ke ST `#6695` | Saat offline foto tersimpan di IndexedDB (`Menunggu Sinyal`); saat online otomatis terkirim ke S3 (`client_uuid` mencegah duplikat); di `/foto-lapangan` saran ST `#6695` tampil dan batch link melampirkan keduanya ke laporan `/penugasan/6695/laporan`. |
 | `QA-14` | Pegawai | *(Target Phase 012)* Di `/kamera`, ketuk pill GPS/waktu **7×** → ubah marker & jam → ketuk **7×** lagi → jepret & cek payload | Panel `ManualOverrideSheet` terbuka tepat pada ketukan ke-7 dan tertutup pada ketukan ke-7 berikutnya (atau saat keluar halaman); request mengirim nilai asal (`device_latitude/longitude`, `captured_at`) **sekaligus** nilai efektif + `coord_source=MANUAL_ADJUSTED`, `time_source=MANUAL_ADJUSTED`, `is_manual_override=true`. |
+| `QA-15` | Pegawai | Perjadin **luar Kab. Mempawah** (mis. Pontianak): isi 1 baris `07:00-18:00` → klik **Simpan & Rapikan AI** (`use_ai=true`, default `clarification_mode=auto`) → jawab 1 sesi pertanyaan (atau tap **Lewati & Tetap Simpan**) | Respons pertama mengembalikan `clarification_required=true`, `clarification.status=needs_clarification`, `max_rounds=1`, `reason_code=coarse_time_block`, **draf tetap tersimpan** & `ai_used=false`. Saat dikirim ulang dengan `clarification_round=1` + `clarification_answers` (atau `skip_clarification=true`), `status=proceed`, AI dipanggil, dan jadwal dipecah kronologis tetap menjaga batas `07.00` s.d. `18.00`. |
+| `QA-16` | Pegawai | Unggah foto dengan metadata `taken_at` jauh di luar rentang ST (mis. beda 14 hari), lalu isi rincian jam & uraian normal → cek `/check` & simpan dengan `use_ai=true` | `clarification.advisories` berisi `code=photo_date_mismatch`, `severity=info`, **`blocking=false`** (dan masuk `warnings[]` di `/check`). **`status` tetap `proceed`** (`clarification_required=false`) — foto tidak ditolak dan user tidak dipaksa mengganti foto. |
 
 *Catatan Pemeliharaan Staging*: Admin staging dapat mereset seluruh data `[QA]` kapan saja dengan menjalankan ulang `StagingTranslokQaSeeder` di environment staging tanpa memengaruhi data pegawai atau kegiatan lain.

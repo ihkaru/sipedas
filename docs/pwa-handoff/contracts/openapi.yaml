@@ -791,14 +791,25 @@ paths:
             schema: { $ref: "#/components/schemas/LaporanUpsertPayload" }
       responses:
         "200":
-          description: Payload valid
+          description: Payload valid (tetap periksa data.clarification.status untuk opsi konfirmasi 1-sesi)
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   success: { type: boolean }
-                  data: { type: object }
+                  data:
+                    type: object
+                    properties:
+                      eligible: { type: boolean }
+                      errors: { type: array, items: { type: string } }
+                      warnings: { type: array, items: { type: string } }
+                      clarification:
+                        oneOf:
+                          - $ref: "#/components/schemas/LaporanClarificationResult"
+                          - type: "null"
+                      normalized_preview: { type: ["object", "null"] }
+                      remediation_hint: { type: string }
         "422":
           description: Payload tidak valid
 
@@ -1325,6 +1336,13 @@ components:
               audit_log_id: { type: integer }
               ai_used: { type: boolean }
               ai_error: { type: ["string", "null"] }
+              clarification_required:
+                type: boolean
+                description: "True bila use_ai=true memicu 1-sesi klarifikasi (draf tetap tersimpan, AI ditunda sampai user menjawab atau skip_clarification=true)."
+              clarification:
+                oneOf:
+                  - $ref: "#/components/schemas/LaporanClarificationResult"
+                  - type: "null"
               data: { $ref: "#/components/schemas/LaporanPerjadinDetail" }
     Unauthorized:
       description: Unauthenticated (token hilang atau kedaluwarsa)
@@ -1694,7 +1712,22 @@ components:
       type: object
       properties:
         is_draft: { type: boolean }
-        use_ai: { type: boolean, description: "Jika true, server merapikan draf harian/periodik/tabel_kegiatan manual ke format baku BPS via AIService. Jika AI gagal, data manual tetap tersimpan dan respons mengembalikan ai_used=false + ai_error." }
+        use_ai: { type: boolean, description: "Jika true, server merapikan draf harian/periodik/tabel_kegiatan manual ke format baku BPS via AIService. Bila clarification_required=true, draf tetap tersimpan dan AI menunggu jawaban 1 sesi atau skip_clarification=true." }
+        clarification_mode:
+          $ref: "#/components/schemas/ClarificationModeEnum"
+        clarification_round:
+          type: integer
+          minimum: 0
+          default: 0
+          description: "Nomor ronde klarifikasi saat ini. Hard cap server max_rounds=1 sehingga setelah 1 sesi pertanyaan server selalu lanjut memproses."
+        clarification_answers:
+          type: object
+          additionalProperties: true
+          description: "Map jawaban user dari form klarifikasi (key sesuai questions[].id, mis. session_breakdown, jam_inti_siang, output_utama)."
+        skip_clarification:
+          type: boolean
+          default: false
+          description: "Jika true, lewati pertanyaan klarifikasi dan langsung jalankan AI polish dari data apa adanya."
         mode_laporan: { type: string, enum: [harian, periodik] }
         tanggal_laporan: { type: string, format: date }
         uraian_kegiatan: { type: string }
@@ -1706,6 +1739,54 @@ components:
         tindak_lanjut: { type: string }
         submit_pencairan: { type: boolean }
         alasan_keterlambatan: { type: string }
+
+    ClarificationModeEnum:
+      type: string
+      enum: [auto, strict, off]
+      default: auto
+      description: "auto (default): tanya 1 sesi hanya bila terdeteksi rentang waktu lebar (mis. 07:00-18:00 dalam 1 baris luar daerah) atau konteks terlalu tipis; strict: tanya lebih lengkap; off: matikan klarifikasi."
+
+    ClarificationQuestion:
+      type: object
+      required: [id, label, input_type, required]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        input_type: { type: string, enum: [single_choice, multi_choice, short_text] }
+        options:
+          type: array
+          items: { type: string }
+        allow_other: { type: boolean }
+        placeholder: { type: string }
+        required: { type: boolean }
+        default: {}
+
+    ClarificationAdvisory:
+      type: object
+      required: [code, severity, blocking, message]
+      properties:
+        code: { type: string, example: photo_date_mismatch }
+        severity: { type: string, enum: [info, warning] }
+        blocking: { type: boolean, enum: [false], description: "Selalu false untuk photo_date_mismatch — tidak pernah memblokir penyimpanan/pengajuan." }
+        photo_dates: { type: array, items: { type: string, format: date } }
+        st_range: { type: string }
+        count: { type: integer }
+        message: { type: string }
+
+    LaporanClarificationResult:
+      type: object
+      description: "Discriminated union berdasarkan status ('proceed' | 'needs_clarification') — MCP Elicitation Form Mode."
+      required: [status, mode, round, max_rounds, reason_code, summary, detected_issues, questions, advisories]
+      properties:
+        status: { type: string, enum: [proceed, needs_clarification] }
+        mode: { $ref: "#/components/schemas/ClarificationModeEnum" }
+        round: { type: integer }
+        max_rounds: { type: integer, example: 1 }
+        reason_code: { type: ["string", "null"], enum: [coarse_time_block, incomplete_context, null] }
+        summary: { type: ["string", "null"] }
+        detected_issues: { type: array, items: { type: object } }
+        questions: { type: array, items: { $ref: "#/components/schemas/ClarificationQuestion" } }
+        advisories: { type: array, items: { $ref: "#/components/schemas/ClarificationAdvisory" } }
 
     LaporanUpsertMultipartPayload:
       allOf:

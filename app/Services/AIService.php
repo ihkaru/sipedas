@@ -672,6 +672,10 @@ Untuk setiap tanggal kegiatan, baca daftar `titik_kegiatan` (atau jika `tabel_ke
    - Permasalahan/Pemecahan: "-".
    - Keterangan: "-".
 
+6. Pemecahan Rentang Waktu Lebar (Khusus Luar Daerah / Tanpa Preset):
+   - Jika input pengguna hanya berupa 1 baris rentang lebar (mis. "07.00 - 18.00" atau durasi >= 5 jam), WAJIB pecah menjadi beberapa baris kronologis yang wajar (keberangkatan, registrasi/koordinasi, sesi pagi, ishoma, sesi siang, penutupan/tindak lanjut, dan perjalanan pulang) dengan tetap menjaga batas jam awal dan jam akhir dari draf asli pengguna.
+   - Jika objek `klarifikasi_pengguna` tersedia pada input JSON, ikuti rangkaian sesi, preferensi ishoma, hasil utama, dan kendala tersebut sebagai acuan utama. Jangan mengarang angka responden atau nama pejabat yang tidak ada di input.
+
 Anda HARUS merespons dalam format JSON persis seperti struktur berikut:
 {
   "dasar_pelaksanaan": "{$suratTugas}",

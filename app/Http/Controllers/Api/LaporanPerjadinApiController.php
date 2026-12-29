@@ -155,6 +155,8 @@ class LaporanPerjadinApiController extends Controller
             'audit_log_id' => $auditLog->id,
             'ai_used' => $result['ai_used'],
             'ai_error' => $result['ai_error'],
+            'clarification_required' => $result['clarification_required'] ?? false,
+            'clarification' => $result['clarification'] ?? null,
             'data' => $result['serialized'],
         ];
 

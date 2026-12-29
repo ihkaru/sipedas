@@ -9,6 +9,7 @@ use App\Models\Pengaturan;
 use App\Models\Penugasan;
 use App\Models\PresetRutePerjadin;
 use App\Models\User;
+use App\Services\AI\LaporanClarificationService;
 use App\Services\SuratTugas\TranslokDeepLinkService;
 use App\Services\SuratTugas\TranslokScheduleService;
 use App\Supports\Constants;
@@ -234,8 +235,18 @@ class LaporanPerjadinService
         }
 
         $normalizedPreview = null;
+        $clarification = null;
         if (empty($errors)) {
             $normalized = $this->normalizePayloadWithoutSideEffects($penugasan, $identitas, $payload);
+            $clarification = app(LaporanClarificationService::class)->evaluate(
+                $identitas,
+                $normalized['isi_kegiatan'],
+                $normalized['hasil_kegiatan'],
+                $payload
+            );
+            foreach ($clarification['advisories'] as $adv) {
+                $warnings[] = (string) ($adv['message'] ?? '');
+            }
             $normalizedPreview = [
                 'tanggal_laporan' => $normalized['tanggal_laporan'],
                 'dasar_pelaksanaan' => $normalized['hasil_kegiatan']['dasar_pelaksanaan'],
@@ -249,7 +260,8 @@ class LaporanPerjadinService
         return [
             'eligible' => empty($errors),
             'errors' => $errors,
-            'warnings' => $warnings,
+            'warnings' => array_values(array_filter($warnings)),
+            'clarification' => $clarification,
             'normalized_preview' => $normalizedPreview,
             'remediation_hint' => empty($errors)
                 ? 'Payload valid dan siap disimpan via POST/PUT /api/v1/penugasan/'.$penugasan->id.'/laporan-perjadin.'
@@ -288,18 +300,34 @@ class LaporanPerjadinService
         $aiError = null;
 
         $normalized = $this->normalizePayloadWithoutSideEffects($penugasan, $identitas, $payload);
+        $clarificationService = app(LaporanClarificationService::class);
+        $clarification = $clarificationService->evaluate(
+            $identitas,
+            $normalized['isi_kegiatan'],
+            $normalized['hasil_kegiatan'],
+            $payload
+        );
+        $clarificationRequired = false;
 
         if ($useAi) {
-            [$aiResult, $aiUsed, $aiError] = $this->tryAiPolish(
-                $identitas,
-                $normalized['isi_kegiatan'],
-                $normalized['hasil_kegiatan']
-            );
-            if ($aiResult !== null) {
-                $existingManualRows = $normalized['hasil_kegiatan']['tabel_kegiatan'] ?? [];
-                $normalized['hasil_kegiatan'] = array_merge($normalized['hasil_kegiatan'], $aiResult);
-                if (empty($normalized['hasil_kegiatan']['tabel_kegiatan']) && ! empty($existingManualRows)) {
-                    $normalized['hasil_kegiatan']['tabel_kegiatan'] = $existingManualRows;
+            if ($clarification['status'] === 'needs_clarification') {
+                // Jangan blokir penyimpanan draf; kembalikan pertanyaan 1-sesi agar user bisa melengkapi tanpa kehilangan data.
+                $clarificationRequired = true;
+            } else {
+                $answers = $clarificationService->normalizeAnswers($payload['clarification_answers'] ?? []);
+                $clarificationContext = $clarificationService->buildPromptContextFromAnswers($answers);
+                [$aiResult, $aiUsed, $aiError] = $this->tryAiPolish(
+                    $identitas,
+                    $normalized['isi_kegiatan'],
+                    $normalized['hasil_kegiatan'],
+                    $clarificationContext
+                );
+                if ($aiResult !== null) {
+                    $existingManualRows = $normalized['hasil_kegiatan']['tabel_kegiatan'] ?? [];
+                    $normalized['hasil_kegiatan'] = array_merge($normalized['hasil_kegiatan'], $aiResult);
+                    if (empty($normalized['hasil_kegiatan']['tabel_kegiatan']) && ! empty($existingManualRows)) {
+                        $normalized['hasil_kegiatan']['tabel_kegiatan'] = $existingManualRows;
+                    }
                 }
             }
         }
@@ -371,6 +399,8 @@ class LaporanPerjadinService
             'serialized' => $this->serialize($penugasan, false),
             'ai_used' => $aiUsed,
             'ai_error' => $aiError,
+            'clarification_required' => $clarificationRequired,
+            'clarification' => $clarification,
         ];
     }
 
@@ -931,6 +961,7 @@ class LaporanPerjadinService
             'jabatan' => $jabatan,
             'kegiatan_id' => $penugasan->kegiatan_id,
             'kegiatan_nama' => $kegiatan->nama ?? '-',
+            'jenis_surat_tugas' => $penugasan->jenis_surat_tugas,
             'no_st' => $noSt,
             'no_spd' => $noSpd,
             'tanggal_st' => $tglStFormatted,
@@ -1279,9 +1310,10 @@ class LaporanPerjadinService
      * @param  array<string, mixed>  $identitas
      * @param  array<string, mixed>  $isi
      * @param  array<string, mixed>  $hasil
+     * @param  array<string, mixed>  $clarificationContext
      * @return array{0: array<string, mixed>|null, 1: bool, 2: string|null}
      */
-    protected function tryAiPolish(array $identitas, array $isi, array $hasil): array
+    protected function tryAiPolish(array $identitas, array $isi, array $hasil, array $clarificationContext = []): array
     {
         $metaContext = [
             'kegiatan_nama' => $identitas['kegiatan_nama'],
@@ -1300,12 +1332,12 @@ class LaporanPerjadinService
                     return [null, false, 'Isi draf uraian terlebih dahulu sebelum merapikan laporan dengan AI.'];
                 }
 
-                $aiResponse = $this->aiService->generatePeriodicStructuredReport([
+                $aiResponse = $this->aiService->generatePeriodicStructuredReport(array_merge([
                     'cakupan_wilayah' => $pData['cakupan_wilayah'] ?? $hasil['daerah_dikunjungi'],
                     'uraian_draft' => $uraianDraft,
                     'kendala' => $pData['kendala'] ?? $pData['masalah'] ?? '',
                     'koordinat' => $pData['koordinat'] ?? '-',
-                ], $metaContext);
+                ], $clarificationContext), $metaContext);
 
                 return [$aiResponse, true, null];
             }
@@ -1316,11 +1348,11 @@ class LaporanPerjadinService
                 return [null, false, 'Isi catatan kegiatan atau tabel manual terlebih dahulu sebelum merapikan laporan dengan AI.'];
             }
 
-            $aiResponse = $this->aiService->generateStructuredReport([
+            $aiResponse = $this->aiService->generateStructuredReport(array_merge([
                 'items' => $items,
                 'tabel_kegiatan_draft' => $tabelDraft,
                 'ringkasan_draft' => $hasil['ringkasan'] ?? '',
-            ], $metaContext);
+            ], $clarificationContext), $metaContext);
 
             return [$aiResponse, true, null];
         } catch (\Throwable $e) {
