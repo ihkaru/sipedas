@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Pwa\PwaAuthController;
 use App\Http\Controllers\Api\Pwa\PwaFieldPhotoController;
+use App\Http\Controllers\Api\Pwa\PwaTelemetryController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
@@ -102,6 +103,14 @@ Route::middleware('auth')->group(function () {
         ->name('keuangan.kuitansi.penugasan');
     Route::get('/keuangan/undangan/kegiatan/{kegiatan}', [KeuanganDocumentController::class, 'undanganKegiatan'])
         ->name('keuangan.undangan.kegiatan');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/a/telemetry/events', [PwaTelemetryController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('filament.telemetry.store');
+    Route::get('/a/telemetry/summary', [PwaTelemetryController::class, 'summary'])
+        ->name('filament.telemetry.summary');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');
