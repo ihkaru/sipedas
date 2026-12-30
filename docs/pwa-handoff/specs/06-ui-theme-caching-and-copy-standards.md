@@ -352,3 +352,15 @@ export function formatFallbackLabel(raw: string): string {
   - Sumber tile gratis tanpa API key & CORS-safe (`Access-Control-Allow-Origin: *`): **Esri World Imagery** `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`.
   - Gunakan `crossOrigin = 'anonymous'`, grid 2×2 Web Mercator agar koordinat selalu tepat di tengah crop persegi, marker pin merah + border putih + atribusi `Esri`, cache memori LRU (24 tile), dan `prewarmSatelliteTiles()` saat GPS terkunci.
   - Timeout ketat `3.5s` dengan fallback aman (jika offline, watermark teks waktu + koordinat tetap tercetak tanpa gagal / tanpa tainted canvas).
+- **Reverse Geocoding Gratis Tanpa API Key (`reverseGeocode.ts`):**
+  - Menggunakan **BigDataCloud Client-Side Reverse Geocoding API** (`https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=id`) yang memang dirancang untuk browser, gratis tanpa API key, dan CORS `*`.
+  - Parse `localityInfo.administrative` (`adminLevel` `6` Kecamatan, `5` Kabupaten/Kota, `4` Provinsi) agar hasilnya `"Mempawah Hilir, Mempawah, Kalimantan Barat"` (bukan `"Kalimantan"` dari `principalSubdivision`).
+  - Cache grid `~110 m` (`toFixed(3)`, LRU 40 entri), timeout ketat, simpan ke `alamat_terdeteksi` & cetak di baris atas watermark.
+
+---
+
+## 15. Native File Sharing (Web Share API Level 2) & CORS `/media/*`
+
+- **Istilah standar:** **Web Share API Level 2** (`navigator.share({ files: [file] })` + `navigator.canShare({ files: [file] })`) untuk membuka **Native Share Sheet** OS dengan berkas foto/video asli (bukan tautan URL).
+- **Wajib CORS `/media/*`:** `config/cors.php` backend wajib menyertakan `'media/*'` di `'paths'` agar `fetch(preview_url, { mode: 'cors' })` tidak diblokir browser.
+- **Transient User Activation:** Lightbox memanggil `preloadMediaFile()` begitu slide aktif tampil agar saat user mengetuk **Bagikan**, `File` dibaca **sinkron** dari cache RAM sebelum memanggil `navigator.share({ title, text, files: [file] })` tanpa `await` jaringan di depannya. Bila `NotAllowedError` terjadi karena gestur kadaluarsa di *slow-path*, kembalikan `'retry_needed'` (*"File siap dikirim — ketuk Bagikan sekali lagi."*) alih-alih diam-diam menyalin URL.

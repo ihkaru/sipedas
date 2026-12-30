@@ -313,4 +313,26 @@ class PwaFieldPhotoApiTest extends TestCase
         $this->assertSame([], $laporan->isi_kegiatan['items'] ?? null);
         $this->assertNotEmpty($laporan->isi_kegiatan['foto_metadata'] ?? []);
     }
+
+    public function test_signed_preview_url_exposes_cors_header_for_allowed_pwa_origin(): void
+    {
+        config(['cors.allowed_origins' => ['https://dokterv.dvlpid.my.id']]);
+        $headers = ['Authorization' => "Bearer {$this->token}"];
+
+        $previewUrl = $this->withHeaders($headers)->post('/api/pwa/field-photos', [
+            'foto' => UploadedFile::fake()->image('share-cors.jpg', 640, 480),
+            'client_uuid' => (string) Str::uuid(),
+            'effective_taken_at' => '2026-12-10T10:00:00+07:00',
+            'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
+            'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
+        ])->assertStatus(201)->json('data.preview_url');
+
+        $this->assertNotEmpty($previewUrl);
+
+        $response = $this->withHeaders(['Origin' => 'https://dokterv.dvlpid.my.id'])
+            ->get($previewUrl);
+
+        $response->assertOk();
+        $response->assertHeader('Access-Control-Allow-Origin', 'https://dokterv.dvlpid.my.id');
+    }
 }
