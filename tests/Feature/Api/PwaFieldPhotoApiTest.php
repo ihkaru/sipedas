@@ -341,23 +341,27 @@ class PwaFieldPhotoApiTest extends TestCase
         $ownerHeaders = ['Authorization' => "Bearer {$this->token}"];
         $otherHeaders = ['Authorization' => "Bearer {$this->otherToken}"];
 
-        $p1 = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
+        $p1Res = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
             'foto' => UploadedFile::fake()->image('a.jpg', 400, 400),
             'client_uuid' => (string) Str::uuid(),
             'effective_taken_at' => '2026-12-10T10:00:00+07:00',
             'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
             'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
             'alamat_terdeteksi' => 'Sungai Pinyuh, Mempawah',
-        ])->assertStatus(201)->json('data.id');
+        ])->assertStatus(201);
+        $p1 = $p1Res->json('data.id');
+        $k1 = (string) $p1Res->json('data.storage_key');
 
-        $p2 = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
+        $p2Res = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
             'foto' => UploadedFile::fake()->image('b.jpg', 400, 400),
             'client_uuid' => (string) Str::uuid(),
             'effective_taken_at' => '2026-12-10T11:00:00+07:00',
             'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
             'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
             'alamat_terdeteksi' => 'Jongkat, Mempawah',
-        ])->assertStatus(201)->json('data.id');
+        ])->assertStatus(201);
+        $p2 = $p2Res->json('data.id');
+        $k2 = (string) $p2Res->json('data.storage_key');
 
         // Search ?q=pinyuh hanya mengembalikan p1
         $this->withHeaders($ownerHeaders)->getJson('/api/pwa/field-photos?q=pinyuh')
@@ -371,7 +375,7 @@ class PwaFieldPhotoApiTest extends TestCase
             'photo_ids' => [$p1, $p2],
         ])->assertStatus(403);
 
-        // Pemilik berhasil hapus batch
+        // Pemilik berhasil hapus batch (DB + objek storage)
         $this->app['auth']->forgetGuards();
         $this->withHeaders($ownerHeaders)->postJson('/api/pwa/field-photos/delete-batch', [
             'photo_ids' => [$p1, $p2],
@@ -379,5 +383,7 @@ class PwaFieldPhotoApiTest extends TestCase
 
         $this->assertDatabaseMissing('field_photos', ['id' => $p1]);
         $this->assertDatabaseMissing('field_photos', ['id' => $p2]);
+        Storage::disk('s3')->assertMissing($k1);
+        Storage::disk('s3')->assertMissing($k2);
     }
 }

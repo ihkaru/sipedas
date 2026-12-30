@@ -357,11 +357,7 @@ class PwaFieldPhotoController extends Controller
             }
         }
 
-        $deletedCount = 0;
-        foreach ($photos as $photo) {
-            $this->service->delete($photo);
-            $deletedCount++;
-        }
+        $deletedCount = $this->service->deleteMany($photos);
 
         return response()->json([
             'success' => true,

@@ -6,6 +6,8 @@ use App\Models\FieldPhoto;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
 use App\Models\User;
+use Aws\S3\S3Client;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -13,6 +15,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
+use League\Flysystem\PathPrefixer;
 
 class FieldPhotoService
 {
@@ -248,11 +252,110 @@ class FieldPhotoService
         });
 
         try {
-            if (Storage::disk($disk)->exists($key)) {
+            if ($key !== '') {
                 Storage::disk($disk)->delete($key);
             }
         } catch (\Throwable) {
             // Hindari kegagalan response jika objek sudah terhapus manual di S3
+        }
+    }
+
+    /**
+     * Hapus banyak foto sekaligus dalam 1 transaksi DB + 1 request S3 DeleteObjects per disk
+     * (menghindari N+1 HTTP HEAD/DELETE ke RustFS s3-core).
+     *
+     * @param  Collection<int, FieldPhoto>  $photos
+     */
+    public function deleteMany(Collection $photos): int
+    {
+        if ($photos->isEmpty()) {
+            return 0;
+        }
+
+        $ids = $photos->pluck('id')->filter()->values()->all();
+        $keysByDisk = [];
+        foreach ($photos as $photo) {
+            if ($photo->storage_key !== '') {
+                $keysByDisk[$photo->storage_disk][] = $photo->storage_key;
+            }
+        }
+
+        $deletedCount = DB::transaction(function () use ($photos, $ids): int {
+            $linkedByPenugasan = $photos
+                ->filter(static fn (FieldPhoto $p): bool => $p->penugasan_id !== null)
+                ->groupBy('penugasan_id');
+
+            foreach ($linkedByPenugasan as $penugasanId => $group) {
+                $keysToRemove = $group->pluck('storage_key')->all();
+                $this->detachKeysFromLaporan((int) $penugasanId, $keysToRemove);
+            }
+
+            return FieldPhoto::whereIn('id', $ids)->delete();
+        });
+
+        foreach ($keysByDisk as $diskName => $keys) {
+            $this->deleteStorageKeysBatch((string) $diskName, array_values(array_unique($keys)));
+        }
+
+        return $deletedCount;
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     */
+    protected function deleteStorageKeysBatch(string $diskName, array $keys): void
+    {
+        if ($keys === []) {
+            return;
+        }
+
+        $disk = Storage::disk($diskName);
+        if ($disk instanceof FilesystemAdapter) {
+            $adapter = $disk->getAdapter();
+            if ($adapter instanceof AwsS3V3Adapter) {
+                try {
+                    $ref = new \ReflectionObject($adapter);
+                    $clientProp = $ref->getProperty('client');
+                    $clientProp->setAccessible(true);
+                    $client = $clientProp->getValue($adapter);
+
+                    $bucketProp = $ref->getProperty('bucket');
+                    $bucketProp->setAccessible(true);
+                    $bucket = $bucketProp->getValue($adapter);
+
+                    $prefixerProp = $ref->getProperty('prefixer');
+                    $prefixerProp->setAccessible(true);
+                    $prefixer = $prefixerProp->getValue($adapter);
+
+                    if ($client instanceof S3Client && is_string($bucket) && $bucket !== '') {
+                        foreach (array_chunk($keys, 1000) as $chunk) {
+                            $objects = array_map(
+                                static fn (string $k): array => [
+                                    'Key' => $prefixer instanceof PathPrefixer ? $prefixer->prefixPath($k) : $k,
+                                ],
+                                $chunk
+                            );
+                            $client->deleteObjects([
+                                'Bucket' => $bucket,
+                                'Delete' => [
+                                    'Objects' => $objects,
+                                    'Quiet' => true,
+                                ],
+                            ]);
+                        }
+
+                        return;
+                    }
+                } catch (\Throwable) {
+                    // Fallback ke delete Flysystem standar bila endpoint/IAM tidak mendukung DeleteObjects
+                }
+            }
+        }
+
+        try {
+            $disk->delete($keys);
+        } catch (\Throwable) {
+            // Hindari kegagalan response jika sebagian objek sudah terhapus manual di S3
         }
     }
 
@@ -442,18 +545,32 @@ class FieldPhotoService
 
     protected function detachFromLaporan(FieldPhoto $photo): void
     {
-        $laporan = LaporanPerjadin::where('penugasan_id', $photo->penugasan_id)->first();
-        if (! $laporan) {
+        $this->detachKeysFromLaporan((int) $photo->penugasan_id, [$photo->storage_key]);
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     */
+    protected function detachKeysFromLaporan(int $penugasanId, array $keys): void
+    {
+        $laporan = LaporanPerjadin::where('penugasan_id', $penugasanId)->first();
+        if (! $laporan || $keys === []) {
             return;
         }
 
+        $keySet = array_flip($keys);
         $fotos = is_array($laporan->foto_dokumentasi)
-            ? array_values(array_filter($laporan->foto_dokumentasi, static fn ($p): bool => (string) $p !== $photo->storage_key))
+            ? array_values(array_filter(
+                $laporan->foto_dokumentasi,
+                static fn ($p): bool => ! isset($keySet[(string) $p])
+            ))
             : [];
 
         $isi = is_array($laporan->isi_kegiatan) ? $laporan->isi_kegiatan : [];
         if (isset($isi['foto_metadata']) && is_array($isi['foto_metadata'])) {
-            unset($isi['foto_metadata'][$photo->storage_key]);
+            foreach ($keys as $k) {
+                unset($isi['foto_metadata'][$k]);
+            }
         }
 
         $laporan->update([
