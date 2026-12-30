@@ -335,4 +335,49 @@ class PwaFieldPhotoApiTest extends TestCase
         $response->assertOk();
         $response->assertHeader('Access-Control-Allow-Origin', 'https://dokterv.dvlpid.my.id');
     }
+
+    public function test_search_filter_and_batch_delete_respect_ownership(): void
+    {
+        $ownerHeaders = ['Authorization' => "Bearer {$this->token}"];
+        $otherHeaders = ['Authorization' => "Bearer {$this->otherToken}"];
+
+        $p1 = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
+            'foto' => UploadedFile::fake()->image('a.jpg', 400, 400),
+            'client_uuid' => (string) Str::uuid(),
+            'effective_taken_at' => '2026-12-10T10:00:00+07:00',
+            'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
+            'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
+            'alamat_terdeteksi' => 'Sungai Pinyuh, Mempawah',
+        ])->assertStatus(201)->json('data.id');
+
+        $p2 = $this->withHeaders($ownerHeaders)->post('/api/pwa/field-photos', [
+            'foto' => UploadedFile::fake()->image('b.jpg', 400, 400),
+            'client_uuid' => (string) Str::uuid(),
+            'effective_taken_at' => '2026-12-10T11:00:00+07:00',
+            'coord_source' => FieldPhoto::SOURCE_GPS_DEVICE,
+            'time_source' => FieldPhoto::SOURCE_DEVICE_CLOCK,
+            'alamat_terdeteksi' => 'Jongkat, Mempawah',
+        ])->assertStatus(201)->json('data.id');
+
+        // Search ?q=pinyuh hanya mengembalikan p1
+        $this->withHeaders($ownerHeaders)->getJson('/api/pwa/field-photos?q=pinyuh')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $p1);
+
+        // User lain ditolak 403
+        $this->app['auth']->forgetGuards();
+        $this->withHeaders($otherHeaders)->postJson('/api/pwa/field-photos/delete-batch', [
+            'photo_ids' => [$p1, $p2],
+        ])->assertStatus(403);
+
+        // Pemilik berhasil hapus batch
+        $this->app['auth']->forgetGuards();
+        $this->withHeaders($ownerHeaders)->postJson('/api/pwa/field-photos/delete-batch', [
+            'photo_ids' => [$p1, $p2],
+        ])->assertOk()->assertJsonPath('data.deleted', 2);
+
+        $this->assertDatabaseMissing('field_photos', ['id' => $p1]);
+        $this->assertDatabaseMissing('field_photos', ['id' => $p2]);
+    }
 }

@@ -147,6 +147,7 @@ Route::prefix('pwa')->middleware('pwa.headers')->group(function () {
         Route::get('/field-photos', [PwaFieldPhotoController::class, 'index']);
         Route::post('/field-photos', [PwaFieldPhotoController::class, 'store']);
         Route::post('/field-photos/link-batch', [PwaFieldPhotoController::class, 'linkBatch']);
+        Route::post('/field-photos/delete-batch', [PwaFieldPhotoController::class, 'deleteBatch']);
         Route::patch('/field-photos/{id}', [PwaFieldPhotoController::class, 'update'])->whereNumber('id');
         Route::delete('/field-photos/{id}', [PwaFieldPhotoController::class, 'destroy'])->whereNumber('id');
         Route::post('/field-photos/{id}/link', [PwaFieldPhotoController::class, 'link'])->whereNumber('id');

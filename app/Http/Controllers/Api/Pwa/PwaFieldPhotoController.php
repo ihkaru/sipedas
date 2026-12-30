@@ -81,6 +81,17 @@ class PwaFieldPhotoController extends Controller
             }
         }
 
+        if ($request->filled('q')) {
+            $term = trim((string) $request->input('q'));
+            if ($term !== '') {
+                $like = '%'.strtolower($term).'%';
+                $query->where(function ($sq) use ($like): void {
+                    $sq->whereRaw('LOWER(COALESCE(alamat_terdeteksi, \'\')) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(COALESCE(catatan, \'\')) LIKE ?', [$like]);
+                });
+            }
+        }
+
         $query->orderByDesc('effective_taken_at')->orderByDesc('id');
 
         $perPage = min(max((int) $request->input('per_page', 30), 1), 100);
@@ -316,6 +327,46 @@ class PwaFieldPhotoController extends Controller
             'success' => true,
             'message' => "Foto lapangan #{$photo->id} dikembalikan ke inbox belum terkait.",
             'data' => $this->service->serialize($unlinked),
+        ]);
+    }
+
+    /**
+     * Hapus beberapa foto sekaligus milik user aktif (maks 100 foto per request).
+     */
+    public function deleteBatch(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'photo_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'photo_ids.*' => ['integer', 'distinct'],
+        ]);
+
+        $photos = FieldPhoto::whereIn('id', $validated['photo_ids'])->get();
+        if ($photos->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'Tidak ada foto ditemukan.'], 404);
+        }
+
+        foreach ($photos as $photo) {
+            if (! $this->service->isOwnedBy($photo, $user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Forbidden: Foto #{$photo->id} bukan milik Anda.",
+                ], 403);
+            }
+        }
+
+        $deletedCount = 0;
+        foreach ($photos as $photo) {
+            $this->service->delete($photo);
+            $deletedCount++;
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$deletedCount} foto lapangan berhasil dihapus.",
+            'data' => ['deleted' => $deletedCount],
         ]);
     }
 
