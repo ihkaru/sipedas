@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Pwa\PwaFieldPhotoController;
 use App\Http\Controllers\Api\Pwa\PwaJadwalTranslokController;
 use App\Http\Controllers\Api\Pwa\PwaMasterController;
 use App\Http\Controllers\Api\Pwa\PwaPenugasanController;
+use App\Http\Controllers\Api\Pwa\PwaTelemetryController;
 use App\Http\Controllers\Api\SkillApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -155,5 +156,8 @@ Route::prefix('pwa')->middleware('pwa.headers')->group(function () {
         Route::get('/master/wilayah', [PwaMasterController::class, 'wilayah']);
         Route::get('/master/preset-rute', [PwaMasterController::class, 'presetRute']);
         Route::get('/master/kegiatan', [PwaMasterController::class, 'kegiatan']);
+
+        Route::post('/telemetry/events', [PwaTelemetryController::class, 'store'])->middleware('throttle:60,1');
+        Route::get('/telemetry/summary', [PwaTelemetryController::class, 'summary']);
     });
 });

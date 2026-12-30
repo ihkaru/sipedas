@@ -36,6 +36,10 @@ tags:
     description: >-
       Alur Foto-First (jepret -> simpan privat di RustFS S3 bucket dokterv / disk terkonfigurasi -> hubungkan ke Surat Tugas).
       Preview gambar memakai signed URL sementara (/media/field-photos/{id}/{filename}) agar aman untuk bucket S3 privat internal.
+  - name: Telemetry
+    description: >-
+      Analitik produk & performa PWA (idempoten, privacy-safe, tahan offline / keluar-masuk app)
+      melalui batch `fetch(..., { keepalive: true })` + antrean IndexedDB.
 
 paths:
   /pwa/sso/start:
@@ -1321,6 +1325,62 @@ paths:
                   data: { $ref: "#/components/schemas/FieldPhotoItem" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/pwa/telemetry/events:
+    post:
+      tags: [Telemetry]
+      security: [{ bearerAuth: [] }]
+      summary: Batch ingest event telemetri PWA secara idempoten (maks 100 event/request)
+      description: >-
+        Gunakan `fetch(..., { keepalive: true, headers: { Authorization: Bearer ... } })` saat
+        `visibilitychange === 'hidden'` / `pagehide` (chunked < 48 KB). Server otomatis melakukan
+        deduplikasi berdasarkan `client_event_id` dan membersihkan key sensitif (token/nip/email/signature).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/PwaTelemetryEventInput" }
+      responses:
+        "202":
+          description: Batch diterima & disimpan secara idempoten
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      received: { type: integer }
+                      accepted: { type: integer }
+                      deduplicated: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/pwa/telemetry/summary:
+    get:
+      tags: [Telemetry]
+      security: [{ bearerAuth: [] }]
+      summary: Ringkasan analitik penggunaan, navigasi, Web Vitals p75 & latensi API (admin/operator)
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 90, default: 7 }
+      responses:
+        "200":
+          description: Agregasi telemetri PWA
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1882,3 +1942,25 @@ components:
               tgl_mulai_tugas: { type: string, format: date }
               tgl_akhir_tugas: { type: string, format: date }
         created_at: { type: string, format: date-time }
+
+    PwaTelemetryEventInput:
+      type: object
+      required: [client_event_id, session_id, event_type, event_name]
+      properties:
+        client_event_id: { type: string, format: uuid }
+        session_id: { type: string, maxLength: 64 }
+        event_type:
+          type: string
+          enum: [screen_view, navigation, action, funnel, web_vital, error, lifecycle, api_perf]
+        event_name: { type: string, maxLength: 100 }
+        screen_name: { type: ["string", "null"], maxLength: 120 }
+        prev_screen: { type: ["string", "null"], maxLength: 120 }
+        duration_ms: { type: ["integer", "null"], minimum: 0, maximum: 86400000 }
+        display_mode: { type: ["string", "null"], enum: [standalone, browser, twa, other, null] }
+        theme: { type: ["string", "null"], enum: [dark, light, null] }
+        platform: { type: ["string", "null"], maxLength: 24 }
+        app_version: { type: ["string", "null"], maxLength: 32 }
+        viewport_w: { type: ["integer", "null"], minimum: 0, maximum: 10000 }
+        network_type: { type: ["string", "null"], maxLength: 24 }
+        properties: { type: ["object", "null"], additionalProperties: true }
+        occurred_at: { type: ["string", "null"], format: date-time }
