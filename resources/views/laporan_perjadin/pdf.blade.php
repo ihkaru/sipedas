@@ -144,8 +144,9 @@
         }
         .signature-wrap {
             width: 100%;
-            margin-top: 18px;
+            margin-top: 14px;
             page-break-inside: avoid;
+            break-inside: avoid;
         }
         .signature-table {
             width: 100%;
@@ -157,14 +158,27 @@
             vertical-align: top;
             font-size: 10pt;
         }
-        .page-break {
-            page-break-before: always;
-            break-before: page;
+        .photos-section {
+            margin-top: 20px;
+            padding-top: 14px;
+            border-top: 1px dashed #9ca3af;
+        }
+        .photos-keep-together {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .photos-heading {
+            page-break-after: avoid;
+            break-after: avoid;
         }
         .photo-grid-table {
             width: 100%;
             border-collapse: separate;
             border-spacing: 8px;
+        }
+        .photo-grid-table tr {
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
         .photo-card {
             width: 50%;
@@ -175,7 +189,7 @@
         }
         .photo-img {
             width: 100%;
-            height: 210px;
+            height: 200px;
             object-fit: cover;
             display: block;
             margin-bottom: 6px;
@@ -188,8 +202,13 @@
         }
         .photo-caption {
             font-weight: 700;
-            margin-bottom: 3px;
+            margin-bottom: 2px;
             color: #111827;
+        }
+        .photo-note {
+            font-size: 7.5pt;
+            color: #6b7280;
+            margin-top: 2px;
         }
         @media print {
             body {
@@ -351,43 +370,90 @@
                 <td class="signature-cell-right">
                     <div>{{ $kotaSurat }}, {{ $tanggalLaporanFormatted }}</div>
                     <div>Pelaksana Perjalanan Dinas,</div>
-                    <div style="height: 58px;"></div>
+                    <div style="height: 48px;"></div>
                     <div><strong><u>{{ $namaPelaksana }}</u></strong></div>
                     <div>{{ $nipPelaksana }}</div>
                 </td>
             </tr>
         </table>
     </div>
-</div>
 
-@if ($hasPhotos)
-    <div class="f4-sheet page-break">
-        <h2 class="doc-title" style="font-size: 11.5pt; margin-bottom: 6px;">LAMPIRAN DOKUMENTASI KEGIATAN</h2>
-        <div style="text-align: center; font-size: 9.5pt; margin-bottom: 12px; color: #374151;">
-            {{ $identitas['kegiatan_nama'] }} &mdash; {{ $daerahDikunjungi }}
-        </div>
+    @if ($hasPhotos)
+        @php
+            $photoPairs = array_chunk($photos, 2);
+            $firstPair = $photoPairs[0] ?? [];
+            $remainingPairs = array_slice($photoPairs, 1);
+        @endphp
+        <div class="photos-section">
+            <div class="photos-keep-together">
+                <div class="photos-heading">
+                    <h2 class="doc-title" style="font-size: 11pt; margin-bottom: 4px;">LAMPIRAN DOKUMENTASI KEGIATAN</h2>
+                    <div style="text-align: center; font-size: 9pt; margin-bottom: 8px; color: #374151;">
+                        {{ $identitas['kegiatan_nama'] }} &mdash; {{ $daerahDikunjungi }}
+                    </div>
+                </div>
+                <table class="photo-grid-table">
+                    <tr>
+                        @foreach ($firstPair as $photo)
+                            <td class="photo-card">
+                                <img class="photo-img" src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}">
+                                <div class="photo-meta">
+                                    <div class="photo-caption">Foto {{ $photo['index'] }}: {{ $photo['caption'] }}</div>
+                                    @if (!empty($photo['address']))
+                                        <div>Lokasi: {{ $photo['address'] }}</div>
+                                    @endif
+                                    @if (!empty($photo['has_embedded_watermark']))
+                                        <div>{{ $photo['date_label'] }}@if (!empty($photo['coordinate'])) &middot; {{ $photo['coordinate'] }}@endif</div>
+                                        <div class="photo-note">Timestamp &amp; koordinat tertanam dari kamera lapangan</div>
+                                    @else
+                                        @if (!empty($photo['coordinate']))
+                                            <div>Koordinat: {{ $photo['coordinate'] }}</div>
+                                        @endif
+                                        <div>Tanggal: {{ $photo['date_label'] }}</div>
+                                    @endif
+                                </div>
+                            </td>
+                        @endforeach
+                        @if (count($firstPair) === 1)
+                            <td style="width: 50%;"></td>
+                        @endif
+                    </tr>
+                </table>
+            </div>
 
-        <table class="photo-grid-table">
-            @foreach (array_chunk($photos, 2) as $pair)
-                <tr>
-                    @foreach ($pair as $photo)
-                        <td class="photo-card">
-                            <img class="photo-img" src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}">
-                            <div class="photo-meta">
-                                <div class="photo-caption">Foto {{ $photo['index'] }}: {{ $photo['caption'] }}</div>
-                                <div>Lokasi: {{ $photo['address'] }}</div>
-                                <div>Koordinat: {{ $photo['coordinate'] }}</div>
-                                <div>Tanggal: {{ $photo['date_label'] }}</div>
-                            </div>
-                        </td>
+            @if (!empty($remainingPairs))
+                <table class="photo-grid-table" style="margin-top: -8px;">
+                    @foreach ($remainingPairs as $pair)
+                        <tr>
+                            @foreach ($pair as $photo)
+                                <td class="photo-card">
+                                    <img class="photo-img" src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}">
+                                    <div class="photo-meta">
+                                        <div class="photo-caption">Foto {{ $photo['index'] }}: {{ $photo['caption'] }}</div>
+                                        @if (!empty($photo['address']))
+                                            <div>Lokasi: {{ $photo['address'] }}</div>
+                                        @endif
+                                        @if (!empty($photo['has_embedded_watermark']))
+                                            <div>{{ $photo['date_label'] }}@if (!empty($photo['coordinate'])) &middot; {{ $photo['coordinate'] }}@endif</div>
+                                            <div class="photo-note">Timestamp &amp; koordinat tertanam dari kamera lapangan</div>
+                                        @else
+                                            @if (!empty($photo['coordinate']))
+                                                <div>Koordinat: {{ $photo['coordinate'] }}</div>
+                                            @endif
+                                            <div>Tanggal: {{ $photo['date_label'] }}</div>
+                                        @endif
+                                    </div>
+                                </td>
+                            @endforeach
+                            @if (count($pair) === 1)
+                                <td style="width: 50%;"></td>
+                            @endif
+                        </tr>
                     @endforeach
-                    @if (count($pair) === 1)
-                        <td style="width: 50%;"></td>
-                    @endif
-                </tr>
-            @endforeach
-        </table>
-    </div>
-@endif
+                </table>
+            @endif
+        </div>
+    @endif
+</div>
 </body>
 </html>

@@ -159,7 +159,7 @@ class FieldPhotoService
             $deadlineDate = $existingLaporan->batas_pengajuan_at ?? $this->deadlineService->calculateDeadline($penugasan);
             $effectiveDate = $tanggalOverride
                 ? Carbon::parse($tanggalOverride)->toDateString()
-                : $photo->effective_taken_at->toDateString();
+                : $photo->effective_taken_at->copy()->timezone('Asia/Jakarta')->toDateString();
 
             $fotos = is_array($existingLaporan?->foto_dokumentasi) ? array_values($existingLaporan->foto_dokumentasi) : [];
             if (! in_array($photo->storage_key, $fotos, true)) {
@@ -357,7 +357,7 @@ class FieldPhotoService
      */
     protected function matchSuggestedPenugasans(FieldPhoto $photo, Collection $candidates): array
     {
-        $photoDate = $photo->effective_taken_at->toDateString();
+        $photoDate = $photo->effective_taken_at->copy()->timezone('Asia/Jakarta')->toDateString();
         $photoAddr = Str::lower((string) ($photo->alamat_terdeteksi ?? ''));
 
         $scored = [];
@@ -434,7 +434,7 @@ class FieldPhotoService
         }
         $existingDate = $isi['foto_metadata'][$photo->storage_key]['tanggal'] ?? null;
         $effectiveDate = $tanggalOverride
-            ?: ($existingDate ? (string) $existingDate : $photo->effective_taken_at->toDateString());
+            ?: ($existingDate ? (string) $existingDate : $photo->effective_taken_at->copy()->timezone('Asia/Jakarta')->toDateString());
 
         $isi['foto_metadata'][$photo->storage_key] = $this->buildLaporanMetaEntry($photo, $effectiveDate);
         $laporan->update(['isi_kegiatan' => $isi]);

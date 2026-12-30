@@ -131,7 +131,7 @@ class LaporanPerjadinService
             'isi_kegiatan' => $isi,
             'hasil_kegiatan' => [
                 'dasar_pelaksanaan' => $hasil['dasar_pelaksanaan'] ?? $identitas['dasar_pelaksanaan'],
-                'moda_transportasi' => $hasil['moda_transportasi'] ?? $identitas['moda_transportasi'],
+                'moda_transportasi' => $this->formatModaTransportasi((string) ($hasil['moda_transportasi'] ?? $identitas['moda_transportasi'])),
                 'daerah_dikunjungi' => $hasil['daerah_dikunjungi'] ?? $identitas['daerah_dikunjungi'],
                 'tabel_kegiatan' => array_values(is_array($hasil['tabel_kegiatan'] ?? null) ? $hasil['tabel_kegiatan'] : []),
                 'uraian_kegiatan_polished' => $hasil['uraian_kegiatan_polished'] ?? null,
@@ -191,7 +191,7 @@ class LaporanPerjadinService
         } elseif (is_array($payload['tabel_kegiatan'] ?? null)) {
             foreach ($payload['tabel_kegiatan'] as $idx => $row) {
                 if (! is_array($row)) {
-                    $errors[] = "tabel_kegiatan[{$idx}] harus berupa object, bukan " . gettype($row) . '.';
+                    $errors[] = "tabel_kegiatan[{$idx}] harus berupa object, bukan ".gettype($row).'.';
                     break;
                 }
             }
@@ -203,7 +203,7 @@ class LaporanPerjadinService
             } elseif (is_array($payload[$harianKey] ?? null)) {
                 foreach ($payload[$harianKey] as $idx => $dayItem) {
                     if (! is_array($dayItem)) {
-                        $errors[] = "{$harianKey}[{$idx}] harus berupa object, bukan " . gettype($dayItem) . '.';
+                        $errors[] = "{$harianKey}[{$idx}] harus berupa object, bukan ".gettype($dayItem).'.';
                         break;
                     }
                 }
@@ -892,7 +892,7 @@ class LaporanPerjadinService
             'status' => $this->resolveStatus($laporan),
             'identitas' => $identitas,
             'dasar' => $hasil['dasar_pelaksanaan'] ?? $identitas['dasar_pelaksanaan'],
-            'moda' => $hasil['moda_transportasi'] ?? $identitas['moda_transportasi'],
+            'moda' => $this->formatModaTransportasi((string) ($hasil['moda_transportasi'] ?? $identitas['moda_transportasi'])),
             'daerahDikunjungi' => $hasil['daerah_dikunjungi'] ?? $identitas['daerah_dikunjungi'],
             'tabelKegiatan' => $tabelKegiatan,
             'uraianPolished' => $hasil['uraian_kegiatan_polished'] ?? null,
@@ -968,7 +968,7 @@ class LaporanPerjadinService
             'dasar_pelaksanaan' => $noSt
                 ? "Surat Tugas Nomor {$noSt} tanggal {$tglStFormatted}"
                 : ($kegiatan->nama ?? 'Surat Tugas Perjalanan Dinas'),
-            'moda_transportasi' => $penugasan->transportasi ?: 'Kendaraan Pribadi',
+            'moda_transportasi' => $this->formatModaTransportasi($penugasan->transportasi),
             'wilayah_tugas' => $wilayahTugas,
             'daerah_dikunjungi' => $wilayahTugas,
             'tgl_mulai_tugas' => $tglMulai,
@@ -1066,7 +1066,7 @@ class LaporanPerjadinService
 
         $hasil = [
             'dasar_pelaksanaan' => (string) ($payload['dasar_pelaksanaan'] ?? $payload['hasil_kegiatan']['dasar_pelaksanaan'] ?? $existingHasil['dasar_pelaksanaan'] ?? $identitas['dasar_pelaksanaan']),
-            'moda_transportasi' => (string) ($payload['moda_transportasi'] ?? $payload['hasil_kegiatan']['moda_transportasi'] ?? $existingHasil['moda_transportasi'] ?? $identitas['moda_transportasi']),
+            'moda_transportasi' => $this->formatModaTransportasi((string) ($payload['moda_transportasi'] ?? $payload['hasil_kegiatan']['moda_transportasi'] ?? $existingHasil['moda_transportasi'] ?? $identitas['moda_transportasi'])),
             'daerah_dikunjungi' => (string) ($payload['daerah_dikunjungi'] ?? $payload['hasil_kegiatan']['daerah_dikunjungi'] ?? $existingHasil['daerah_dikunjungi'] ?? $identitas['daerah_dikunjungi']),
             'tabel_kegiatan' => is_array($existingHasil['tabel_kegiatan'] ?? null) ? $existingHasil['tabel_kegiatan'] : [],
             'ringkasan' => (string) ($payload['ringkasan'] ?? $payload['hasil_kegiatan']['ringkasan'] ?? $existingHasil['ringkasan'] ?? ''),
@@ -1519,9 +1519,27 @@ class LaporanPerjadinService
             $tabelCtx = is_array($tabel[$idx] ?? ($tabel[0] ?? null)) ? ($tabel[$idx] ?? $tabel[0]) : [];
 
             $kecName = (string) ($itemCtx['kecamatan'] ?? $wilayahTugas);
-            $metaDate = ! empty($meta['tanggal'])
-                ? (string) $meta['tanggal']
-                : (! empty($meta['taken_at']) ? Carbon::parse((string) $meta['taken_at'])->format('Y-m-d') : null);
+            $takenAtRaw = ! empty($meta['taken_at']) ? (string) $meta['taken_at'] : null;
+            $takenWibDate = null;
+            $takenUtcDate = null;
+            if ($takenAtRaw !== null) {
+                try {
+                    $takenCarbon = Carbon::parse($takenAtRaw);
+                    $takenWibDate = $takenCarbon->copy()->timezone('Asia/Jakarta')->toDateString();
+                    $takenUtcDate = $takenCarbon->copy()->timezone('UTC')->toDateString();
+                } catch (\Throwable) {
+                    $takenWibDate = null;
+                    $takenUtcDate = null;
+                }
+            }
+
+            // Self-heal tanggal yang tergeser 1 hari akibat konversi UTC saat penyimpanan lama
+            $storedMetaDate = ! empty($meta['tanggal']) ? (string) $meta['tanggal'] : null;
+            if ($takenWibDate !== null && ($storedMetaDate === null || ($storedMetaDate === $takenUtcDate && $takenWibDate !== $takenUtcDate))) {
+                $metaDate = $takenWibDate;
+            } else {
+                $metaDate = $storedMetaDate ?: $takenWibDate;
+            }
             $dateStr = $metaDate ?: (string) ($itemCtx['tanggal'] ?? $tabelCtx['tanggal'] ?? $fallbackDate);
             try {
                 $dateFormatted = Carbon::parse($dateStr)->locale('id')->translatedFormat('d F Y');
@@ -1529,18 +1547,37 @@ class LaporanPerjadinService
                 $dateFormatted = $dateStr;
             }
 
-            $spotTitle = (string) (! empty($meta['lokasi_label']) ? $meta['lokasi_label'] : ($itemCtx['desa'] ?? $itemCtx['lokasi'] ?? ''));
-            $uraian = (string) (! empty($meta['catatan']) ? $meta['catatan'] : ($tabelCtx['uraian_kegiatan'] ?? $itemCtx['rencana_kegiatan'] ?? ''));
-            $caption = PresetRutePerjadin::formatCleanPhotoCaption($spotTitle, $uraian, $kecName, $dateFormatted);
-            $address = PresetRutePerjadin::getResolvedAddressForSpot($kecName, $spotTitle);
-
             $metaCoord = trim((string) ($meta['koordinat'] ?? ''));
             if ($metaCoord === '' && isset($meta['latitude'], $meta['longitude'])) {
                 $metaCoord = "{$meta['latitude']}, {$meta['longitude']}";
             }
             $itemCoord = trim((string) ($itemCtx['koordinat'] ?? ''));
             $actualCoord = $metaCoord !== '' ? $metaCoord : ($spotCoordsByPhoto[$cleanPath] ?? ($itemCoord !== '' ? $itemCoord : null));
-            $coordinate = $actualCoord ?: PresetRutePerjadin::getResolvedCoordinateForSpot($kecName, null, $spotTitle);
+            $hasRealGps = $actualCoord !== null;
+            $coordinate = $actualCoord ?: PresetRutePerjadin::getResolvedCoordinateForSpot($kecName, null, (string) ($meta['lokasi_label'] ?? ''));
+
+            $explicitLokasiLabel = trim((string) ($meta['lokasi_label'] ?? ''));
+            $spotTitle = $explicitLokasiLabel !== ''
+                ? $explicitLokasiLabel
+                : ($hasRealGps ? '' : (string) ($itemCtx['desa'] ?? $itemCtx['lokasi'] ?? ''));
+            $uraian = (string) (! empty($meta['catatan']) ? $meta['catatan'] : ($tabelCtx['uraian_kegiatan'] ?? $itemCtx['rencana_kegiatan'] ?? ''));
+
+            if ($hasRealGps && $explicitLokasiLabel === '') {
+                $cleanNote = trim((string) preg_replace('/\s+/', ' ', strip_tags($uraian)));
+                if ($cleanNote !== '') {
+                    $shortNote = Str::words($cleanNote, 8, '');
+                    $caption = "{$shortNote} ({$dateFormatted})";
+                } else {
+                    $caption = "Dokumentasi Lapangan ({$dateFormatted})";
+                }
+                // Jangan menimpa foto berkoordinat GPS asli dengan alamat preset kantor camat yang tidak cocok
+                $address = null;
+            } else {
+                $caption = PresetRutePerjadin::formatCleanPhotoCaption($spotTitle, $uraian, $kecName, $dateFormatted);
+                $address = $explicitLokasiLabel !== ''
+                    ? $explicitLokasiLabel
+                    : PresetRutePerjadin::getResolvedAddressForSpot($kecName, $spotTitle);
+            }
 
             $photoDisk = (string) ($meta['storage_disk'] ?? 'public');
             $fieldPhotoId = isset($meta['field_photo_id']) ? (int) $meta['field_photo_id'] : null;
@@ -1593,10 +1630,33 @@ class LaporanPerjadinService
                 'coord_source' => $meta['coord_source'] ?? null,
                 'time_source' => $meta['time_source'] ?? null,
                 'is_manual_override' => (bool) ($meta['is_manual_override'] ?? false),
+                'has_embedded_watermark' => $fieldPhotoId !== null,
             ];
         }
 
         return $details;
+    }
+
+    /**
+     * Format kode moda transportasi (mis. TRANSPORTASI_KENDARAAN_PRIBADI) menjadi label resmi.
+     */
+    public function formatModaTransportasi(?string $raw): string
+    {
+        $trimmed = trim((string) $raw);
+        if ($trimmed === '') {
+            return 'Kendaraan Pribadi';
+        }
+        if (isset(Constants::JENIS_TRANSPORTASI_OPTIONS[$trimmed])) {
+            return Constants::JENIS_TRANSPORTASI_OPTIONS[$trimmed];
+        }
+        // Fallback aman bila ada enum UPPER_SNAKE_CASE lain yang belum terpetakan
+        if (preg_match('/^[A-Z0-9]+(?:_[A-Z0-9]+)+$/', $trimmed) === 1) {
+            $cleaned = (string) preg_replace('/^TRANSPORTASI_/', '', $trimmed);
+
+            return Str::title(str_replace('_', ' ', strtolower($cleaned)));
+        }
+
+        return $trimmed;
     }
 
     protected function resolveWilayahTugas(Penugasan $penugasan): string

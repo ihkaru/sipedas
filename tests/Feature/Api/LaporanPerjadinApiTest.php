@@ -383,13 +383,13 @@ class LaporanPerjadinApiTest extends TestCase
         // 1. Call 1: AI mati (503) -> fallback manual tetap tersimpan
         // 2. Call 2: AI pulih (200) -> laporan manual dapat di-AI-kan ulang (re-AI)
         $aiCall = 0;
-        \Illuminate\Support\Facades\Http::fake(function () use (&$aiCall) {
+        Http::fake(function () use (&$aiCall) {
             $aiCall++;
             if ($aiCall === 1) {
-                return \Illuminate\Support\Facades\Http::response(['error' => 'gateway down'], 503);
+                return Http::response(['error' => 'gateway down'], 503);
             }
 
-            return \Illuminate\Support\Facades\Http::response([
+            return Http::response([
                 'choices' => [[
                     'message' => [
                         'content' => json_encode([
@@ -559,5 +559,50 @@ class LaporanPerjadinApiTest extends TestCase
         $this->assertSame('proceed', $photoRes->json('clarification.status'));
         $this->assertSame('photo_date_mismatch', $photoRes->json('clarification.advisories.0.code'));
         $this->assertFalse((bool) $photoRes->json('clarification.advisories.0.blocking'));
+    }
+
+    public function test_print_formats_transportasi_merges_photo_section_and_preserves_wib_photo_metadata(): void
+    {
+        $photoKey = 'field-photos/sample/embedded.jpg';
+        LaporanPerjadin::create([
+            'penugasan_id' => $this->penugasan->id,
+            'tanggal_laporan' => '2026-12-30',
+            'foto_dokumentasi' => [$photoKey],
+            'isi_kegiatan' => [
+                'mode_laporan' => 'harian',
+                'items' => [],
+                'foto_metadata' => [
+                    $photoKey => [
+                        'field_photo_id' => 99,
+                        'storage_disk' => 's3',
+                        // 2026-12-29 20:18 UTC == 2026-12-30 03:18 WIB (simulasi tanggal lama tergeser UTC)
+                        'taken_at' => '2026-12-29T20:18:00Z',
+                        'tanggal' => '2026-12-29',
+                        'latitude' => -0.152267,
+                        'longitude' => 109.422549,
+                        'koordinat' => '-0.152267, 109.422549',
+                        'lokasi_label' => null,
+                    ],
+                ],
+            ],
+            'hasil_kegiatan' => [
+                'moda_transportasi' => Constants::TRANSPORTASI_KENDARAAN_PRIBADI,
+                'tabel_kegiatan' => [
+                    ['tanggal' => '2026-12-30', 'waktu' => '08.00 - 11.00', 'uraian_kegiatan' => 'Koordinasi lapangan.'],
+                ],
+            ],
+        ]);
+
+        $htmlRes = $this->get("/cetak/laporan-perjadin/{$this->penugasan->id}")
+            ->assertOk();
+
+        $html = $htmlRes->getContent();
+        $this->assertStringContainsString('Kendaraan Pribadi', $html);
+        $this->assertStringNotContainsString('TRANSPORTASI_KENDARAAN_PRIBADI', $html);
+        $this->assertStringNotContainsString('class="f4-sheet page-break"', $html);
+        $this->assertStringContainsString('30 Desember 2026', $html);
+        $this->assertStringContainsString('-0.152267, 109.422549', $html);
+        $this->assertStringNotContainsString('Jl. Raden Kusno', $html);
+        $this->assertStringContainsString('Timestamp &amp; koordinat tertanam dari kamera lapangan', $html);
     }
 }
