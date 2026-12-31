@@ -664,7 +664,8 @@ class LaporanPerjadinService
         $takenAt = null;
         if (! empty($meta['taken_at'])) {
             try {
-                $takenAt = Carbon::parse((string) $meta['taken_at'])->toIso8601String();
+                $appTz = (string) config('app.timezone', 'Asia/Jakarta');
+                $takenAt = Carbon::parse((string) $meta['taken_at'], $appTz)->setTimezone($appTz)->toIso8601String();
             } catch (\Throwable) {
                 $takenAt = (string) $meta['taken_at'];
             }

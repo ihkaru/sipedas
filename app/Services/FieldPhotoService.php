@@ -24,6 +24,23 @@ class FieldPhotoService
         protected PerjadinDeadlineService $deadlineService
     ) {}
 
+    private function parseToAppTimezone(string $raw): Carbon
+    {
+        $tz = (string) config('app.timezone', 'Asia/Jakarta');
+
+        return Carbon::parse($raw, $tz)->setTimezone($tz);
+    }
+
+    private function formatIsoInAppTimezone(?Carbon $value): ?string
+    {
+        if (! $value) {
+            return null;
+        }
+        $tz = (string) config('app.timezone', 'Asia/Jakarta');
+
+        return $value->copy()->setTimezone($tz)->toIso8601String();
+    }
+
     /**
      * Unggah foto lapangan bebas-ST ke disk terkonfigurasi (S3 RustFS bucket dokterv / public fallback).
      * Idempoten berdasarkan client_uuid per pengguna.
@@ -48,7 +65,7 @@ class FieldPhotoService
         $nip = $user->pegawai?->nip;
         $ownerFolder = $nip ?: ('user-'.$user->id);
         $disk = (string) config('pwa.field_photos_disk', 'public');
-        $takenAtCarbon = Carbon::parse((string) $data['effective_taken_at']);
+        $takenAtCarbon = $this->parseToAppTimezone((string) $data['effective_taken_at']);
         $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'jpg');
         if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
             $ext = 'jpg';
@@ -83,7 +100,7 @@ class FieldPhotoService
             'mime_type' => $file->getClientMimeType() ?: $file->getMimeType(),
             'size_bytes' => (int) ($file->getSize() ?: 0),
             'sha256' => $sha256,
-            'captured_at' => ! empty($data['captured_at']) ? Carbon::parse((string) $data['captured_at']) : $takenAtCarbon,
+            'captured_at' => ! empty($data['captured_at']) ? $this->parseToAppTimezone((string) $data['captured_at']) : $takenAtCarbon,
             'device_latitude' => isset($data['device_latitude']) && $data['device_latitude'] !== '' ? (float) $data['device_latitude'] : null,
             'device_longitude' => isset($data['device_longitude']) && $data['device_longitude'] !== '' ? (float) $data['device_longitude'] : null,
             'accuracy_m' => isset($data['accuracy_m']) && $data['accuracy_m'] !== '' ? (float) $data['accuracy_m'] : null,
@@ -116,7 +133,7 @@ class FieldPhotoService
         ];
 
         if (array_key_exists('effective_taken_at', $data) && $data['effective_taken_at'] !== null) {
-            $updates['effective_taken_at'] = Carbon::parse((string) $data['effective_taken_at']);
+            $updates['effective_taken_at'] = $this->parseToAppTimezone((string) $data['effective_taken_at']);
         }
         if (array_key_exists('effective_latitude', $data)) {
             $updates['effective_latitude'] = $data['effective_latitude'] !== null && $data['effective_latitude'] !== '' ? (float) $data['effective_latitude'] : null;
@@ -410,11 +427,11 @@ class FieldPhotoService
             'mime_type' => $photo->mime_type,
             'size_bytes' => $photo->size_bytes,
             'sha256' => $photo->sha256,
-            'captured_at' => $photo->captured_at?->toIso8601String(),
+            'captured_at' => $this->formatIsoInAppTimezone($photo->captured_at),
             'device_latitude' => $photo->device_latitude,
             'device_longitude' => $photo->device_longitude,
             'accuracy_m' => $photo->accuracy_m,
-            'effective_taken_at' => $photo->effective_taken_at->toIso8601String(),
+            'effective_taken_at' => $this->formatIsoInAppTimezone($photo->effective_taken_at),
             'effective_latitude' => $photo->effective_latitude,
             'effective_longitude' => $photo->effective_longitude,
             'coord_source' => $photo->coord_source,
@@ -422,9 +439,9 @@ class FieldPhotoService
             'is_manual_override' => $photo->is_manual_override,
             'alamat_terdeteksi' => $photo->alamat_terdeteksi,
             'catatan' => $photo->catatan,
-            'linked_at' => $photo->linked_at?->toIso8601String(),
+            'linked_at' => $this->formatIsoInAppTimezone($photo->linked_at),
             'suggested_penugasans' => $suggestions,
-            'created_at' => $photo->created_at?->toIso8601String(),
+            'created_at' => $this->formatIsoInAppTimezone($photo->created_at),
         ];
     }
 
