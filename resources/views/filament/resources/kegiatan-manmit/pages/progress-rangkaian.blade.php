@@ -7,6 +7,7 @@
         $subKegiatans = $progress['sub_kegiatans'] ?? [];
         $cases = $progress['pengajuan_by_case'] ?? [];
         $pengajuansList = $progress['pengajuans_list'] ?? [];
+        $konsumsiBarangFps = $progress['konsumsi_barang_fps'] ?? [];
         $agendaSurats = $progress['agenda_surats'] ?? [];
         $contractLinks = $progress['contract_links'] ?? [];
         $bastLinks = $progress['bast_links'] ?? [];
@@ -100,6 +101,15 @@
             'jenis_surat_tugas_default' => \App\Supports\Constants::PERJALAN_DINAS_DALAM_KOTA,
             'level_lokasi_pegawai' => \App\Supports\Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
         ]));
+        $ajukanKonsumsiUrl = url('/a/pembayaran/pengajuans?'.http_build_query([
+            'action' => 'ajukan',
+            'kegiatan_manmit_id' => $this->record->id,
+            'jenis_belanja_kode' => '9_KONSUMSI',
+        ]));
+        $showKonsumsiFlow = ! empty($profile['has_pelatihan'])
+            || ! empty($profile['has_belanja_lain'])
+            || ! empty($pelatihanKegs)
+            || ! empty($konsumsiBarangFps);
     @endphp
 
     <div class="space-y-5">
@@ -428,6 +438,7 @@
                                             @else
                                                 Tiap gelombang, jenis dokumen, atau peran (Pendataan / Pengolahan / Inda) dibuat sebagai sub-kegiatan terpisah.
                                             @endif
+                                            ST hanya untuk legalitas peserta/panitia bila ada translok &mdash; pencairan konsumsi (<span class="font-mono tabular-nums">521211</span>) tidak wajib ST.
                                         </p>
                                     </div>
                                 </div>
@@ -572,6 +583,127 @@
                                         {{ $bl['label'] }}
                                     </a>
                                 @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    @if($showKonsumsiFlow)
+                        @php
+                            $konsumsiCairCount = count(array_filter($konsumsiBarangFps, static fn (array $fp): bool => ($fp['bucket'] ?? '') === 'cair'));
+                            $firstKonsumsiFp = $konsumsiBarangFps[0] ?? null;
+                            $firstPelatihanKeg = $pelatihanKegs[0] ?? null;
+                            $hasUndanganSource = $firstPelatihanKeg !== null;
+                            $konsumsiStatus = ($konsumsiCairCount > 0 && $konsumsiCairCount === count($konsumsiBarangFps))
+                                ? 'done'
+                                : (! empty($konsumsiBarangFps) ? 'active' : 'pending');
+                        @endphp
+                        <div class="px-5 py-4">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div class="flex gap-3">
+                                    <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold {{ $stepDot($konsumsiStatus) }}">
+                                        @if($konsumsiStatus === 'done') ✓ @else K @endif
+                                    </span>
+                                    <div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-gray-900 dark:text-white">Pencairan Konsumsi Pelatihan / Briefing &amp; Belanja Bahan</span>
+                                            <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-gray-700 tabular-nums dark:bg-gray-800 dark:text-gray-300">521211&ndash;521811</span>
+                                            @if(! empty($konsumsiBarangFps))
+                                                <span class="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums {{ $konsumsiStatus === 'done' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-950/40 dark:text-sky-300' }}">
+                                                    {{ count($konsumsiBarangFps) }} FP{{ $konsumsiCairCount > 0 ? " · {$konsumsiCairCount} cair" : '' }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                                            Tidak wajib ST (cukup bila ada translok peserta/panitia). Siapkan 3 kelompok berkas SPJ berikut sebelum pencairan.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                                    <a
+                                        href="{{ $ajukanKonsumsiUrl }}"
+                                        class="inline-flex min-h-[34px] items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                                    >
+                                        + Ajukan FP Konsumsi
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="mt-3 divide-y divide-gray-100 border-t border-gray-100 dark:divide-gray-800 dark:border-gray-800 sm:ml-9">
+                                <div class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                    <div class="flex items-start gap-2.5 text-xs">
+                                        <span class="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold {{ $hasUndanganSource ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400' }}">
+                                            @if($hasUndanganSource) ✓ @else 1 @endif
+                                        </span>
+                                        <div>
+                                            <span class="font-medium text-gray-900 dark:text-white">Surat Undangan</span>
+                                            <span class="text-gray-500 dark:text-gray-400">
+                                                @if($hasUndanganSource)
+                                                    &middot; Siap dicetak dari {{ $firstPelatihanKeg['nama'] }}.
+                                                @else
+                                                    &middot; Buat sub-kegiatan pelatihan di Fase 1 atau unggah undangan ke GDrive.
+                                                @endif
+                                            </span>
+                                        </div>
+                                    </div>
+                                    @if($hasUndanganSource)
+                                        <a
+                                            href="{{ route('keuangan.undangan.kegiatan', ['kegiatan' => $firstPelatihanKeg['id']]) }}"
+                                            target="_blank"
+                                            class="shrink-0 pl-6 text-xs font-medium text-sky-700 hover:underline dark:text-sky-400 sm:pl-0"
+                                        >
+                                            Cetak Undangan &rarr;
+                                        </a>
+                                    @endif
+                                </div>
+
+                                <div class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                    <div class="flex items-start gap-2.5 text-xs">
+                                        <span class="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[10px] font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">2</span>
+                                        <div>
+                                            <span class="font-medium text-gray-900 dark:text-white">Daftar Hadir Asli, Notulensi &amp; Foto Konsumsi</span>
+                                            <span class="text-gray-500 dark:text-gray-400">&middot; Arsip PDF di Google Drive (tanpa wajib ST).</span>
+                                        </div>
+                                    </div>
+                                    @if(! empty($firstKonsumsiFp['gdrive_url']))
+                                        <a
+                                            href="{{ $firstKonsumsiFp['gdrive_url'] }}"
+                                            target="_blank"
+                                            class="shrink-0 pl-6 text-xs font-medium text-primary-600 hover:underline dark:text-primary-400 sm:pl-0"
+                                        >
+                                            Buka Folder GDrive &rarr;
+                                        </a>
+                                    @endif
+                                </div>
+
+                                <div class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                    <div class="flex items-start gap-2.5 text-xs">
+                                        <span class="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold {{ $firstKonsumsiFp !== null ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400' }}">
+                                            @if($firstKonsumsiFp !== null) ✓ @else 3 @endif
+                                        </span>
+                                        <div>
+                                            <span class="font-medium text-gray-900 dark:text-white">Kuitansi Rekanan/Katering + KTP/NPWP &amp; Pajak/SSP</span>
+                                            <span class="text-gray-500 dark:text-gray-400">
+                                                &middot; Default bruto; cek tarif PPh 23 / PPN &amp; NTPN bersama Bendahara sebelum setor.
+                                            </span>
+                                        </div>
+                                    </div>
+                                    @if($firstKonsumsiFp !== null)
+                                        <button
+                                            type="button"
+                                            wire:click="mountAction('cetakKuitansiFp', { pengajuan_id: {{ $firstKonsumsiFp['id'] }} })"
+                                            class="shrink-0 pl-6 text-left text-xs font-medium text-amber-700 hover:underline dark:text-amber-400 sm:pl-0 sm:text-right"
+                                        >
+                                            Cetak Kuitansi FP {{ $firstKonsumsiFp['nomor_fp'] }} &rarr;
+                                        </button>
+                                    @else
+                                        <a
+                                            href="{{ $ajukanKonsumsiUrl }}"
+                                            class="shrink-0 pl-6 text-xs font-medium text-primary-600 hover:underline dark:text-primary-400 sm:pl-0"
+                                        >
+                                            Ajukan FP Konsumsi &rarr;
+                                        </a>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     @endif
