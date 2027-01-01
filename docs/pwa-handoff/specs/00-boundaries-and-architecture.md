@@ -21,7 +21,7 @@
 | **Ajukan Pencairan**, isi alasan & unggah **SPTJM** jika terlambat >1 bulan | Ya | **Ya (Utama)** |
 | **PJ Kegiatan**: pantau tunggakan, **Ingatkan WA**, tandai **Sudah Dikumpulkan** | Ya | **Ya (Mobile-friendly)** |
 | **PPK**: setujui / tolak **Dispensasi Keterlambatan** | Ya | **Ya (Mobile-friendly)** |
-| Verifikasi pembayaran **Sipancong** (`/a/pembayaran`), Master Wilayah, Pengaturan WA | **Ya (Utama)** | Tidak |
+| Pengajuan & Verifikasi Pembayaran (`/a/pembayaran`), Master Wilayah, Pengaturan WA | **Ya (Utama)** | Tidak |
 | Cetak PDF resmi (ST, SPD, Laporan Perjadin F4, SPTJM F4) | **Ya (Server PDF)** | Buka URL `/cetak/...` di tab baru |
 
 ---

@@ -86,9 +86,9 @@ graph TD
 - **Pencetak Kontrak (SPK) & BAST**: Membuat naskah kontrak kerja bulanan dan lembar serah terima hasil kerja yang bisa langsung dicetak dalam bentuk PDF resmi instansi.
 - **Layar Pantau Mitra**: Menampilkan dashboard yang menunjukkan mitra mana yang jadwalnya masih kosong, pas, atau terlalu padat, serta bisa diunduh ke Excel.
 
-### 3. Modul Verifikasi Keuangan (Codename Modul: Sipancong)
+### 3. Modul Pengajuan & Verifikasi Pembayaran
 > [!NOTE]
-> Modul verifikasi pembayaran ini secara internal memiliki codename modul **Sipancong** (tercermin pada struktur namespace `app/Models/Sipancong/` dan rute redirect legacy). Sipancong bukan nama aplikasi, melainkan nama modul pembayaran di dalam sistem **Dokter-V**.
+> Gunakan istilah resmi **Pengajuan & Verifikasi Pembayaran** di seluruh antarmuka dan dokumentasi pengguna (rute `/a/pembayaran`). Namespace kode sumber lama `app/Models/Sipancong/` dipertahankan hanya untuk kompatibilitas migrasi dan rute redirect legacy.
 - Lokasi kode: [`app/Filament/Resources/Sipancong/PengajuanResource.php`](../../app/Filament/Resources/Sipancong/PengajuanResource.php) dan [`app/Models/Sipancong/Pengajuan.php`](../../app/Models/Sipancong/Pengajuan.php).
 - **Jalur Berkas Berjenjang**: Memastikan berkas diperiksa langkah demi langkah. Bendahara memeriksa bukti fisik awal $\rightarrow$ PPSPM memeriksa ketersediaan anggaran DIPA $\rightarrow$ PPK menyetujui perintah bayar $\rightarrow$ Bendahara mencatat nomor bukti transfer bank.
 

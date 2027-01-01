@@ -38,7 +38,7 @@ flowchart TD
         SP --> PPK["PWA /dispensasi (atau Desktop):<br/>PPK Setujui / Tolak Dispensasi"]
         PPK --> CL["PWA / Desktop: PJ / Bendahara Tandai Dikumpulkan (collect)"]
         SB --> CL
-        CL --> FIN["Backend Atomik:<br/>Isi diajukan_pencairan_at (jika kosong) & Status ST -> DIKUMPULKAN<br/>(Lanjut Verifikasi Sipancong di Desktop)"]
+        CL --> FIN["Backend Atomik:<br/>Isi diajukan_pencairan_at (jika kosong) & Status ST -> DIKUMPULKAN<br/>(Lanjut Verifikasi Pembayaran di Desktop)"]
     end
 ```
 

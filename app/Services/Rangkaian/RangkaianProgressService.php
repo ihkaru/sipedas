@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Memisahkan secara jujur antara:
  * - Progres Tahapan (Pra-Kegiatan -> Saat Kegiatan -> Pasca-Kegiatan, 0..5 tahap).
- * - Progres Pencairan (hanya dihitung dari pengajuan Sipancong yang cair / total pengajuan).
+ * - Progres Pencairan (hanya dihitung dari pengajuan pembayaran yang cair / total pengajuan).
  */
 class RangkaianProgressService
 {
@@ -283,7 +283,7 @@ class RangkaianProgressService
             ];
         })->all();
 
-        // 3. Pengajuan Sipancong grouped by jenis_belanja_kode + list per FP (1 query withCount)
+        // 3. Pengajuan pembayaran grouped by jenis_belanja_kode + list per FP (1 query withCount)
         $pengajuans = Pengajuan::query()
             ->where('kegiatan_manmit_id', $manmit->id)
             ->withCount(['penugasans', 'alokasiHonors'])
@@ -601,7 +601,7 @@ class RangkaianProgressService
             ];
         }
         $pascaSteps[] = [
-            'title' => 'Pengajuan Sipancong (Unggah FP BOS)',
+            'title' => 'Pengajuan Pembayaran (Unggah FP BOS)',
             'status' => $step3Done ? 'done' : 'pending',
             'hint' => $totalPengajuan > 0
                 ? "{$totalPengajuan} pengajuan FP bertaut senilai Rp ".number_format($totalNominal, 0, ',', '.').'. Klik Kelola ST pada tabel FP di bawah bila perlu batching per FP.'
@@ -876,7 +876,7 @@ class RangkaianProgressService
         if ($revisiCount > 0) {
             $actions[] = [
                 'label' => "Tindak Lanjuti {$revisiCount} Pengajuan Perbaikan",
-                'description' => 'Lengkapi berkas di folder Google Drive lalu tanggapi di Sipancong.',
+                'description' => 'Lengkapi berkas di folder Google Drive lalu tanggapi di menu Verifikasi Pembayaran.',
                 'url' => $links['tab_perbaikan'],
                 'color' => 'danger',
             ];
@@ -885,7 +885,7 @@ class RangkaianProgressService
         if ($ppspmCount > 0) {
             $actions[] = [
                 'label' => "Tinjau {$ppspmCount} Berkas di PPSPM",
-                'description' => 'Satu-satunya gerbang pemeriksaan substantif di Sipancong.',
+                'description' => 'Satu-satunya gerbang pengujian & verifikasi tagihan.',
                 'url' => $links['tab_ppspm'],
                 'color' => 'warning',
             ];

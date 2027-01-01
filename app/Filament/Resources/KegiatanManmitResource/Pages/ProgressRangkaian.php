@@ -821,7 +821,7 @@ class ProgressRangkaian extends Page
                         ->pluck('nama', 'id')
                         ->all()),
                 Select::make('pengajuan_ids')
-                    ->label('Pengajuan Sipancong Belum Bertaut')
+                    ->label('Pengajuan Pembayaran Belum Bertaut')
                     ->multiple()
                     ->searchable()
                     ->options(fn (): array => Pengajuan::query()

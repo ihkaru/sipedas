@@ -18,7 +18,7 @@ flowchart LR
     P009 --> P010["Fase 010: Sinkronisasi API PWA & Handoff E2E (IN_PROGRESS)"]
     P010 --> P011["Fase 011: Visum vs SPD & Kelengkapan E2E/WA Handoff (IN_PROGRESS)"]
     P011 --> P012["Fase 012: Foto-First S3 Inbox PWA (IN_PROGRESS)"]
-    P012 --> P013["Fase 013: Sipancong Lean, Hulu-Hilir & Drop-PDF FP BOS (PROPOSED)"]
+    P012 --> P013["Fase 013: Pengajuan Pembayaran Lean, Hulu-Hilir & Unggah PDF FP BOS (PROPOSED)"]
     P013 --> P014["Fase 014: Aturan 12 Jenis Belanja Zero POK & Artefak Inti (PROPOSED)"]
     P014 --> P015["Fase 015: Pusat Kendali Progres Survei E2E (PROPOSED)"]
     P014 --> P016["Fase 016: Field Capture 4-Titik JLN & Soft Guardrails AI (PROPOSED)"]
@@ -46,7 +46,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 | **010** | `PLN-P010` | Sinkronisasi API PWA, Alur E2E Lengkap, & UX/UI Handoff | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-010/README.md](roadmap/phase-010/README.md) |
 | **011** | `PLN-P011` | Pemisahan `requires_visum` vs `requires_spd` & Kelengkapan E2E/WA | Aktif (branch fitur) | 2 Modul | `IN_PROGRESS` | [phase-011/README.md](roadmap/phase-011/README.md) |
 | **012** | `PLN-P012` | *(Dicadangkan)* Foto-First S3 Inbox PWA (`/api/pwa/field-photos*`) | Backend live | Handoff | `IN_PROGRESS` | [pwa-handoff/README.md](pwa-handoff/README.md) |
-| **013** | `PLN-P013` | Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS | Tahap 1 (`P0`, Awal Jan 2027) | 3 Modul | `IN_PROGRESS` | [phase-013/README.md](roadmap/phase-013/README.md) |
+| **013** | `PLN-P013` | Pengajuan & Verifikasi Pembayaran Lean, Relasi Hulu–Hilir, & Unggah PDF FP BOS | Tahap 1 (`P0`, Awal Jan 2027) | 3 Modul | `IN_PROGRESS` | [phase-013/README.md](roadmap/phase-013/README.md) |
 | **014** | `PLN-P014` | Aturan 12 Jenis Belanja (Zero POK) & Artefak Inti | Tahap 2 (`P1`, Akhir Jan 2027) | 3 Modul | `IN_PROGRESS` | [phase-014/README.md](roadmap/phase-014/README.md) |
 | **015** | `PLN-P015` | Pusat Kendali Progres Survei End-to-End (1 Halaman/`Rangkaian`) | Setelah 013–014 (`P1`, Feb 2027) | 2 Modul | `IN_PROGRESS` | [phase-015/README.md](roadmap/phase-015/README.md) |
 | **016** | `PLN-P016` | Field Capture 4-Titik `JLN` & *Soft Guardrails* AI | Tahap 3 (`P2`, Feb 2027+) | 2 Modul | `IN_PROGRESS` | [phase-016/README.md](roadmap/phase-016/README.md) |
@@ -56,7 +56,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 ## 3. Ringkasan Tiap Fase
 
 ### Fase 001 — Fondasi Inti, Kepatuhan Regulasi & Stabilitas (`COMPLETED`)
-- Otomasi Surat Tugas & SPPD, validasi batas honor mitra PMK SBM 2026, pipeline verifikasi Sipancong (Bendahara → PPSPM → PPK), gateway WhatsApp multi-provider, delegasi approval, dan hardening storage/log.
+- Otomasi Surat Tugas & SPPD, validasi batas honor mitra PMK SBM 2026, alur pengujian & verifikasi tagihan pembayaran (Bendahara → PPSPM → PPK), gateway WhatsApp multi-provider, delegasi approval, dan hardening storage/log.
 - Rujukan: [phase-001/README.md](roadmap/phase-001/README.md).
 
 ### Fase 002 — Generalisasi Framework Multi-Satker (`IN_PROGRESS`)
@@ -99,7 +99,7 @@ Nomor fase (`001`–`999`) bersifat **imutabel** (*tidak pernah digeser*), sedan
 - Pemisahan `requires_visum` (bernilai `true` untuk `SPPD` & `NON_SPPD` ber-translok; `false` hanya untuk `NON_SPPD` tanpa translok) dari `requires_spd` (`true` hanya untuk `SPPD`), perbaikan `cetakStUrl()` untuk ST Bersama, audit parity 100% rute `/api/pwa/*` vs `openapi.yaml`, serta pelengkapan peta WA (Event ST real-time + `T1`–`T9` + fallback Desktop) di `docs/pwa-handoff/`.
 - Rujukan: [phase-011/README.md](roadmap/phase-011/README.md) (2 modul `001`–`002`).
 
-### Fase 013 — Sipancong Lean, Relasi Hulu–Hilir, & Drop-PDF FP BOS (`PROPOSED`, `P0`)
+### Fase 013 — Pengajuan & Verifikasi Pembayaran Lean, Relasi Hulu–Hilir, & Unggah PDF FP BOS (`PROPOSED`, `P0`)
 - Relasi FK opsional `sp_pengajuan` → `kegiatan_manmit_id` / `kegiatan_id` / `jenis_belanja_kode`, pruning *dead fields* berbasis audit DB 2025–2026 (`jenis_dokumen_id`, `nomor_dokumen`, `nominal_dibayarkan`/`dikembalikan`, `tanggapan_*`, `MediaLibrary`, 7→3 `status_pembayaran_id` + validasi tanggal ≤ hari ini + sync Cair Massal ke hulu), **Drop-PDF AI khusus 1 PDF (`FP BOS`)**, serta generator **Daftar Nominatif bersih**, **Kuitansi**, dan **Non-Randis**.
 - Rujukan: [phase-013/README.md](roadmap/phase-013/README.md) (3 modul `001`–`003`).
 

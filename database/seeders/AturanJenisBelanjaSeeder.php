@@ -20,7 +20,7 @@ class AturanJenisBelanjaSeeder extends Seeder
                 'banner_warning_sakti' => null,
                 'urutan' => 10,
                 'checklist_json' => [
-                    ['dokumen' => 'Form Permintaan (FP) & Lampiran Peserta', 'sumber' => 'BOS (Drop PDF ke Sipancong)', 'wajib' => true],
+                    ['dokumen' => 'Form Permintaan (FP) & Lampiran Peserta', 'sumber' => 'BOS (Unggah PDF ke Pengajuan Pembayaran)', 'wajib' => true],
                     ['dokumen' => 'Daftar Nominatif Bersih + PPh 21', 'sumber' => 'Dokter-V', 'wajib' => true],
                     ['dokumen' => 'KAK Induk (1× per Rangkaian)', 'sumber' => 'Dokter-V', 'wajib' => true],
                     ['dokumen' => 'SK KPA + Lampiran 1 (Honor Mitra massal dinamis)', 'sumber' => 'Dokter-V', 'wajib' => true],
@@ -37,7 +37,7 @@ class AturanJenisBelanjaSeeder extends Seeder
                 'banner_warning_sakti' => 'Tanpa ST lapangan & tanpa Lembar Visum — tolok ukur adalah BAST olahan.',
                 'urutan' => 15,
                 'checklist_json' => [
-                    ['dokumen' => 'Form Permintaan (FP) & Lampiran Peserta', 'sumber' => 'BOS (Drop PDF ke Sipancong)', 'wajib' => true],
+                    ['dokumen' => 'Form Permintaan (FP) & Lampiran Peserta', 'sumber' => 'BOS (Unggah PDF ke Pengajuan Pembayaran)', 'wajib' => true],
                     ['dokumen' => 'Daftar Nominatif Bersih + PPh 21', 'sumber' => 'Dokter-V', 'wajib' => true],
                     ['dokumen' => 'KAK Induk (1× per Rangkaian)', 'sumber' => 'Dokter-V', 'wajib' => true],
                     ['dokumen' => 'SK KPA + Lampiran 1', 'sumber' => 'Dokter-V', 'wajib' => true],
@@ -54,7 +54,7 @@ class AturanJenisBelanjaSeeder extends Seeder
                 'banner_warning_sakti' => 'DILARANG mengklik Blok Presensi di BOS untuk TRANSLOK [Biasa]. Ubah default sub-tipe dari [Lebih 8 Jam] ke [Biasa].',
                 'urutan' => 20,
                 'checklist_json' => [
-                    ['dokumen' => 'Form Permintaan (FP) & Lampiran', 'sumber' => 'BOS (Drop PDF ke Sipancong)', 'wajib' => true],
+                    ['dokumen' => 'Form Permintaan (FP) & Lampiran', 'sumber' => 'BOS (Unggah PDF ke Pengajuan Pembayaran)', 'wajib' => true],
                     ['dokumen' => 'Analisis Kebutuhan Anggaran (1 hal.)', 'sumber' => 'Dokter-V (upload ke BOS)', 'wajib' => true],
                     ['dokumen' => 'KAK Induk (1× per Rangkaian)', 'sumber' => 'Dokter-V', 'wajib' => true],
                     ['dokumen' => 'Surat Tugas + Lembar Visum (ada Nama Responden)', 'sumber' => 'Dokter-V', 'wajib' => true],

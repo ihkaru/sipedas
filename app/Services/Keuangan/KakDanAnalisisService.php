@@ -447,7 +447,7 @@ class KakDanAnalisisService
             $isPerjadin ? ['524113', '524111', '524119'] : ['521213', '521211']
         );
 
-        // Fallback nominal otomatis dari total pengajuan Sipancong tertaut bila tidak dikirim lewat query
+        // Fallback nominal otomatis dari total pengajuan pembayaran tertaut bila tidak dikirim lewat query
         if ($estimasiNominal <= 0) {
             $linkedSum = (float) Pengajuan::query()
                 ->where('kegiatan_id', $kegiatan->id)

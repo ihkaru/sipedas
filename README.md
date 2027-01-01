@@ -5,7 +5,7 @@
 > [!IMPORTANT] **Pedoman Naming & Identitas Aplikasi (Branding vs. Codename)**
 > - **Dokter V**: Nama resmi dari **keseluruhan aplikasi dan platform** ini (telah diterapkan pada UI, header, notifikasi WhatsApp, dan laporan resmi).
 > - **SiPEDAS**: Nama historis lama aplikasi yang sekarang **hanya dipertahankan sebagai codename repositori** Git saja (`ihkaru/sipedas`).
-> - **Sipancong**: **Bukan nama aplikasi**, melainkan **codename internal untuk modul pengajuan & verifikasi berkas pembayaran** (perjalanan dinas, transport lokal, honor survei/sensus).
+> - **Pengajuan & Verifikasi Pembayaran**: Modul resmi pemeriksaan tagihan & pencairan keuangan (rute `/a/pembayaran`). Jangan gunakan nama lama di tampilan, dokumen, maupun komunikasi pengguna.
 
 ---
 

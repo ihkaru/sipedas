@@ -32,7 +32,7 @@
    - Jangan meminta atau menyimpan `DOKTER_V_API_KEY`, kredensial **S3 / RustFS** (`S3_*_ACCESS_KEY`, `S3_*_SECRET_KEY`), atau secret backend apa pun pada variabel `VITE_*` — PWA adalah *public client* di browser. Upload foto ke S3 bucket `dokterv` wajib melalui relay backend (`/api/pwa/field-photos`) atau *presigned PUT* ber-TTL pendek jika endpoint TLS publik S3 tersedia.
    - Jangan *hardcode* URL IdP/rIDM atau memanggil IdP langsung dari PWA — selalu gunakan `data.sso_start_url` dari `GET /api/pwa/auth/config` dengan navigasi browser penuh (`window.location.assign`).
 3. **Patuhi Pemisahan Peran (Dokter V Desktop vs PWA)**:
-   - **Jangan bangun di PWA**: CRUD Kegiatan, `Rangkaian` (`kegiatan_manmits`), Matriks Excel Paste/Impor Manmit, Pengajuan ST Bersama/Mitra, Approval ST Grup, Sipancong (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
+   - **Jangan bangun di PWA**: CRUD Kegiatan, `Rangkaian` (`kegiatan_manmits`), Matriks Excel Paste/Impor Manmit, Pengajuan ST Bersama/Mitra, Approval ST Grup, Pengajuan & Verifikasi Pembayaran (`/a/pembayaran`), Honor/SPK/BAST, Manajemen Master Pegawai/Mitra/SLS, dan Pengaturan WhatsApp.
    - **Invarian `1 Kegiatan = 1 Jenis ST`**: Jenis ST sudah dikunci pada `Kegiatan` di Desktop; PWA hanya menampilkan label read-only (`jenis_surat_tugas_label`) dan tidak menampilkan dropdown pemilih jenis ST.
    - Dokumen cetak PDF resmi dibuka di tab baru dari URL backend (`dokumen.surat_tugas.url_cetak_efektif` atau `penugasan.url_cetak` agar otomatis memilih `/cetak/penugasan-bersama/{id}` saat ST Bersama) memakai `<Link external target="_blank" rel="noopener">` agar tidak dicegat Framework7 Router.
 4. **Aturan Teks `NON_SPPD`, `TANPA_LOKASI`, & ST Bersama**:

@@ -3,7 +3,7 @@
 > [!NOTE] **Repository Ground Truth & Naming Taxonomy**
 > - **Official Application Name**: **Dokter V** — Nama resmi dari keseluruhan aplikasi dan platform ini.
 > - **Repository Codename**: **SiPEDAS** — Nama historis yang hanya berfungsi sebagai codename repositori Git (`ihkaru/sipedas`).
-> - **Module Codename**: **Sipancong** — Codename internal untuk modul alur pengajuan & verifikasi pembayaran keuangan (`app/Models/Sipancong/`, rute `/a/pembayaran`).
+> - **Modul Pembayaran**: Gunakan istilah resmi **Pengajuan & Verifikasi Pembayaran** (rute `/a/pembayaran`; namespace legacy tetap `app/Models/Sipancong/` demi kompatibilitas — jangan tampilkan nama lama di UI/teks pengguna).
 > - **Domain**: Tata Kelola Penugasan, Perjalanan Dinas (SPPD & Translok), Verifikasi Berkas Pembayaran Keuangan, dan Pembayaran Honor Mitra Statistik (PMK SBM 2026) di lingkungan Badan Pusat Statistik (BPS).
 > - **Rujukan Inti**: [Roadmap Pengembangan](docs/ROADMAP.md) | [Katalog Fase & Modul](docs/roadmap/README.md) | [Alur End-to-End Translok & Perjadin](docs/WORKFLOW_TRANSLOK_PERJADIN.md) | [REST API PWA](docs/PWA_API.md)
 > - **Portability Contract**: File ini 100% portabel; seluruh tautan wajib relatif terhadap akar repositori, tanpa path mesin lokal maupun kredensial.
@@ -18,7 +18,7 @@ Aplikasi Dokter-V dirancang agar dapat diadopsi oleh seluruh Satuan Kerja BPS di
 ### 1.1 Komponen Invarian (*Core Framework*)
 1. **Workflows & State Machines**:
    - Siklus hidup Surat Tugas: `DRAFT` -> `DIKIRIM` -> `DISETUJUI` / `PERLU_REVISI` / `DITOLAK` -> `DICETAK` -> `DIKUMPULKAN` -> `DICAIRKAN` / `DIBATALKAN`.
-   - Pipeline verifikasi pembayaran (Sipancong): Bendahara Pengeluaran -> PPSPM -> PPK -> Pencairan.
+   - Alur pengujian & verifikasi tagihan pembayaran: Bendahara Pengeluaran -> PPSPM -> PPK -> Pencairan.
    - Mode delegasi approval pimpinan (`st_approval_mode`) dan kebijakan Non-SPPD (`st_non_sppd_mode`: `auto_approve_notify`, `follow_global`, `auto_approve_silent`).
 2. **Aturan Bisnis, Translok, & *Single Source of Truth***:
    - Validasi batas honor bulanan mitra sesuai PMK SBM 2026, konsolidasi kontrak bulanan survei vs per-kegiatan sensus, dan *Date Anchoring* pada tanggal akhir penugasan.

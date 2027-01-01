@@ -576,7 +576,7 @@
                         </div>
                     @endif
 
-                    {{-- Pengajuan FP BOS & Sipancong --}}
+                    {{-- Pengajuan FP BOS & Pembayaran --}}
                     <div class="px-5 py-4">
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div class="flex gap-3">
@@ -584,7 +584,7 @@
                                     @if($totalPengajuan > 0) ✓ @else 4 @endif
                                 </span>
                                 <div>
-                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Pengajuan Sipancong (Unggah PDF FP BOS)</div>
+                                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Pengajuan Pembayaran (Unggah PDF FP BOS)</div>
                                     <p class="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
                                         @if($totalPengajuan > 0)
                                             {{ $totalPengajuan }} pengajuan FP bertaut senilai Rp {{ number_format($summary['total_nominal'] ?? 0, 0, ',', '.') }}.

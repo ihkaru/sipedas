@@ -761,7 +761,7 @@ class PengajuanServices {
     }
 
     /**
-     * Sinkronkan status cair ke Penugasan/Matriks hulu bila Sipancong terhubung ke `kegiatan_id`.
+     * Sinkronkan status cair ke Penugasan/Matriks hulu bila pengajuan pembayaran terhubung ke `kegiatan_id`.
      */
     public static function syncDisbursedToUpstream(Pengajuan $record): int {
         if (empty($record->kegiatan_id)) {
