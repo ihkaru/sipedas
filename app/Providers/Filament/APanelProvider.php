@@ -13,6 +13,8 @@ use App\Filament\Resources\PenugasanResource\Widgets\PenugasanTable;
 use App\Filament\Resources\PenugasanResource\Widgets\StatusSuratTugasAndaChart;
 use App\Filament\Resources\PenugasanResource\Widgets\StatusSuratTugasChart;
 use App\Filament\Resources\RiwayatPengajuanResource\Widgets\RiwayatPengajuanTable;
+use App\Http\Middleware\ApplyUserAppearanceMiddleware;
+use App\Support\AppearanceCatalog;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\FontProviders\SpatieGoogleFontProvider;
 use Filament\Http\Middleware\Authenticate;
@@ -22,7 +24,6 @@ use Filament\Navigation\MenuItem;
 use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -61,7 +62,7 @@ class APanelProvider extends PanelProvider
             // ->brandLogo(env('APP_URL')."/logo.svg")
             ->brandName('Dokter V')
             ->colors([
-                'primary' => Color::Teal,
+                'primary' => AppearanceCatalog::defaultPalette(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
@@ -92,10 +93,15 @@ class APanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                ApplyUserAppearanceMiddleware::class,
             ])
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn (): string => Blade::render("@vite('resources/css/app.css')")
+                fn (): string => Blade::render("@vite('resources/css/app.css')").view('filament.hooks.appearance-head')->render()
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): string => view('filament.hooks.appearance-switcher')->render()
             )
             ->renderHook(
                 PanelsRenderHook::SCRIPTS_AFTER,

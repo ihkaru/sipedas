@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Pwa\PwaAuthController;
 use App\Http\Controllers\Api\Pwa\PwaFieldPhotoController;
 use App\Http\Controllers\Api\Pwa\PwaTelemetryController;
+use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\ArtisanController;
 use App\Http\Controllers\CustomPageController;
@@ -111,6 +112,13 @@ Route::middleware('auth')->group(function () {
         ->name('filament.telemetry.store');
     Route::get('/a/telemetry/summary', [PwaTelemetryController::class, 'summary'])
         ->name('filament.telemetry.summary');
+
+    Route::post('/a/appearance', [AppearanceController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('filament.appearance.store');
+    Route::post('/a/appearance/reset', [AppearanceController::class, 'reset'])
+        ->middleware('throttle:30,1')
+        ->name('filament.appearance.reset');
 });
 
 Route::get('/p/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');
