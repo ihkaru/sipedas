@@ -23,6 +23,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use App\Models\Sipancong\StatusPembayaran;
+use App\Filament\Support\KuitansiActionHelper;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Filters\SelectFilter;
@@ -82,6 +83,20 @@ class PengajuanResource extends Resource
                         ->url(fn(Pengajuan $record): string => $record->link_folder_dokumen ?? '#')
                         ->openUrlInNewTab()
                         ->hidden(fn(Pengajuan $record) => !$record->link_folder_dokumen),
+
+                    Action::make('cetak_kuitansi')
+                        ->label('Cetak Kuitansi')
+                        ->icon('heroicon-o-printer')
+                        ->color('gray')
+                        ->modalHeading('Cetak Kuitansi (Minim Input)')
+                        ->modalDescription('Nilai sudah diisi otomatis dari pengajuan ini. Periksa sekilas lalu klik Cetak PDF.')
+                        ->modalSubmitActionLabel('Cetak PDF')
+                        ->mountUsing(fn (Schema $form, Pengajuan $record) => $form->fill(KuitansiActionHelper::mountDefaults($record)))
+                        ->form(fn (Pengajuan $record): array => KuitansiActionHelper::formSchema($record))
+                        ->action(function (array $data, Pengajuan $record, $livewire): void {
+                            $url = KuitansiActionHelper::buildPdfUrl($record, $data);
+                            $livewire->js('window.open('.json_encode($url, JSON_UNESCAPED_SLASHES).", '_blank', 'noopener,noreferrer')");
+                        }),
 
                     // --- AKSI UNTUK PENGAJU ---
                     Action::make("Perbaiki Pengajuan")

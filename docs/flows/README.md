@@ -28,7 +28,8 @@ docs/flows/
     ├── wf-03-translok-matriks.md          # Alokasi & jadwal translok, anti-dobel, visum, dispensasi PPK
     ├── wf-04-honor-mitra-spk-bast.md      # Mitra, kemitraan, honor SBM, alokasi honor, SPK, BAST, Manmit
     ├── wf-05-verifikasi-tagihan.md        # Pengajuan & verifikasi pembayaran (sp_pengajuan, riwayat_pengajuans)
-    └── wf-06-master-admin-portal.md       # Pegawai, PLH, PPK, SLS, microsite, custom_pages, pengaturan, API & telemetry
+    ├── wf-06-master-admin-portal.md       # Pegawai, PLH, PPK, SLS, microsite, custom_pages, pengaturan, API & telemetry
+    └── wf-07-konsumsi-dan-barang.md       # Belanja konsumsi/ATK/cetak/pemeliharaan & kuitansi rekanan (tanpa wajib ST)
 ```
 
 ## Indeks Wireflow
@@ -41,3 +42,4 @@ docs/flows/
 | `WF-04` | [wf-04-honor-mitra-spk-bast.md](./wireflows/wf-04-honor-mitra-spk-bast.md) | Mitra, Kemitraan, Honor, Alokasi Honor, SPK/BAST | **Aktif berat** (`alokasi_honors: 5.159`, `kemitraans: 1.360`, `honors: 885`) |
 | `WF-05` | [wf-05-verifikasi-tagihan.md](./wireflows/wf-05-verifikasi-tagihan.md) | Pengajuan & Verifikasi Pembayaran (`sp_*`) | **Aktif berat** (`riwayat_pengajuans: 6.745`, `sp_pengajuan: 1.251`) |
 | `WF-06` | [wf-06-master-admin-portal.md](./wireflows/wf-06-master-admin-portal.md) | Master Data, PLH/PPK, Microsite, Custom Page, API & Telemetry | **Aktif** (`master_sls: 1.328`, `api_audit_logs: 148`, `pwa_telemetry_events: 147`) |
+| `WF-07` | [wf-07-konsumsi-dan-barang.md](./wireflows/wf-07-konsumsi-dan-barang.md) | Konsumsi Pelatihan, ATK, Cetak, Pemeliharaan & Kuitansi Rekanan | **Aktif** (`215` pengajuan/tahun di `sp_pengajuan`, tanpa wajib ST) |

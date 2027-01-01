@@ -693,7 +693,7 @@
                                                         <button type="button" wire:click="mountAction('kelolaBatchFp', { pengajuan_id: {{ $fp['id'] }} })" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Pilih Penerima</button>
                                                         <a href="{{ $fp['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                                         <a href="{{ $fp['nominatif_pdf_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>
-                                                        <a href="{{ $fp['kuitansi_url'] }}" target="_blank" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</a>
+                                                        <button type="button" wire:click="mountAction('cetakKuitansiFp', { pengajuan_id: {{ $fp['id'] }} })" class="text-amber-700 hover:underline dark:text-amber-400">Kuitansi</button>
                                                         @if(! empty($fp['gdrive_url']))
                                                             <a href="{{ $fp['gdrive_url'] }}" target="_blank" class="text-primary-600 hover:underline dark:text-primary-400">GDrive</a>
                                                         @endif

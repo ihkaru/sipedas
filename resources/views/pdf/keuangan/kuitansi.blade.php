@@ -22,9 +22,41 @@
 <body>
   @include('pdf.keuangan._kop_bps', ['kopRingkas' => true])
 
-  @if(! empty($nomor_bukti) && $nomor_bukti !== '-')
-    <div class="bukti">No. Bukti: {{ $nomor_bukti }}</div>
-  @endif
+  <table style="width: 100%; border-collapse: collapse; margin-top: -6px; margin-bottom: 6px; font-size: 8.2pt; color: #334155;">
+    <tr>
+      <td style="width: 55%;"></td>
+      <td style="width: 45%;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 44%; padding: 1px 0;">Tahun Anggaran</td>
+            <td style="width: 5%; padding: 1px 0;">:</td>
+            <td style="padding: 1px 0; font-weight: bold;">{{ $tahun_anggaran ?? date('Y') }}</td>
+          </tr>
+          @if(! empty($kode_akun))
+          <tr>
+            <td style="padding: 1px 0;">Kode Akun / MAK</td>
+            <td style="padding: 1px 0;">:</td>
+            <td style="padding: 1px 0;">{{ $kode_akun }}</td>
+          </tr>
+          @endif
+          @if(! empty($nomor_fa))
+          <tr>
+            <td style="padding: 1px 0;">Detail FA</td>
+            <td style="padding: 1px 0;">:</td>
+            <td style="padding: 1px 0;">{{ $nomor_fa }}</td>
+          </tr>
+          @endif
+          @if(! empty($nomor_bukti) && $nomor_bukti !== '-')
+          <tr>
+            <td style="padding: 1px 0;">No. Bukti</td>
+            <td style="padding: 1px 0;">:</td>
+            <td style="padding: 1px 0;">{{ $nomor_bukti }}</td>
+          </tr>
+          @endif
+        </table>
+      </td>
+    </tr>
+  </table>
 
   <h2>KUITANSI</h2>
 
@@ -66,7 +98,23 @@
       <td class="sep">:</td>
       <td><em>{{ $terbilang }}</em></td>
     </tr>
+    @if(($tax_amount ?? 0) > 0)
+    <tr>
+      <td class="lbl">Rincian Pajak</td>
+      <td class="sep">:</td>
+      <td>
+        Potongan {{ $tax_label }}: Rp {{ number_format((float) $tax_amount, 0, ',', '.') }},-
+        <br>Diterima bersih (Netto): <span class="amt-inline">Rp {{ number_format((float) $netto, 0, ',', '.') }},-</span>
+      </td>
+    </tr>
+    @endif
   </table>
+
+  @if(! empty($need_meterai))
+    <p style="margin: 10px 0 0; font-size: 8pt; color: #475569; font-style: italic;">
+      Catatan: Nilai transaksi mencapai ambang Rp5.000.000,- — wajib dibubuhi Bea Meterai Rp10.000,- (UU No. 10 Tahun 2020).
+    </p>
+  @endif
 
   <table class="sig">
     <tr>
