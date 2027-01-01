@@ -13,7 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f8fafc" id="dv-theme-meta">
     <title>Dokter V — Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi | {{ $satkerNama }}</title>
-    <meta name="description" content="Dokter V (Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi): platform web & mobile PWA {{ $satkerNama }} untuk input sekali, cetak 21 dokumen keuangan & dinas, pemeriksaan kelengkapan berkas, serta verifikasi pencairan real-time.">
+    <meta name="description" content="Dokter V (Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi): layanan web dan aplikasi HP {{ $satkerNama }} untuk input sekali, cetak 21 dokumen keuangan & dinas, pemeriksaan kelengkapan berkas, serta verifikasi pencairan real-time.">
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,7 +60,7 @@
             <div class="dv-nav-links" data-dvc="nav-links">
                 <a href="#dokumen">21 Dokumen</a>
                 <a href="#alur">Alur Kerja</a>
-                <a href="#pwa">Aplikasi Mobile</a>
+                <a href="#pwa">Aplikasi HP</a>
                 <a href="#bantuan-ai">Bantuan AI</a>
             </div>
 
@@ -74,7 +74,7 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
-                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline dv-btn-sm dv-btn-hide-xs" data-dvc="nav-pwa">Buka PWA</a>
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline dv-btn-sm dv-btn-hide-xs" data-dvc="nav-pwa">Versi HP</a>
                 <a href="/a" class="dv-btn dv-btn-primary dv-btn-sm" data-dvc="nav-login">Masuk Web</a>
             </div>
         </div>
@@ -149,7 +149,7 @@
                 </h1>
 
                 <p class="dv-hero-desc" data-dvc="hero-desc">
-                    Satu sumber data dari sinkronisasi POK &amp; Manmit, Drop-PDF FP BOS, Surat Tugas, matriks translok, hingga foto GPS lapangan—menghasilkan berkas PDF &amp; XLSX siap periksa dan verifikasi pencairan tanpa mengetik ulang.
+                    Satu sumber data dari tarikan POK &amp; Manmit, unggah PDF FP BOS, Surat Tugas, jadwal translok, hingga foto GPS lapangan—menghasilkan 21 berkas PDF &amp; Excel siap periksa dan verifikasi pencairan tanpa mengetik ulang.
                 </p>
 
                 <div class="dv-hero-ctas">
@@ -158,9 +158,9 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
                     </a>
                     <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline" data-dvc="cta-pwa">
-                        Buka Aplikasi Mobile (PWA)
+                        Buka Aplikasi HP
                     </a>
-                    <button type="button" class="dv-btn dv-btn-ghost" data-dvc="replay" title="Putar ulang animasi kolaborasi" aria-label="Putar ulang animasi">
+                    <button type="button" class="dv-btn dv-btn-ghost" data-dvc="replay" title="Putar ulang animasi" aria-label="Putar ulang animasi">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
                     </button>
                 </div>
@@ -168,7 +168,7 @@
                 <div class="dv-hero-trust" data-dvc="hero-trust">
                     <span class="dv-hero-trust-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        SSO BPS (SAML 2.0)
+                        Login Akun BPS (SSO)
                     </span>
                     <span class="dv-hero-trust-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -182,11 +182,11 @@
             </div>
 
             <!-- Interactive Live Stage (Web Workbench + Mobile PWA Frame) -->
-            <div class="dv-stage" data-dvc="stage" aria-label="Pratinjau ekosistem Dokter V Web dan Mobile PWA">
+            <div class="dv-stage" data-dvc="stage" aria-label="Pratinjau tampilan Dokter V di komputer dan HP">
                 <div class="dv-web-mock" data-dvc="web-mock">
                     <div class="dv-web-chrome">
                         <div class="dv-window-dots"><span></span><span></span><span></span></div>
-                        <span class="dv-url-pill">dokter-v / panel-web</span>
+                        <span class="dv-url-pill">Dokter V · Panel Web</span>
                         <span style="width:28px;"></span>
                     </div>
                     <div class="dv-web-body">
@@ -206,7 +206,7 @@
                                     </div>
                                     <div class="dv-mock-kpi" data-dvc="mock-kpi">
                                         <div class="dv-mock-kpi-val">42</div>
-                                        <div class="dv-mock-kpi-lbl">Slot Translok</div>
+                                        <div class="dv-mock-kpi-lbl">Jadwal Translok</div>
                                     </div>
                                     <div class="dv-mock-kpi" data-dvc="mock-kpi">
                                         <div class="dv-mock-kpi-val">96%</div>
@@ -226,14 +226,14 @@
                             </div>
                             <div class="dv-mock-row" data-dvc="mock-row">
                                 <div class="dv-mock-row-main">
-                                    <div class="dv-mock-row-title">Matriks Translok &amp; Anti-Dobel</div>
+                                    <div class="dv-mock-row-title">Jadwal Translok (Cegah Ganda)</div>
                                     <div class="dv-mock-row-meta">Sinkron jadwal pegawai &amp; mitra</div>
                                 </div>
                                 <span class="dv-mock-badge is-green">Terverifikasi</span>
                             </div>
                             <div class="dv-mock-row" data-dvc="mock-row">
                                 <div class="dv-mock-row-main">
-                                    <div class="dv-mock-row-title">Verifikasi Sipancong</div>
+                                    <div class="dv-mock-row-title">Verifikasi Pembayaran</div>
                                     <div class="dv-mock-row-meta">Bendahara → PPSPM → PPK</div>
                                 </div>
                                 <span class="dv-mock-badge is-amber">Tinjau PPK</span>
@@ -242,7 +242,7 @@
                     </div>
                 </div>
 
-                <!-- Companion Mobile PWA Preview -->
+                <!-- Companion Mobile Preview -->
                 <div class="dv-phone-mock" data-dvc="phone-mock">
                     <div class="dv-phone-notch"></div>
                     <div class="dv-phone-head">
@@ -250,11 +250,11 @@
                             <img src="/logo.svg?v=2" alt="Dokter V Mobile">
                             <span>Dokter V Mobile</span>
                         </div>
-                        <span class="dv-mock-badge is-blue" style="font-size:0.56rem;padding:2px 6px;">PWA</span>
+                        <span class="dv-mock-badge is-blue" style="font-size:0.56rem;padding:2px 6px;">HP</span>
                     </div>
                     <div class="dv-phone-card" data-dvc="phone-card">
                         <div class="dv-phone-card-title">Kamera GPS Satelit</div>
-                        <div class="dv-phone-card-sub">Jepret beruntun · offline queue</div>
+                        <div class="dv-phone-card-sub">Foto beruntun · simpan tanpa sinyal</div>
                     </div>
                     <div class="dv-phone-card" data-dvc="phone-card">
                         <div class="dv-phone-card-title">Draf Laporan · Bantuan AI</div>
@@ -306,9 +306,9 @@
     <section class="dv-section" id="dokumen">
         <div class="dv-container">
             <div class="dv-section-head" data-reveal>
-                <div class="dv-section-kicker">01 · FITUR UNGGULAN · MINIM INPUT BERULANG</div>
-                <h2 class="dv-section-title">Input sekali di sumber data, cetak otomatis ke PDF &amp; XLSX resmi.</h2>
-                <p class="dv-section-desc">Seluruh nomor surat, identitas pejabat, akun POK, daftar peserta, nominal, terbilang, dan tanggal Indonesia diturunkan otomatis—menghilangkan ketik ulang lintas dokumen pencairan.</p>
+                <div class="dv-section-kicker">01 · FITUR UNGGULAN · HEMAT WAKTU INPUT</div>
+                <h2 class="dv-section-title">Input sekali di sumber data, cetak otomatis ke PDF &amp; Excel resmi.</h2>
+                <p class="dv-section-desc">Seluruh nomor surat, identitas pejabat, akun POK, daftar peserta, nominal, terbilang, dan tanggal Indonesia terisi otomatis—tanpa mengetik ulang di setiap dokumen pencairan.</p>
             </div>
 
             <div class="dv-ssot-grid">
@@ -319,28 +319,28 @@
                         <span class="dv-ssot-dot" style="background: var(--dv-blue);"></span>
                         <div>
                             <strong>POK &amp; Manmit Backoffice</strong>
-                            <span>Sinkronisasi read-only, diff Semula–Menjadi &amp; deteksi drift SAKTI.</span>
+                            <span>Tarik data otomatis, tampilkan perubahan Semula–Menjadi &amp; tandai selisih SAKTI.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:45ms">
                         <span class="dv-ssot-dot" style="background: var(--dv-green);"></span>
                         <div>
-                            <strong>Drop-PDF FP BOS</strong>
-                            <span>Ekstraksi otomatis dari 1 PDF pengajuan tanpa tabel POK manual.</span>
+                            <strong>Unggah PDF FP BOS</strong>
+                            <span>Isi otomatis dari 1 file PDF pengajuan tanpa mengetik tabel POK manual.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:90ms">
                         <span class="dv-ssot-dot" style="background: var(--dv-amber);"></span>
                         <div>
                             <strong>Agenda Surat Terpusat</strong>
-                            <span>Kunci register SK KPA &amp; ST otomatis tersambung ke Kuitansi &amp; Nominatif.</span>
+                            <span>Nomor SK KPA &amp; Surat Tugas otomatis terhubung ke Kuitansi &amp; Nominatif.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:135ms">
                         <span class="dv-ssot-dot" style="background: var(--dv-teal);"></span>
                         <div>
-                            <strong>Foto GPS &amp; Catatan PWA</strong>
-                            <span>Watermark satelit WIB, ST Bersama otomatis masuk translok (anti-dobel).</span>
+                            <strong>Foto GPS &amp; Catatan HP</strong>
+                            <span>Cap peta lokasi &amp; jam WIB di foto, ST Bersama otomatis masuk jadwal tanpa ganda.</span>
                         </div>
                     </div>
                 </div>
@@ -351,8 +351,8 @@
                     <div class="dv-ssot-core">
                         <img src="/logo.svg?v=2" alt="Heritage Knot V">
                         <div class="dv-ssot-core-count dv-mono" data-count-to="21">21</div>
-                        <div class="dv-ssot-core-label">Endpoint Dokumen<br>PDF &amp; XLSX</div>
-                        <div class="dv-ssot-core-meta">Terbilang · Kop BPS Resmi<br>Siap Verifikasi · Audit Trail</div>
+                        <div class="dv-ssot-core-label">Jenis Dokumen<br>PDF &amp; Excel</div>
+                        <div class="dv-ssot-core-meta">Terbilang · Kop BPS Resmi<br>Siap Periksa · Riwayat Tercatat</div>
                     </div>
                     <div class="dv-ssot-connector"></div>
                 </div>
@@ -372,18 +372,18 @@
                     <div class="dv-doc-list" id="dv-doc-list">
                         <div class="dv-doc-row" data-doc-cat="surat">
                             <span class="dv-doc-name">Surat Tugas Individu &amp; ST Bersama</span>
-                            <span class="dv-doc-fmt dv-mono">PDF · /cetak</span>
-                        </div>
-                        <div class="dv-doc-row" data-doc-cat="surat">
-                            <span class="dv-doc-name">Undangan Blended (MOOC / Sync / Offline) + Daftar Hadir</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="surat">
-                            <span class="dv-doc-name">SK KPA Honor (+ rantai amandemen)</span>
+                            <span class="dv-doc-name">Undangan Pelatihan (Daring / Tatap Muka) + Daftar Hadir</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="surat">
+                            <span class="dv-doc-name">SK KPA Honor (termasuk perubahan &amp; revisi)</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="perjadin">
-                            <span class="dv-doc-name">Laporan Perjadin F4 (+ foto di halaman TTD)</span>
+                            <span class="dv-doc-name">Laporan Perjadin F4 (foto ikut di halaman tanda tangan)</span>
                             <span class="dv-doc-fmt dv-mono">PDF · AI</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="perjadin">
@@ -395,8 +395,8 @@
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
-                            <span class="dv-doc-name">KAK Induk Rangkaian (warisan + arsip revisi)</span>
-                            <span class="dv-doc-fmt dv-mono">PDF · A–H</span>
+                            <span class="dv-doc-name">KAK Induk Rangkaian (otomatis turun &amp; arsip revisi)</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
                             <span class="dv-doc-name">Analisis Kebutuhan (per Kegiatan &amp; per FP)</span>
@@ -404,7 +404,7 @@
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
                             <span class="dv-doc-name">Nominatif Honor, Kegiatan &amp; per FP</span>
-                            <span class="dv-doc-fmt dv-mono">PDF / XLSX</span>
+                            <span class="dv-doc-fmt dv-mono">PDF / Excel</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
                             <span class="dv-doc-name">Kuitansi (Kegiatan, FP &amp; Penugasan) + SPK &amp; BAST</span>
@@ -420,8 +420,8 @@
     <section class="dv-section" id="alur">
         <div class="dv-container">
             <div class="dv-section-head" data-reveal>
-                <div class="dv-section-kicker">02 · ALUR HULU KE HILIR</div>
-                <h2 class="dv-section-title">Satu sumber data dari penugasan sampai pencairan.</h2>
+                <div class="dv-section-kicker">02 · ALUR KERJA LENGKAP</div>
+                <h2 class="dv-section-title">Satu alur kerja dari penugasan sampai pencairan.</h2>
                 <p class="dv-section-desc">Setiap tahapan saling terhubung otomatis agar pegawai lapangan, penanggung jawab kegiatan, dan tim keuangan bekerja dengan dokumen yang seragam.</p>
             </div>
 
@@ -433,18 +433,18 @@
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:50ms">
                     <div class="dv-step-num">02 / PENJADWALAN</div>
-                    <h3>Matriks Translok Terpadu</h3>
-                    <p>Alokasi kuota translok dengan pencegahan tanggal ganda per pegawai, kalender perjadin lintas kegiatan, dan pengingat WhatsApp terjadwal.</p>
+                    <h3>Jadwal &amp; Kuota Translok</h3>
+                    <p>Atur kuota translok dengan pencegahan tanggal ganda per pegawai, kalender perjadin lintas kegiatan, dan pengingat WhatsApp terjadwal.</p>
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:100ms">
                     <div class="dv-step-num">03 / LAPANGAN &amp; AI</div>
                     <h3>Foto GPS &amp; Draf Laporan</h3>
-                    <p>Ambil foto ber-watermark peta satelit melalui PWA, tautkan ke ST, lalu rapikan catatan kegiatan menjadi draf laporan dengan konfirmasi singkat.</p>
+                    <p>Ambil foto bercap lokasi peta satelit lewat HP, tautkan ke ST, lalu rapikan catatan kegiatan menjadi draf laporan dengan konfirmasi singkat.</p>
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:150ms">
                     <div class="dv-step-num">04 / KEUANGAN</div>
                     <h3>Verifikasi &amp; Cetak Dokumen</h3>
-                    <p>Pipeline verifikasi Bendahara → PPSPM → PPK lengkap dengan cetak Kuitansi, Nominatif, DPR, Non-Randis, SPK, BAST, dan SPTJM siap tandatangan.</p>
+                    <p>Alur pemeriksaan Bendahara → PPSPM → PPK lengkap dengan cetak Kuitansi, Nominatif, DPR, Non-Randis, SPK, BAST, dan SPTJM siap tanda tangan.</p>
                 </article>
             </div>
         </div>
@@ -454,30 +454,30 @@
     <section class="dv-section" id="pwa" style="background: var(--dv-surface-muted);">
         <div class="dv-container dv-pwa-split">
             <div data-reveal="left">
-                <div class="dv-section-kicker">03 · PENDAMPING LAPANGAN</div>
-                <h2 class="dv-section-title">Dokter V Mobile (PWA) untuk kerja cepat di luar kantor.</h2>
-                <p class="dv-section-desc">Pasang langsung ke layar utama Android atau iOS tanpa toko aplikasi. Terhubung otomatis ke akun dan data tahun anggaran aktif Anda.</p>
+                <div class="dv-section-kicker">03 · APLIKASI PENDAMPING DI HP</div>
+                <h2 class="dv-section-title">Dokter V Mobile untuk kerja cepat di luar kantor.</h2>
+                <p class="dv-section-desc">Pasang langsung ke layar utama Android atau iPhone tanpa toko aplikasi. Terhubung otomatis ke akun dan data tahun anggaran aktif Anda.</p>
 
                 <div class="dv-feature-list">
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:40ms">
                         <span class="dv-feature-dot" style="background: var(--dv-blue);"></span>
                         <div>
-                            <h4>Kamera GPS Peta Satelit &amp; Antrean Offline</h4>
-                            <p>Jepret 2–3 kali beruntun tanpa menunggu unggahan. Koordinat, alamat, dan waktu WIB tersimpan aman di perangkat saat sinyal lemah.</p>
+                            <h4>Kamera GPS Peta Satelit &amp; Simpan Tanpa Sinyal</h4>
+                            <p>Ambil 2–3 foto beruntun tanpa menunggu unggah selesai. Koordinat, alamat, dan jam WIB tersimpan aman di HP saat sinyal lemah.</p>
                         </div>
                     </div>
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:85ms">
                         <span class="dv-feature-dot" style="background: var(--dv-green);"></span>
                         <div>
-                            <h4>Galeri Foto Layar Penuh &amp; Multi-Pilih</h4>
-                            <p>Geser kiri/kanan mulus, bagikan file langsung, hapus massal, atau hubungkan banyak foto ke Surat Tugas dalam satu langkah.</p>
+                            <h4>Galeri Foto Layar Penuh &amp; Pilih Banyak</h4>
+                            <p>Geser kiri/kanan mulus, bagikan foto langsung, hapus sekaligus, atau hubungkan banyak foto ke Surat Tugas dalam satu langkah.</p>
                         </div>
                     </div>
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:130ms">
                         <span class="dv-feature-dot" style="background: var(--dv-amber);"></span>
                         <div>
-                            <h4>Arsip Multi-Tahun &amp; Tema Personal</h4>
-                            <p>Pemisahan tahun aktif dan arsip baca-saja, mode terang / hitam pekat AMOLED, pilihan warna aksen, serta 12 font nyaman dibaca.</p>
+                            <h4>Arsip Tahun Sebelumnya &amp; Tampilan Nyaman</h4>
+                            <p>Pemisahan tahun aktif dan arsip lama (hanya lihat), mode terang / gelap pekat, pilihan warna aksen, serta 12 pilihan huruf yang mudah dibaca.</p>
                         </div>
                     </div>
                 </div>
@@ -490,19 +490,19 @@
 
             <aside class="dv-install-box" data-reveal="right" style="--rv-delay:90ms">
                 <h3>Pasang ke Layar Utama</h3>
-                <p>Berjalan penuh seperti aplikasi native, pembaruan otomatis tanpa unduhan ulang manual.</p>
+                <p>Nyaman dipakai seperti aplikasi biasa di HP, selalu terbaru tanpa perlu unduh ulang manual.</p>
                 <ol class="dv-install-steps">
                     <li>
                         <span class="dv-install-idx">1</span>
-                        <span>Buka <strong>{{ parse_url($pwaUrl, PHP_URL_HOST) ?: 'dokterv.dvlpid.my.id' }}</strong> di Chrome (Android) atau Safari (iOS).</span>
+                        <span>Buka <strong>{{ parse_url($pwaUrl, PHP_URL_HOST) ?: 'dokterv.dvlpid.my.id' }}</strong> di Chrome (Android) atau Safari (iPhone).</span>
                     </li>
                     <li>
                         <span class="dv-install-idx">2</span>
-                        <span>Masuk menggunakan <strong>SSO BPS</strong> yang sama dengan versi web.</span>
+                        <span>Masuk menggunakan <strong>akun BPS (SSO)</strong> yang sama dengan versi web.</span>
                     </li>
                     <li>
                         <span class="dv-install-idx">3</span>
-                        <span>Ketuk menu <strong>Pasang Aplikasi</strong> (Android) atau <strong>Bagikan → Tambahkan ke Layar Utama</strong> (iOS).</span>
+                        <span>Ketuk menu <strong>Pasang Aplikasi</strong> (Android) atau <strong>Bagikan → Tambahkan ke Layar Utama</strong> (iPhone).</span>
                     </li>
                 </ol>
                 <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline" style="width:100%;">
@@ -517,9 +517,9 @@
         <div class="dv-container">
             <div class="dv-ai-panel" data-reveal>
                 <div>
-                    <span class="dv-ai-tag">Opsional · Human-in-the-Loop</span>
-                    <h2 class="dv-section-title" style="margin-bottom:12px;">Bantuan AI yang tenang dan bisa diaudit.</h2>
-                    <p class="dv-section-desc">Alih-alih menggantikan keputusan pegawai, AI di Dokter V hanya bertugas sebagai asisten penyusun draf awal laporan perjalanan dinas. Setiap hasil tetap terbuka untuk ditinjau dan disunting sebelum dicetak menjadi dokumen resmi.</p>
+                    <span class="dv-ai-tag">Opsional · Tetap Anda yang Memutuskan</span>
+                    <h2 class="dv-section-title" style="margin-bottom:12px;">Bantuan AI yang rapi dan mudah diperiksa.</h2>
+                    <p class="dv-section-desc">Alih-alih menggantikan keputusan pegawai, AI di Dokter V hanya bertugas membantu menyusun draf awal laporan perjalanan dinas. Setiap hasil tetap terbuka untuk diperiksa dan diedit sebelum dicetak menjadi dokumen resmi.</p>
                 </div>
                 <div class="dv-ai-list">
                     <div class="dv-ai-item" data-reveal="right" style="--rv-delay:50ms">
@@ -527,12 +527,12 @@
                         Mengubah catatan lapangan bebas menjadi tabel kegiatan per jam yang rapi di formulir laporan.
                     </div>
                     <div class="dv-ai-item" data-reveal="right" style="--rv-delay:100ms">
-                        <strong>Konfirmasi 1 sesi bila perlu</strong>
-                        Jika rincian waktu atau moda kegiatan belum jelas, sistem menanyakan satu sesi singkat—tanpa memblokir penyimpanan draf.
+                        <strong>Tanya balik singkat bila perlu</strong>
+                        Jika rincian waktu atau kendaraan belum jelas, sistem menanyakan satu kali saja—tanpa menghalangi penyimpanan draf.
                     </div>
                     <div class="dv-ai-item" data-reveal="right" style="--rv-delay:150ms">
                         <strong>Kendali penuh di pegawai</strong>
-                        Fitur dapat dilewati seluruhnya, diedit baris demi baris, dan wajib ditinjau manusia sebelum cetak PDF atau pengajuan pencairan.
+                        Fitur boleh dilewati seluruhnya, diedit baris demi baris, dan wajib diperiksa pegawai sebelum cetak PDF atau pengajuan pencairan.
                     </div>
                 </div>
             </div>
@@ -543,9 +543,9 @@
     <section class="dv-section" id="modul">
         <div class="dv-container">
             <div class="dv-section-head" data-reveal>
-                <div class="dv-section-kicker">04 · MODUL TERINTEGRASI</div>
-                <h2 class="dv-section-title">Seluruh kebutuhan operasional satker dalam satu panel.</h2>
-                <p class="dv-section-desc">Daftar modul aktif di Dokter V Web yang terhubung dengan hak akses berbasis peran.</p>
+                <div class="dv-section-kicker">04 · MENU TERINTEGRASI</div>
+                <h2 class="dv-section-title">Seluruh kebutuhan operasional satker dalam satu tempat.</h2>
+                <p class="dv-section-desc">Daftar menu aktif di Dokter V Web yang menyesuaikan hak akses sesuai jabatan masing-masing.</p>
             </div>
 
             <div class="dv-module-grid">
@@ -558,38 +558,38 @@
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:40ms">
                     <div class="dv-module-top">
-                        <h3>Translok &amp; Kalender Terpadu</h3>
-                        <span class="dv-module-code">MATRIKS</span>
+                        <h3>Translok &amp; Kalender Bersama</h3>
+                        <span class="dv-module-code">JADWAL</span>
                     </div>
-                    <p>Matriks alokasi per kegiatan, deteksi bentrok tanggal pegawai, rekap perjadin, dan pengingat WhatsApp PJ.</p>
+                    <p>Daftar pembagian translok per kegiatan, deteksi bentrok tanggal pegawai, rekap perjadin, dan pengingat WhatsApp PJ.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="left" style="--rv-delay:80ms">
                     <div class="dv-module-top">
                         <h3>Laporan Perjadin &amp; Foto GPS</h3>
                         <span class="dv-module-code">F4 / AI</span>
                     </div>
-                    <p>Penyusunan laporan per jam dibantu AI, lampiran foto GPS dari PWA, dan cetak PDF F4 beserta SPTJM keterlambatan.</p>
+                    <p>Penyusunan laporan per jam dibantu AI, lampiran foto GPS dari HP, dan cetak PDF F4 beserta SPTJM keterlambatan.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:120ms">
                     <div class="dv-module-top">
                         <h3>Honor Mitra &amp; Kontrak</h3>
                         <span class="dv-module-code">SBM 2026</span>
                     </div>
-                    <p>Alokasi dan pemantauan batas honor mitra statistik, generasi dokumen SPK/Kontrak, serta Berita Acara Serah Terima (BAST).</p>
+                    <p>Pembagian dan pemantauan batas honor mitra statistik, pembuatan dokumen SPK/Kontrak, serta Berita Acara Serah Terima (BAST).</p>
                 </article>
                 <article class="dv-module-item" data-reveal="left" style="--rv-delay:160ms">
                     <div class="dv-module-top">
-                        <h3>Verifikasi Keuangan (Sipancong)</h3>
+                        <h3>Verifikasi Berkas Pembayaran</h3>
                         <span class="dv-module-code">PEMBAYARAN</span>
                     </div>
-                    <p>Alur verifikasi berjenjang, cetak Nominatif, Kuitansi, Perincian Biaya, DPR, Non-Randis, Analisis Kebutuhan, dan SK KPA.</p>
+                    <p>Alur pemeriksaan berjenjang, cetak Nominatif, Kuitansi, Perincian Biaya, DPR, Non-Randis, Analisis Kebutuhan, dan SK KPA.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:200ms">
                     <div class="dv-module-top">
-                        <h3>Sinkronisasi, SSO &amp; Audit Log</h3>
-                        <span class="dv-module-code">SAML 2.0</span>
+                        <h3>Sinkronisasi, Login BPS &amp; Riwayat</h3>
+                        <span class="dv-module-code">AKUN BPS</span>
                     </div>
-                    <p>Sinkronisasi data kegiatan &amp; mitra BPS, autentikasi terpusat SSO rIDM, manajemen API key, dan log jejak aktivitas.</p>
+                    <p>Penarikan data kegiatan &amp; mitra BPS, masuk terpusat dengan akun BPS, pengaturan sambungan aplikasi, dan catatan riwayat aktivitas.</p>
                 </article>
             </div>
         </div>
@@ -609,13 +609,13 @@
                 <p class="dv-footer-meta">
                     <strong>DOKTER-V</strong> — Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi.<br>
                     {{ $satkerAlamat }} · {{ $satkerEmail }}<br>
-                    &copy; {{ date('Y') }} {{ $satkerNama }}. Platform Web &amp; Mobile PWA.
+                    &copy; {{ date('Y') }} {{ $satkerNama }}. Versi Web &amp; Aplikasi HP.
                 </p>
             </div>
             <div class="dv-footer-links">
                 <a href="/a">Panel Web</a>
-                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener">Aplikasi Mobile (PWA)</a>
-                <a href="{{ route('login') }}">Masuk SSO</a>
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener">Aplikasi HP</a>
+                <a href="{{ route('login') }}">Masuk Akun BPS</a>
                 <a href="{{ $satkerWebsite }}" target="_blank" rel="noopener">Website Satker</a>
             </div>
         </div>

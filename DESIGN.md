@@ -32,3 +32,8 @@ Riset per **Januari 2027** menunjukkan CSS Scroll-Driven Animations (`scroll()` 
 | **SSOT Hub & Connector Scrub (`view()`)** | Garis konektor hairline (`scaleX`) dan panel `AI` accent line terscrub halus sesuai posisi gulir (`animation-range: entry 8% cover 36%`) | Dideklarasikan setelah shorthand `animation` di dalam `@supports` + `@media (prefers-reduced-motion: no-preference)` |
 | **Count-Up & Active ScrollSpy** | Angka `21` di hub SSOT animasi halus saat terlihat; link navbar menyorot section aktif | Nilai asli `21` tetap ada di DOM untuk SEO/no-JS |
 | **Filter Segmented Cross-Fade** | Baris dokumen yang berganti kategori (`Semua / Surat / Perjadin / Keuangan`) meluncur halus (`translate3d` + `opacity`) | Langsung tampil bila `prefers-reduced-motion` aktif |
+
+## 4. Standar Bahasa Awam & Bebas Jargon (Januari 2027 Plain-Language UX)
+Mengacu pada prinsip *plain-language UX writing* dan keterbacaan layanan pemerintahan (Januari 2027), landing page ditujukan bagi pegawai BPS, pengelola keuangan, dan petugas lapangan—bukan tim rekayasa perangkat lunak. Istilah teknis dan nama kode internal diganti bahasa sehari-hari yang langsung dipahami:
+- Hindari: `PWA`, `endpoint`, `SAML 2.0`, `rIDM`, `API key`, `offline queue`, `read-only`, `diff`, `drift`, `watermark`, `human-in-the-loop`, `pipeline`, `audit trail`, `native`, `blended/MOOC/Sync`, `XLSX`, `AMOLED`, `generasi dokumen`, `Sipancong`, path `/cetak`.
+- Gunakan: `aplikasi HP / Versi HP`, `jenis dokumen`, `akun BPS (SSO)`, `tersimpan tanpa sinyal`, `hanya lihat`, `perubahan`, `selisih`, `cap lokasi peta`, `tetap Anda yang memutuskan`, `alur pemeriksaan`, `riwayat tercatat`, `PDF & Excel`, `gelap pekat`, `pembuatan dokumen`, `verifikasi pembayaran`.
