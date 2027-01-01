@@ -298,6 +298,8 @@
             }
         </style>
 
+        @include('filament.pages.partials.laporan-pwa-bridge')
+
         @if($this->getPenugasan() && !empty($deadlineEval))
             @include('filament.pages.partials.laporan-perjadin-tenggat', ['penugasanTenggat' => $this->getPenugasan()])
         @endif
