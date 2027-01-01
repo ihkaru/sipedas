@@ -38,7 +38,7 @@ class NavigationAndTransitionGuideTest extends TestCase
 
         $this->assertNotEmpty($items);
         $joined = json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $this->assertStringContainsString('Pengajuan ST', $joined);
+        $this->assertStringContainsString('Monitoring Translok', $joined);
         $this->assertStringContainsString('Pengajuan Pembayaran', $joined);
         $this->assertStringContainsString('Pengaturan Sistem', $joined);
         $this->assertStringContainsString('Konfigurasi Kunci', $joined);

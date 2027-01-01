@@ -4,9 +4,14 @@
 
 ```mermaid
 flowchart TD
-    A["PJ: Buat Kegiatan\n(KegiatanResource -> kegiatans C)"] --> B["PJ: Ajukan ST Tunggal / Bersama\n(PenugasanResource -> penugasans C)"]
-    B --> C["Catat Tujuan & Rute\n(tujuan_surat_tugas C)"]
-    B --> D["Cek Bentrok & PLH Penandatangan\n(plhs R, NomorSuratResource -> nomor_surats R)"]
+    A["PJ: Buat Kegiatan & Tentukan Jenis ST\n(KegiatanResource -> kegiatans C)"] --> Q{"Apakah Berkuota Translok?\n(has_translok = 1)"}
+    Q -->|"Ya (Translok Pegawai)"| T["PJ Isi Matriks Kuota\n(alokasi_transloks C)\nPegawai Pilih Jadwal di Monitoring Translok / PWA"]
+    Q -->|"Ya (Mitra / Tim)"| M["PJ Ajukan ST Bersama / ST Mitra\n(SuratTugasBersamaAction / AlokasiTranslokRM)"]
+    Q -->|"Tidak / Non-Translok / Legacy"| B["Operator Umum / Pimpinan / Super Admin\n(PenugasanResource -> Pengajuan ST)"]
+    T --> C["Catat Tujuan & Rute\n(tujuan_surat_tugas C)"]
+    M --> C
+    B --> C
+    C --> D["Cek Bentrok & PLH Penandatangan\n(plhs R, NomorSuratResource -> nomor_surats R)"]
     D --> E["Terbitkan Token Approval WA\n(action_tokens C)"]
     E --> F{"Pejabat Setuju?\n(/approve/{token} | /surat-tugas/quick-approve/{grup_id})"}
     F -->|"Setuju"| G["Alokasi Nomor Surat Otomatis\n(nomor_surats C/U, klasifikasi_surats R)"]
@@ -15,7 +20,19 @@ flowchart TD
     F -->|"Tolak / Revisi"| H
 ```
 
+## Pembagian Peran Pengaju (Evolusi Nyata)
+- **Pegawai biasa (`26` user di prod) tidak lagi membuka menu `Pengajuan ST` (`PenugasanResource`)** sejak Agu 2024 (`084602f`). Menu itu khusus `super_admin`, `kepala_satker`, dan `operator_umum`.
+- **Pegawai mengajukan ST secara mandiri hanya lewat jalur berkuota translok:** **Monitoring Translok → Isi Jadwal & Ajukan Translok** atau **Dokter V Mobile (`/alokasi-translok/:id`)**, *setelah* PJ menyiapkan alokasi kuota di `alokasi_transloks`.
+- **PJ Kegiatan (role `pegawai`)** membuat `Kegiatan`, mengisi **Matriks Alokasi Translok**, lalu mengajukan **ST Bersama** atau **ST Mitra** langsung dari menu `Kegiatan`.
+
+## Kasus Legacy 2026 yang Tidak Dipaksa ke Matriks Translok (Audit Prod `sikendis`)
+Dari **3.175** ST tahun 2026 (`tanpa_kegiatan = 0`, sehingga 100% sudah terikat ke `Kegiatan`):
+1. **33 kegiatan memiliki >1 jenis ST** (`kegiatan_multi_jenis = 33`) — sementara aturan baru mewajibkan 1 `Kegiatan` = 1 `jenis_surat_tugas_default`. Kegiatan lama dibiarkan `jenis_surat_tugas_default = NULL` (`853/853`) agar tidak terkunci; untuk kegiatan baru gunakan **Duplikat** di dalam 1 `Rangkaian` (`kegiatan_manmits`).
+2. **ST `NON_SPPD` mencapai 70,5% (`2.239` ST)** — `TranslokQuotaService` otomatis **melewati** kewajiban kuota kecuali `has_translok = 1`.
+3. **ST `LUAR_KOTA` (`38`), `PAKET_MEETING` (`179`), dan ST multi-hari (`1.735` / `54,6%`)** — biasanya *top-down* per undangan/tim; tetap gunakan jalur **ST Bersama** atau **Pengajuan ST** dengan `enforce_kuota_translok = false` bila tidak memakai kuota harian.
+4. **51 ST tahun 2026 tanpa `tujuan_surat_tugas`** — didukung oleh opsi `tanpa_lokasi` (`LEVEL_PENUGASAN_TANPA_LOKASI`) tanpa perlu mengisi lokasi fiktif.
+
 ## Invarian Transisi (Jangan Sampai Putus)
 - URL `/approve/{token}` dan `/surat-tugas/quick-approve/{grup_id}` tetap hidup 100% (`action_tokens` berisi 2.123 token historis).
 - Nomor surat tidak boleh lompat atau terduplikasi terhadap `nomor_surats` (18.037 baris).
-- PWA hanya **membaca** status ST melalui `/api/pwa/penugasan`; pengajuan & penerbitan ST tetap di Web Filament.
+- PWA hanya **membaca** status ST melalui `/api/pwa/penugasan` dan mengajukan jadwal berkuota lewat `/api/pwa/alokasi-translok/{id}/jadwal`.

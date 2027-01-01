@@ -41,9 +41,9 @@ class TransitionGuideWidget extends Widget
                 'external' => false,
             ],
             [
-                'old' => 'Pengajuan (Surat Tugas)',
-                'next' => 'Kini berlabel Pengajuan ST — tetap di grup Surat Tugas',
-                'href' => url('/a/penugasans'),
+                'old' => 'Pengajuan ST mandiri oleh pegawai',
+                'next' => 'Pegawai mengajukan jadwal lewat Monitoring Translok / Dokter V Mobile setelah PJ menyiapkan kuota. ST non-translok melalui PJ di menu Kegiatan atau Operator Umum (Pengajuan ST).',
+                'href' => url('/a/jadwal-transloks'),
                 'cta' => 'Buka',
                 'external' => false,
             ],

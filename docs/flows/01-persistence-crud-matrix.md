@@ -40,7 +40,7 @@
 | `riwayat_ppks` | 2 | `RiwayatPpk` | C,R,U,D | `RiwayatPpkResource` (Sistem → Riwayat PPK) | Dipakai cetak SPK/BAST/Kuitansi | `WF-06` |
 | `sp_jenis_dokumen` | 2 | `Sipancong\JenisDokumen` | C,R,U,D | `Sipancong\JenisDokumenResource` (`pembayaran/jenis-dokumens`) | - | `WF-05` |
 | `api_keys` | 1 | `ApiKey` | C,R,U,D | `ApiKeyResource` (Integrasi & API → API Keys) | Auth API eksternal | `WF-06` |
-| `alokasi_transloks` | 0 | `AlokasiTranslok` | C,R,U,D | `KegiatanResource` (`AlokasiTranslokRelationManager`), `JadwalTerpadu` | `/api/pwa/alokasi-translok` | `WF-03` |
+| `alokasi_transloks` | 0 | `AlokasiTranslok` | C,R,U,D | `KegiatanResource` (`AlokasiTranslokRelationManager`) | `/api/pwa/alokasi-translok` | `WF-03` |
 | `jadwal_transloks` | 0 | `JadwalTranslok` | C,R,U,D | `JadwalTranslokResource` (Monitoring Translok) | `/api/pwa/jadwal-translok` | `WF-03` |
 | `field_photos` | 0 | `FieldPhoto` | C,R,U,D | Strip "Foto Lapangan Tersinkron" di `LaporanPerjadinPage`, `/media/field-photos/...` | `/api/pwa/field-photos` | `WF-02` |
 | `kegiatan_manmit_kak_revisions` | 0 | `KegiatanManmitKakRevision` | C,R | Generator KAK Induk `/keuangan/kak-induk/rangkaian/{manmit}` | - | `WF-04` |
@@ -51,8 +51,8 @@
 | `manmit_pesertas` | 0 | `ManmitPeserta` | C,R | `SinkronisasiDataBps` | `/api/integrations/manmit/*` | `WF-04` |
 | `manmit_sync_runs` | 0 | `ManmitSyncRun` | C,R | `SinkronisasiDataBps` | `/api/integrations/manmit/*` | `WF-04` |
 | `riwayat_pengembangans` | 0 | `RiwayatPengembangan` | C,R,U,D | `RiwayatPengembanganResource` | - | `WF-06` |
-| `unified_metrics` | 0 | `UnifiedMetric` | C,R | Fondasi KPI terpadu (belum ada UI khusus) | - | `WF-06` |
-| `unified_milestones` | 0 | `UnifiedMilestone` | C,R | Fondasi milestone terpadu (belum ada UI khusus) | - | `WF-06` |
+| `unified_metrics` | 0 | `UnifiedMetric` | C,R | `JadwalTerpadu` (Content Management → Google Sheet sync) | - | `WF-06` |
+| `unified_milestones` | 0 | `UnifiedMilestone` | C,R | `JadwalTerpadu` (Content Management → Google Sheet sync) | - | `WF-06` |
 | `klasifikasi_surats` | 0 | `KlasifikasiSurat` | C,R,U | Referensi klasifikasi di `NomorSuratResource` | - | `WF-01` |
 
 ## 2. Tabel Pivot, Framework, & Infrastruktur (Non-Model)
