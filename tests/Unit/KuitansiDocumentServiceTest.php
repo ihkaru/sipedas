@@ -24,7 +24,8 @@ class KuitansiDocumentServiceTest extends TestCase
         ]);
         $inf = $svc->inferDefaultsFromPengajuan($konsumsi);
         $this->assertSame('521211', $inf['kode_akun']);
-        $this->assertSame('pph23_2', $inf['tax_preset']);
+        $this->assertSame('none', $inf['tax_preset']);
+        $this->assertNotEmpty($inf['suggested_tax_note']);
         $this->assertSame('2026', $inf['tahun_anggaran']);
         $this->assertTrue($inf['is_vendor_expense']);
         $this->assertSame('FP-468', $inf['nomor_bukti']);
@@ -46,6 +47,11 @@ class KuitansiDocumentServiceTest extends TestCase
         $pph23 = $svc->calculateTax(2_000_000, 'pph23_2');
         $this->assertSame(40_000.0, $pph23['amount']);
         $this->assertSame(1_960_000.0, $pph23['netto']);
+
+        $custom = $svc->calculateTax(2_000_000, 'custom', 'PPh 23 Non-NPWP (4%)', 80_000);
+        $this->assertSame('PPh 23 Non-NPWP (4%)', $custom['label']);
+        $this->assertSame(80_000.0, $custom['amount']);
+        $this->assertSame(1_920_000.0, $custom['netto']);
 
         $payload = $svc->buildPayload(
             keperluan: 'Konsumsi Pelatihan',

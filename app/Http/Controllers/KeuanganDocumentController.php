@@ -143,7 +143,18 @@ class KeuanganDocumentController extends Controller
             $pengajuan,
             $nominal,
             $request->filled('nomor_bukti') ? (string) $request->query('nomor_bukti') : null,
-            $request->only(['nama_penerima', 'identitas_penerima', 'kode_akun', 'tax_preset', 'tahun_anggaran', 'tanggal']),
+            $request->only([
+                'nama_penerima',
+                'identitas_penerima',
+                'kode_akun',
+                'tax_preset',
+                'custom_tax_label',
+                'custom_tax_amount',
+                'tahun_anggaran',
+                'tanggal',
+                'keperluan',
+                'hide_st',
+            ]),
         );
     }
 

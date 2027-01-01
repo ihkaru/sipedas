@@ -23,10 +23,11 @@ class KuitansiDocumentService
 
     /** @var array<string, array{label: string, rate: float}> */
     public const TAX_PRESETS = [
-        'none' => ['label' => 'Tanpa Pajak', 'rate' => 0.0],
+        'none' => ['label' => 'Tanpa Pajak (Bruto)', 'rate' => 0.0],
         'pph23_2' => ['label' => 'PPh 23 (2%)', 'rate' => 0.02],
         'pph22_1_5' => ['label' => 'PPh 22 (1,5%)', 'rate' => 0.015],
         'pph21_5' => ['label' => 'PPh 21 (5%)', 'rate' => 0.05],
+        'custom' => ['label' => 'Manual / Lainnya', 'rate' => 0.0],
     ];
 
     /**
@@ -40,9 +41,25 @@ class KuitansiDocumentService
     /**
      * @return array{label: string, rate: float, amount: float, netto: float}
      */
-    public function calculateTax(float $bruto, ?string $taxPreset): array
-    {
+    public function calculateTax(
+        float $bruto,
+        ?string $taxPreset,
+        ?string $customLabel = null,
+        ?float $customAmount = null,
+    ): array {
         $key = ($taxPreset && isset(self::TAX_PRESETS[$taxPreset])) ? $taxPreset : 'none';
+        if ($key === 'custom') {
+            $amt = max(0.0, round((float) ($customAmount ?? 0)));
+            $lbl = trim((string) $customLabel) !== '' ? trim((string) $customLabel) : 'Pajak';
+
+            return [
+                'label' => $lbl,
+                'rate' => $bruto > 0 ? $amt / $bruto : 0.0,
+                'amount' => $amt,
+                'netto' => max(0.0, $bruto - $amt),
+            ];
+        }
+
         $meta = self::TAX_PRESETS[$key];
         $amount = $meta['rate'] > 0 ? round($bruto * $meta['rate']) : 0.0;
 
@@ -55,10 +72,11 @@ class KuitansiDocumentService
     }
 
     /**
-     * Deteksi pintar MAK, pajak, tahun anggaran, & nomor FA dari data pengajuan existing
-     * sehingga pengguna cukup audit & cetak (minim input ulang).
+     * Deteksi pintar MAK, tahun anggaran, tanggal, uraian, & nomor bukti dari data pengajuan existing.
+     * Catatan: `tax_preset` default `none` (aman/bruto) karena DB `sp_pengajuan` mencatat nominal bruto;
+     * `suggested_tax_note` memberi petunjuk ringan agar pengguna mengonfirmasi dengan Bendahara.
      *
-     * @return array{kode_akun: ?string, tax_preset: string, tahun_anggaran: string, nominal: float, nomor_bukti: string, is_vendor_expense: bool}
+     * @return array{kode_akun: ?string, tax_preset: string, suggested_tax_note: ?string, tahun_anggaran: string, tanggal: string, keperluan: string, nominal: float, nomor_bukti: string, is_vendor_expense: bool}
      */
     public function inferDefaultsFromPengajuan(Pengajuan $pengajuan): array
     {
@@ -68,13 +86,13 @@ class KuitansiDocumentService
         $tahun = substr($tgl, 0, 4);
 
         $akun = $pengajuan->aturanJenisBelanja?->akun_prefix;
-        $tax = 'none';
+        $taxNote = null;
         $isVendor = false;
 
         if (! $akun) {
             if (preg_match('/konsumsi|makan|snack|kudapan|katering|catering/', $uraian)) {
                 $akun = '521211';
-                $tax = 'pph23_2';
+                $taxNote = 'Konsumsi katering umumnya dikenakan PPh 23 (2%) — pastikan sesuai arahan Bendahara / SSP.';
                 $isVendor = true;
             } elseif (preg_match('/cetak|spanduk|banner|percetakan|jilid|fotokopi/', $uraian)) {
                 $akun = '521211';
@@ -95,7 +113,7 @@ class KuitansiDocumentService
         } elseif (in_array((string) $pengajuan->jenis_belanja_kode, ['9_KONSUMSI', '8A_PERSEDIAAN', '8B_PERCETAKAN', '10_PEMELIHARAAN_LANGGANAN'], true)) {
             $isVendor = true;
             if ($pengajuan->jenis_belanja_kode === '9_KONSUMSI') {
-                $tax = 'pph23_2';
+                $taxNote = 'Konsumsi katering umumnya dikenakan PPh 23 (2%) — pastikan sesuai arahan Bendahara / SSP.';
             }
         }
 
@@ -107,8 +125,11 @@ class KuitansiDocumentService
 
         return [
             'kode_akun' => $akun ?: null,
-            'tax_preset' => $tax,
+            'tax_preset' => 'none',
+            'suggested_tax_note' => $taxNote,
             'tahun_anggaran' => $tahun,
+            'tanggal' => $tgl,
+            'keperluan' => (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran FP {$pengajuan->nomor_form_pembayaran}"),
             'nominal' => $nominal,
             'nomor_bukti' => $nomorBukti,
             'is_vendor_expense' => $isVendor,
@@ -162,12 +183,14 @@ class KuitansiDocumentService
         ?string $kodeAkun = null,
         ?string $taxPreset = null,
         ?string $nomorFa = null,
+        ?string $customTaxLabel = null,
+        ?float $customTaxAmount = null,
     ): array {
         $isoTanggal = TanggalIndonesiaHelper::isoDate($tanggal, now()->toDateString()) ?? now()->toDateString();
         $ppk = Pegawai::getPpkByDate($isoTanggal);
         $bendaharaNip = config('satker.pejabat.nip_bendahara');
         $bendahara = $bendaharaNip ? Pegawai::where('nip', $bendaharaNip)->first() : null;
-        $tax = $this->calculateTax($nominal, $taxPreset);
+        $tax = $this->calculateTax($nominal, $taxPreset, $customTaxLabel, $customTaxAmount);
 
         return [
             'satker' => config('satker.nama', 'BPS Kabupaten Mempawah'),
@@ -272,6 +295,14 @@ class KuitansiDocumentService
         $taxPreset = isset($overrides['tax_preset']) && $overrides['tax_preset'] !== ''
             ? (string) $overrides['tax_preset']
             : 'none';
+        $customTaxLabel = isset($overrides['custom_tax_label']) ? (string) $overrides['custom_tax_label'] : null;
+        $customTaxAmount = isset($overrides['custom_tax_amount']) && $overrides['custom_tax_amount'] !== ''
+            ? (float) $overrides['custom_tax_amount']
+            : null;
+        $overrideKeperluan = isset($overrides['keperluan']) && trim((string) $overrides['keperluan']) !== ''
+            ? trim((string) $overrides['keperluan'])
+            : null;
+        $hideSt = filter_var($overrides['hide_st'] ?? false, FILTER_VALIDATE_BOOL);
         $overrideNama = isset($overrides['nama_penerima']) && trim((string) $overrides['nama_penerima']) !== ''
             ? trim((string) $overrides['nama_penerima'])
             : null;
@@ -320,19 +351,21 @@ class KuitansiDocumentService
                 : '-';
 
             $payload = $this->buildPayload(
-                keperluan: (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran Honor FP {$pengajuan->nomor_form_pembayaran}"),
+                keperluan: $overrideKeperluan ?? (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran Honor FP {$pengajuan->nomor_form_pembayaran}"),
                 nominal: $nominal,
                 tanggal: $tgl,
                 namaPenerima: $overrideNama ?? $namaPenerima,
                 identitasPenerima: $overrideIdentitas ?? $identitasPenerima,
                 nomorBukti: $nomorBukti ?? ($pengajuan->nomor_bukti_kuitansi ?: "FP-{$pengajuan->nomor_form_pembayaran}"),
-                nomorSt: $skNomor,
-                tanggalSt: $skTanggal,
+                nomorSt: $hideSt ? '-' : $skNomor,
+                tanggalSt: $hideSt ? null : $skTanggal,
                 lokasiTugas: null,
                 tahunAnggaran: $tahunAnggaran,
                 kodeAkun: $kodeAkun,
                 taxPreset: $taxPreset,
                 nomorFa: $pengajuan->nomor_detail_fa,
+                customTaxLabel: $customTaxLabel,
+                customTaxAmount: $customTaxAmount,
             );
 
             return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
@@ -373,19 +406,21 @@ class KuitansiDocumentService
             ->implode(', ');
 
         $payload = $this->buildPayload(
-            keperluan: (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran FP {$pengajuan->nomor_form_pembayaran}"),
+            keperluan: $overrideKeperluan ?? (string) ($pengajuan->uraian_pengajuan ?: "Pembayaran FP {$pengajuan->nomor_form_pembayaran}"),
             nominal: $nominal,
             tanggal: $tgl,
             namaPenerima: $overrideNama ?? $namaPenerima,
             identitasPenerima: $overrideIdentitas ?? $identitasPenerima,
             nomorBukti: $nomorBukti ?? ($pengajuan->nomor_bukti_kuitansi ?: "FP-{$pengajuan->nomor_form_pembayaran}"),
-            nomorSt: $nomorSt,
-            tanggalSt: $first->tgl_pengajuan_tugas ?? ($stList->isNotEmpty() ? $tgl : null),
+            nomorSt: $hideSt ? '-' : $nomorSt,
+            tanggalSt: $hideSt ? null : ($first->tgl_pengajuan_tugas ?? ($stList->isNotEmpty() ? $tgl : null)),
             lokasiTugas: $lokasi !== '' ? $lokasi : null,
             tahunAnggaran: $tahunAnggaran,
             kodeAkun: $kodeAkun,
             taxPreset: $taxPreset,
             nomorFa: $pengajuan->nomor_detail_fa,
+            customTaxLabel: $customTaxLabel,
+            customTaxAmount: $customTaxAmount,
         );
 
         return Pdf::loadView('pdf.keuangan.kuitansi', $payload)
