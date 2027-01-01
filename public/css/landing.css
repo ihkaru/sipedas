@@ -44,6 +44,10 @@
   --z-cursor-overlay: 1800;
   --z-cursor-hands: 1810;
   --z-cursor-slip: 1820;
+
+  /* transitions.dev inspired easing curves */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 html.dark {
@@ -1399,6 +1403,118 @@ html.dark .dv-btn-primary:hover {
   75% { transform: translate3d(-2px, 0, 0); }
 }
 
+/* Blank-canvas-to-UI boot & transitions.dev micro-entrances */
+html.dvc-boot-blank [data-dvc="nav-brand"],
+html.dvc-boot-blank [data-dvc="nav-links"],
+html.dvc-boot-blank [data-dvc="nav-theme"],
+html.dvc-boot-blank [data-dvc="nav-pwa"],
+html.dvc-boot-blank [data-dvc="nav-login"],
+html.dvc-boot-blank [data-dvc="hero-satker"],
+html.dvc-boot-blank [data-dvc="hero-title"],
+html.dvc-boot-blank [data-dvc="hero-desc"],
+html.dvc-boot-blank [data-dvc="cta-primary"],
+html.dvc-boot-blank [data-dvc="cta-pwa"],
+html.dvc-boot-blank [data-dvc="replay"],
+html.dvc-boot-blank [data-dvc="hero-trust"],
+html.dvc-boot-blank [data-dvc="web-mock"],
+html.dvc-boot-blank [data-dvc="phone-mock"],
+html.dvc-boot-blank [data-dvc="mock-hero"],
+html.dvc-boot-blank [data-dvc="mock-kpi"],
+html.dvc-boot-blank [data-dvc="mock-row"],
+html.dvc-boot-blank [data-dvc="phone-card"] {
+  opacity: 0 !important;
+}
+
+.dvc-hidden {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+.dvc-settled {
+  opacity: 1;
+}
+
+@keyframes dvc-arrive-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes dvc-arrive-fast-cta {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.dvc-arrive {
+  animation: dvc-arrive-pop 340ms var(--ease-smooth-out) both;
+}
+
+.dvc-arrive-cta {
+  animation: dvc-arrive-fast-cta 300ms var(--ease-spring) both;
+}
+
+/* transitions.dev scroll reveal for below-the-fold sections */
+[data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition:
+    opacity 460ms var(--ease-smooth-out) var(--rv-delay, 0ms),
+    transform 460ms var(--ease-smooth-out) var(--rv-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+[data-reveal].is-in {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Crisp hover lifts (transitions.dev tactile feedback) */
+.dv-btn-primary:hover,
+.dv-btn-outline:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+.dv-module-item,
+.dv-step {
+  transition: background-color 200ms ease, transform 220ms var(--ease-smooth-out);
+}
+
+.dv-module-item:hover {
+  background: var(--dv-surface);
+}
+
+.dv-phone-tab {
+  transition: color 200ms ease, transform 200ms var(--ease-spring);
+}
+
+.dv-phone-tab.is-active-pulse {
+  color: var(--dv-primary-fg);
+  transform: scale(1.08);
+}
+
+#dv-theme-toggle svg {
+  transition: transform 240ms var(--ease-spring), opacity 180ms ease;
+}
+
+#dv-theme-toggle:active svg {
+  transform: rotate(-18deg) scale(0.92);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dvc-overlay,
   .dvc-hands,
@@ -1414,5 +1530,11 @@ html.dark .dv-btn-primary:hover {
   .dvc-overlay,
   .dvc-hands {
     display: none !important;
+  }
+  html.dvc-boot-blank [data-dvc],
+  .dvc-hidden,
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
