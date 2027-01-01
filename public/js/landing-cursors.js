@@ -305,26 +305,125 @@
     { label: 'Google Sans', family: '', scale: 1.0, color: '', italic: 'normal' },
   ];
 
-  // Below-the-fold smooth scroll reveal (transitions.dev style)
+  // Below-the-fold smooth scroll reveal + count-up + active nav ScrollSpy (Jan 2027)
+  const animateCountUp = (el) => {
+    if (!el || el.dataset.counted === '1') return;
+    el.dataset.counted = '1';
+    const target = Number.parseInt(el.getAttribute('data-count-to') || el.textContent || '0', 10);
+    if (!Number.isFinite(target) || target <= 0 || prefersReduced()) {
+      el.textContent = String(target || el.textContent || '');
+      return;
+    }
+    const dur = 580;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(Math.max((now - t0) / dur, 0), 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(step);
+      else el.textContent = String(target);
+    };
+    requestAnimationFrame(step);
+  };
+
+  const initScrollSpy = () => {
+    const links = Array.from(document.querySelectorAll('.dv-nav-links a[href^="#"]'));
+    if (links.length === 0 || typeof IntersectionObserver !== 'function') return;
+    const map = new Map();
+    const sections = [];
+    for (const link of links) {
+      const id = link.getAttribute('href')?.slice(1);
+      const sec = id ? document.getElementById(id) : null;
+      if (sec) {
+        map.set(sec, link);
+        sections.push(sec);
+      }
+    }
+    if (sections.length === 0) return;
+    const setActive = (activeLink) => {
+      links.forEach((l) => l.classList.toggle('is-active', l === activeLink));
+    };
+    const spy = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0) {
+          const link = map.get(visible[0].target);
+          if (link) setActive(link);
+        }
+      },
+      { rootMargin: '-25% 0px -60% 0px', threshold: 0 },
+    );
+    sections.forEach((s) => spy.observe(s));
+  };
+
   const initScrollReveals = () => {
+    initScrollSpy();
     const els = Array.from(document.querySelectorAll('[data-reveal]'));
-    if (els.length === 0) return;
+    const counters = Array.from(document.querySelectorAll('[data-count-to]'));
+    if (els.length === 0 && counters.length === 0) return;
+
     if (prefersReduced() || typeof IntersectionObserver !== 'function') {
+      document.documentElement.classList.remove('dv-js-reveal');
       els.forEach((el) => el.classList.add('is-in'));
       return;
     }
+
+    window.__dvRevealMounted = true;
+
+    const revealNode = (el) => {
+      el.classList.add('is-in');
+      el.querySelectorAll('[data-count-to]').forEach(animateCountUp);
+      if (el.hasAttribute('data-count-to')) animateCountUp(el);
+    };
+
+    const removeSweepListeners = () => {
+      window.removeEventListener('hashchange', queueSweep);
+      window.removeEventListener('scroll', queueSweep);
+    };
+
+    // Immediately reveal anything already in or above the viewport (e.g. reload mid-page / hash jump)
+    const sweepAboveFold = () => {
+      const vh = window.innerHeight || 800;
+      let remaining = 0;
+      for (const el of els) {
+        if (el.classList.contains('is-in')) continue;
+        if (el.getBoundingClientRect().top < vh * 0.96) {
+          revealNode(el);
+        } else {
+          remaining += 1;
+        }
+      }
+      if (remaining === 0) removeSweepListeners();
+    };
+
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-in');
+          if (entry.isIntersecting || entry.boundingClientRect.top < 0) {
+            revealNode(entry.target);
             io.unobserve(entry.target);
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -28px 0px' },
     );
     els.forEach((el) => io.observe(el));
+
+    // Handle anchor jumps & ultra-fast flick scrolling safely; self-cleans when all revealed
+    let sweepQueued = false;
+    function queueSweep() {
+      if (sweepQueued) return;
+      sweepQueued = true;
+      requestAnimationFrame(() => {
+        sweepQueued = false;
+        sweepAboveFold();
+      });
+    }
+    window.addEventListener('hashchange', queueSweep, { passive: true });
+    window.addEventListener('scroll', queueSweep, { passive: true });
+    requestAnimationFrame(sweepAboveFold);
   };
 
   const revealEl = (el, cls = 'dvc-arrive') => {

@@ -18,4 +18,16 @@ Dokumen ini menyelaraskan landing page **Dokter V Web** (`resources/views/welcom
 - **Koreografi Kursor (`public/js/landing-cursors.js`):** 6 aktor (`Tata`, `Warna`, `Tipe`, `Desain`, `Rapi`, `Verif`) berbasis `translate3d`, `scaleX`/`scaleY` guides, per-frame `WeakMap` rect cache, typo `.dvc-slip`, `::highlight(dvc-untyped)` + fallback `clip-path`, dan `Konflik` clash — non-interaktif (`pointer-events: none`) dan menghormati `prefers-reduced-motion`.
 - **Backdrop Ambient Abstrak AI-Assisted:** Kontur topografi, pita orbital tri-warna, dan titik kisi halus di SVG murni (`transform`/`opacity`, 18–28 detik loop, jeda otomatis saat `document.hidden`).
 - **Sorotan Utama (*Flagship SSOT*):** Section `01 · Fitur Unggulan` memvisualisasikan alur **Input Sekali → 21 Endpoint Dokumen PDF & XLSX** (POK/Manmit, Drop-PDF FP BOS, Agenda Surat Terpusat, Foto GPS PWA → hub `Heritage Knot V` → daftar dokumen terfilter dengan kontrol *segmented* tanpa double border).
-- **Transisi Blank-Canvas & Priority CTA:** `html.dvc-boot-blank` (failsafe `1600ms`) memastikan seluruh UI hero dibangun oleh 6 kursor dengan tombol **`Masuk Panel Web`** & **`Masuk Web`** selesai paling duluan (`~0.4–0.6s`). Section bawah menggunakan scroll reveal GPU `IntersectionObserver` (`[data-reveal]`).
+- **Transisi Blank-Canvas & Priority CTA:** `html.dvc-boot-blank` (failsafe `1600ms`) memastikan seluruh UI hero dibangun oleh 6 kursor dengan tombol **`Masuk Panel Web`** & **`Masuk Web`** selesai paling duluan (`~0.4–0.6s`).
+
+## 3. Animate-on-Scroll & Scroll-Driven Motion (Januari 2027)
+Riset per **Januari 2027** menunjukkan CSS Scroll-Driven Animations (`scroll()` & `view()`) sudah berstatus *Baseline Newly available* (Chrome/Edge 115+, Safari 26, Firefox 159) dan berjalan penuh di *compositor thread* tanpa membebani main thread/INP.
+
+| Teknik Dipilih | Alasan Anti-AI-Slop & Performa | Fallback / Aksesibilitas |
+|:---|:---|:---|
+| **Reading Progress Bar (`scroll(root block)`)** | Hairline 2px GPU `scaleX` di tepi bawah navbar — indikator posisi baca tanpa JS listener | Disembunyikan otomatis via `@supports` / `prefers-reduced-motion` |
+| **Ambient Hero Parallax (`scroll(root block)`)** | Pergerakan vertikal halus (`translate3d`) pada kontur SVG & subtle navbar elevation | Hanya `transform`, tanpa `filter: blur()` |
+| **Directional Micro-Reveals (`html.dv-js-reveal [data-reveal]`)** | Varian `up`/`left`/`right`/`scale` dengan jarak kecil (`12–18px`), easing `cubic-bezier(0.16, 1, 0.3, 1)`, stagger rapat (`40–55ms`, total `< 400ms`), tanpa bounce kartun | *Progressive enhancement*: tanpa JS / saat `prefers-reduced-motion`, semua konten langsung `opacity: 1` |
+| **SSOT Hub & Connector Scrub (`view()`)** | Garis konektor hairline (`scaleX`) dan panel `AI` accent line terscrub halus sesuai posisi gulir (`animation-range: entry 8% cover 36%`) | Dideklarasikan setelah shorthand `animation` di dalam `@supports` + `@media (prefers-reduced-motion: no-preference)` |
+| **Count-Up & Active ScrollSpy** | Angka `21` di hub SSOT animasi halus saat terlihat; link navbar menyorot section aktif | Nilai asli `21` tetap ada di DOM untuk SEO/no-JS |
+| **Filter Segmented Cross-Fade** | Baris dokumen yang berganti kategori (`Semua / Surat / Perjadin / Keuangan`) meluncur halus (`translate3d` + `opacity`) | Langsung tampil bila `prefers-reduced-motion` aktif |
