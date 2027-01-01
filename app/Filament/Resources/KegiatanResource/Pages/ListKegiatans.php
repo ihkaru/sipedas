@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\KegiatanResource\Pages;
 
 use App\Filament\Resources\KegiatanResource;
+use App\Filament\Resources\KegiatanResource\Widgets\KegiatanGuidelinesWidget;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
@@ -14,6 +15,13 @@ class ListKegiatans extends ListRecords
     {
         return [
             Actions\CreateAction::make(),
+        ];
+    }
+
+    protected function getHeaderWidgets(): array
+    {
+        return [
+            KegiatanGuidelinesWidget::class,
         ];
     }
 }
