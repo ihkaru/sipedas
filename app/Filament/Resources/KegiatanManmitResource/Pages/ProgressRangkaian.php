@@ -4,6 +4,7 @@ namespace App\Filament\Resources\KegiatanManmitResource\Pages;
 
 use App\Filament\Resources\KegiatanManmitResource;
 use App\Filament\Support\AgendaSuratAction;
+use App\Filament\Support\KuitansiActionHelper;
 use App\Models\AlokasiHonor;
 use App\Models\Honor;
 use App\Models\Kegiatan;
@@ -253,7 +254,7 @@ class ProgressRangkaian extends Page
                     ->headerActions([
                         Action::make('susun_draf_ai')
                             ->label('Susun Draf dengan AI')
-                            ->icon('heroicon-o-sparkles')
+                            ->icon('heroicon-o-document-plus')
                             ->color('info')
                             ->action(function (Get $get, Set $set): void {
                                 $draft = app(KakDanAnalisisService::class)->generateDraft(
@@ -353,6 +354,40 @@ class ProgressRangkaian extends Page
                     ->title('KAK diperbarui ke POK terbaru')
                     ->body("Versi lama sudah diarsipkan. Total Pagu terkini: Rp {$pagu}.")
                     ->send();
+            });
+    }
+
+    public function cetakKuitansiFpAction(): Action
+    {
+        return Action::make('cetakKuitansiFp')
+            ->label('Cetak Kuitansi')
+            ->icon('heroicon-o-printer')
+            ->color('gray')
+            ->modalHeading('Cetak Kuitansi FP (Minim Input)')
+            ->modalDescription('Nilai, Kode Akun/MAK, dan skema pajak sudah diisi otomatis dari FP ini. Periksa sekilas lalu klik Cetak PDF.')
+            ->modalSubmitActionLabel('Cetak PDF')
+            ->mountUsing(function (Schema $form, array $arguments): void {
+                $fp = Pengajuan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->findOrFail((int) ($arguments['pengajuan_id'] ?? 0));
+                $form->fill(array_merge(KuitansiActionHelper::mountDefaults($fp), ['pengajuan_id' => $fp->id]));
+            })
+            ->form(function (array $arguments): array {
+                $fp = Pengajuan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->find((int) ($arguments['pengajuan_id'] ?? 0));
+
+                return array_merge(
+                    [Hidden::make('pengajuan_id')],
+                    $fp ? KuitansiActionHelper::formSchema($fp) : [],
+                );
+            })
+            ->action(function (array $data): void {
+                $fp = Pengajuan::query()
+                    ->where('kegiatan_manmit_id', $this->record->id)
+                    ->findOrFail((int) ($data['pengajuan_id'] ?? 0));
+                $url = KuitansiActionHelper::buildPdfUrl($fp, $data);
+                $this->js('window.open('.json_encode($url, JSON_UNESCAPED_SLASHES).", '_blank', 'noopener,noreferrer')");
             });
     }
 

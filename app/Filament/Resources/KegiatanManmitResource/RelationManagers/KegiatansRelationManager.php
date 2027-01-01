@@ -9,6 +9,7 @@ use App\Services\SuratTugas\SuratTugasValidationService;
 use App\Supports\Constants;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -38,6 +39,8 @@ class KegiatansRelationManager extends RelationManager
                 ->label('Jenis Surat Tugas Kegiatan')
                 ->options(Constants::JENIS_SURAT_TUGAS_OPTIONS)
                 ->required()
+                ->live()
+                ->helperText('Non-SPPD tanpa translok terbit otomatis namun tetap tercatat & dinotifikasi ke PJ/PPSPM.')
                 ->columnSpanFull(),
             ToggleButtons::make('has_translok')
                 ->label('Apakah kegiatan ini memiliki alokasi uang translok?')
@@ -56,6 +59,20 @@ class KegiatansRelationManager extends RelationManager
                 ->formatStateUsing(fn ($state): string => $state === null ? '0' : ((bool) $state ? '1' : '0'))
                 ->dehydrateStateUsing(fn ($state): bool => (string) $state === '1')
                 ->columnSpanFull(),
+            Checkbox::make('non_sppd_no_translok_confirmed')
+                ->label('Saya memastikan kegiatan ini benar-benar tanpa biaya perjalanan dinas maupun uang translok (tercatat & dinotifikasi ke PJ/PPSPM).')
+                ->dehydrated(false)
+                ->visible(fn (Get $get, string $operation): bool => $operation === 'create'
+                    && (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                    && (string) $get('has_translok') === '0')
+                ->required(fn (Get $get, string $operation): bool => $operation === 'create'
+                    && (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                    && (string) $get('has_translok') === '0')
+                ->accepted()
+                ->validationMessages([
+                    'accepted' => 'Centang pernyataan ini untuk memastikan kegiatan Non-SPPD benar-benar tanpa biaya translok.',
+                ])
+                ->columnSpanFull(),
             Select::make('level_lokasi_pegawai')
                 ->label('Level Lokasi Penugasan Pegawai')
                 ->options(KegiatanResource::levelLokasiPegawaiOptions())
@@ -63,13 +80,18 @@ class KegiatansRelationManager extends RelationManager
                 ->required(fn (Get $get): bool => (string) $get('has_translok') === '1')
                 ->visible(fn (Get $get): bool => (string) $get('has_translok') === '1'),
             Toggle::make('enforce_kuota_translok')
-                ->label('Enforce Kuota Matriks Translok')
+                ->label('Wajibkan Kuota dari Daftar Peserta')
                 ->default(true)
                 ->visible(fn (Get $get): bool => (string) $get('has_translok') === '1'),
             DatePicker::make('tgl_awal_perjadin')
-                ->label('Awal Kegiatan'),
+                ->label('Tanggal Mulai')
+                ->native(false)
+                ->required(),
             DatePicker::make('tgl_akhir_perjadin')
-                ->label('Akhir Kegiatan'),
+                ->label('Tanggal Selesai')
+                ->native(false)
+                ->required()
+                ->afterOrEqual('tgl_awal_perjadin'),
             Select::make('pj_kegiatan_id')
                 ->label('PJ Kegiatan')
                 ->options(fn () => Pegawai::orderBy('nama')->pluck('nama', 'nip')->toArray())

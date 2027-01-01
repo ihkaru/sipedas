@@ -139,7 +139,12 @@ class KeuanganDocumentController extends Controller
     {
         $nominal = $request->filled('nominal') ? (float) $request->query('nominal') : null;
 
-        return $service->renderFromPengajuan($pengajuan, $nominal, $request->query('nomor_bukti'));
+        return $service->renderFromPengajuan(
+            $pengajuan,
+            $nominal,
+            $request->filled('nomor_bukti') ? (string) $request->query('nomor_bukti') : null,
+            $request->only(['nama_penerima', 'identitas_penerima', 'kode_akun', 'tax_preset', 'tahun_anggaran', 'tanggal']),
+        );
     }
 
     public function kuitansiPenugasan(Request $request, Penugasan $penugasan, KuitansiDocumentService $service): Response
