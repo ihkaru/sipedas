@@ -10,7 +10,7 @@
 | `nomor_surats` | 18.037 | `NomorSurat` | C,R,U,D | `NomorSuratResource` (Surat Tugas → Nomor Surat) | - | `WF-01` |
 | `tujuan_surat_tugas` | 6.981 | `TujuanSuratTugas` | C,R,U,D | Relasi di `PenugasanResource` & cetak ST | Read di `/api/pwa/penugasan` | `WF-01` |
 | `riwayat_pengajuans` | 6.745 | `RiwayatPengajuan` | C,R,U,D | `RiwayatPengajuanResource` (Surat Tugas → Riwayat Pengajuan) | Read status riwayat | `WF-01` |
-| `penugasans` | 5.933 | `Penugasan` | C,R,U,D | `PenugasanResource` (Surat Tugas → Pengajuan), `MatriksPerjadinPegawai`, `KalenderPerjadin`, `RekapPerjadin`, `/cetak/penugasan/{id}`, `/cetak/penugasan-bersama/{id}` | `/api/pwa/penugasan` | `WF-01` |
+| `penugasans` | 5.933 | `Penugasan` | C,R,U,D | `PenugasanResource` (Surat Tugas → Pengajuan ST), `MatriksPerjadinPegawai`, `KalenderPerjadin`, `RekapPerjadin`, `/cetak/penugasan/{id}`, `/cetak/penugasan-bersama/{id}` | `/api/pwa/penugasan` | `WF-01` |
 | `alokasi_honors` | 5.159 | `AlokasiHonor` | C,R,U,D | `AlokasiHonorResource`, `KegiatanManmitResource` (RM) | `/api/alokasi` | `WF-04` |
 | `action_tokens` | 2.123 | `ActionToken` | C,R,U | `/approve/{token}`, `/surat-tugas/quick-approve/{grup_id}` | WA one-click approval | `WF-01` |
 | `kemitraans` | 1.360 | `Kemitraan` | C,R,U,D | `MitraResource` (`KemitraansRelationManager`) | - | `WF-04` |
@@ -30,9 +30,9 @@
 | `microsites` | 22 | `Microsite` | C,R,U,D | `MicrositeResource` (Content Management) | Portal publik | `WF-06` |
 | `sp_aturan_jenis_belanjas` | 16 | `Sipancong\AturanJenisBelanja` | R (seeded) | Aturan 12 jenis belanja & checklist dokumen | - | `WF-05` |
 | `preset_rute_perjadins` | 9 | `PresetRutePerjadin` | C,R,U | Referensi rute perjadin di `Pengaturan` / Translok | `/api/pwa/master/*` | `WF-03` |
-| `pengaturans` | 8 | `Pengaturan` | C,R,U | `PengaturanResource` & `Pages\Pengaturan` *(duplikat nama menu — lihat audit)* | - | `WF-06` |
+| `pengaturans` | 8 | `Pengaturan` | C,R,U | `PengaturanResource` (Konfigurasi Kunci) | - | `WF-06` |
 | `custom_pages` | 8 | `CustomPage` | C,R,U,D | `CustomPageResource`, `/p/{slug}` | Portal publik | `WF-06` |
-| `settings` | 8 | `Setting` | R,U | `Pages\Pengaturan` (Sistem → Pengaturan) | - | `WF-06` |
+| `settings` | 8 | `Setting` | R,U | `Pages\Pengaturan` (Sistem → Pengaturan Sistem) | - | `WF-06` |
 | `sp_status_pembayaran` | 7 | `Sipancong\StatusPembayaran` | C,R,U,D | `Sipancong\StatusPembayaranResource` (`pembayaran/status-pembayarans`) | - | `WF-05` |
 | `sp_posisi_dokumen` | 6 | `Sipancong\PosisiDokumen` | C,R,U,D | `Sipancong\PosisiDokumenResource` (`pembayaran/posisi-dokumens`) | - | `WF-05` |
 | `sp_sub_fungsi` | 6 | `Sipancong\Subfungsi` | R | Referensi subfungsi di `Sipancong\PengajuanResource` | - | `WF-05` |

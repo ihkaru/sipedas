@@ -15,7 +15,7 @@ Panduan transisi bagi pengguna lama **Dokter V Web** yang sudah memiliki *muscle
 | --- | --- | --- | --- |
 | Menu **Sipancong** (`/a/sipancong/*`) | Menu **Pembayaran** (`/a/pembayaran/pengajuans`) — *URL lama otomatis redirect* | - (Desktop-first) | Aktif + redirect permanen |
 | Menu **Integrasi Manmit** (`/a/integrasi-manmit`) | **Integrasi & API → Sinkronisasi Data BPS** (`/a/sinkronisasi-data-bps`) — *URL lama otomatis redirect* | - (Desktop-first) | Aktif + redirect permanen |
-| **Pengajuan ST** (`Surat Tugas → Pengajuan`) | Tetap di `Surat Tugas → Pengajuan` (kini dukung ST Bersama atomik & paste Excel) | Lihat jadwal & status ST saya di `/` & `/jadwal` | Kontinu (tanpa putus) |
+| **Pengajuan ST** (`Surat Tugas → Pengajuan`) | Kini berlabel **`Surat Tugas → Pengajuan ST`** (URL `/a/penugasans` tetap, dukung ST Bersama atomik & paste Excel) | Lihat jadwal & status ST saya di `/` & `/jadwal` | Kontinu (tanpa putus) |
 | **Approval ST 1-klik lewat WA** (`/approve/{token}`) | Tetap jalan 100% (plus `/surat-tugas/quick-approve/{grup_id}` untuk ST Bersama) | Deep-link dari WA ke detail tugas & dispensasi | Kontinu (tanpa putus) |
 | **Isi Laporan Perjadin + upload foto** (`/a/laporan-perjadin`) | Tetap bisa dipakai! Kini dilengkapi banner jembatan ke PWA, strip **Foto Lapangan Tersinkron**, & proteksi konflik simpan bersamaan | **Rekomendasi utama lapangan:** `/kamera` (foto GPS offline), `/foto-lapangan`, `/penugasan/:id/laporan` (draf autosave + AI + PDF F4) | **Dual-Path (Opsi C aktif)** |
 | **Penjadwalan Translok manual** (chat / Excel terpisah) | `Kegiatan → Alokasi Translok` & `Surat Tugas → Monitoring Translok` | Pilih tanggal/lokasi anti-dobel di `/alokasi-translok/:id` & tandai visum di `/jadwal-translok/:id` | Baru dirilis (0 baris prod) |
@@ -29,5 +29,6 @@ Panduan transisi bagi pengguna lama **Dokter V Web** yang sudah memiliki *muscle
 - [x] **Tahap 1 (Sudah Live):** Jembatan Opsi C di `/a/laporan-perjadin` (banner *dismissible* 14 hari ke PWA, strip foto tersinkron, proteksi konflik versi).
 - [x] **Tahap 2 (Sudah Live):** Redirect aman untuk rute lama (`/a/sipancong/*` & `/a/integrasi-manmit`) + penggantian istilah *Sipancong* menjadi **Pengajuan & Verifikasi Pembayaran**.
 - [x] **Tahap 3 (Sudah Live):** Penanganan sesi kedaluwarsa (`401`) di PWA tanpa membuang draf laporan atau foto lokal (`SessionExpiredSheet` + `laporanDraft` autosave + pause antrean foto).
-- [ ] **Tahap 4 (Berikutnya — Disarankan):** Tambahkan kartu ringkas *"Yang Baru di Dokter V"* 1-klik di dashboard web (menggunakan peta *"Dulu → Sekarang"* di atas) dengan tombol **Lewati** untuk user lama yang sudah paham.
+- [x] **Tahap 4 (Sudah Diimplementasikan):** Kartu ringkas *"Yang Baru di Dokter V — Peta Perpindahan Menu"* (`TransitionGuideWidget`) di dashboard web yang dapat ditutup (`localStorage`) dan dibuka kembali kapan saja, plus pemisahan label menu kembar (`Pengajuan ST` vs `Pengajuan Pembayaran`, `Pengaturan Sistem` vs `Konfigurasi Kunci`).
+- [x] **Tahap 4B (Sudah Diimplementasikan):** Sinkronisasi 3 file *spec drift* dari `sipedas/docs/pwa-handoff/specs/` ke `dokterv-pwa/specs/`.
 - [ ] **Tahap 5 (Setelah ≥ 30 hari telemetry):** Audit `pwa_telemetry_events` & `laporan_perjadins` untuk memutuskan fitur web mana yang masih dipakai berat vs siap disederhanakan.

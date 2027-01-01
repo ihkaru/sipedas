@@ -33,9 +33,9 @@ use Illuminate\Support\Facades\DB;
 class PengajuanResource extends Resource
 {
     protected static ?string $model = Pengajuan::class;
-    protected static ?string $label = "Pengajuan";
-    protected static ?string $navigationLabel = "Pengajuan";
-    protected static ?string $pluralModelLabel = "Pengajuan";
+    protected static ?string $label = "Pengajuan Pembayaran";
+    protected static ?string $navigationLabel = "Pengajuan Pembayaran";
+    protected static ?string $pluralModelLabel = "Pengajuan Pembayaran";
     protected static ?string $slug = 'pembayaran/pengajuans';
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-list';
     protected static string | \UnitEnum | null $navigationGroup = "Pembayaran";

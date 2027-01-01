@@ -17,9 +17,9 @@ class PengaturanResource extends Resource
 {
     protected static ?string $model = Pengaturan::class;
 
-    protected static ?string $label = "Pengaturan";
-    protected static ?string $navigationLabel = "Pengaturan";
-    protected static ?string $pluralModelLabel = "Pengaturan";
+    protected static ?string $label = "Konfigurasi Kunci";
+    protected static ?string $navigationLabel = "Konfigurasi Kunci";
+    protected static ?string $pluralModelLabel = "Konfigurasi Kunci";
     protected static string | \BackedEnum | null $navigationIcon = 'fluentui-settings-48-o';
 
     public static function canViewAny(): bool{

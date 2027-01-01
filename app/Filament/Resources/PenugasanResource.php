@@ -43,11 +43,11 @@ class PenugasanResource extends Resource
 {
     protected static ?string $model = Penugasan::class;
 
-    protected static ?string $label = 'Pengajuan';
+    protected static ?string $label = 'Pengajuan ST';
 
-    protected static ?string $navigationLabel = 'Pengajuan';
+    protected static ?string $navigationLabel = 'Pengajuan ST';
 
-    protected static ?string $pluralModelLabel = 'Pengajuan';
+    protected static ?string $pluralModelLabel = 'Pengajuan ST';
 
     protected static string|\BackedEnum|null $navigationIcon = 'fluentui-document-add-24-o';
 
