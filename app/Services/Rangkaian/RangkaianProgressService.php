@@ -326,6 +326,16 @@ class RangkaianProgressService
         $grouped = [];
         $pengajuansList = [];
 
+        $konsumsiBarangKodes = [
+            '9_KONSUMSI',
+            '8A_PERSEDIAAN',
+            '8B_PERCETAKAN',
+            '7_PAKET_MEETING',
+            '10_PEMELIHARAAN_LANGGANAN',
+        ];
+        $konsumsiBarangRegex = '/konsumsi|makan|snack|kudapan|katering|atk|cetak|spanduk|banner|bbm|servis|pemeliharaan|paket\s*meeting/i';
+        $konsumsiBarangFps = [];
+
         foreach ($pengajuans as $p) {
             $kode = $p->jenis_belanja_kode ?: 'BELUM_DIKLASIFIKASI';
             $nominal = (float) ($p->nominal_pengajuan ?? 0);
@@ -359,12 +369,16 @@ class RangkaianProgressService
             };
             $batchSum = (float) ($batchSumByFp[$p->id] ?? 0.0);
             $delta = $ahCount > 0 ? round($nominal - $batchSum, 2) : null;
+            $isKonsumsiBarang = in_array((string) ($p->jenis_belanja_kode ?? ''), $konsumsiBarangKodes, true)
+                || (bool) preg_match($konsumsiBarangRegex, (string) ($p->uraian_pengajuan ?? ''));
 
-            $pengajuansList[] = [
+            $fpItem = [
                 'id' => $p->id,
                 'nomor_fp' => (string) ($p->nomor_form_pembayaran ?: '-'),
                 'nomor_fa' => (string) ($p->nomor_detail_fa ?: '-'),
                 'nomor_bukti' => (string) ($p->nomor_bukti_kuitansi ?: ''),
+                'jenis_belanja_kode' => (string) ($p->jenis_belanja_kode ?? ''),
+                'is_konsumsi_barang' => $isKonsumsiBarang,
                 'uraian' => mb_strimwidth((string) ($p->uraian_pengajuan ?: '-'), 0, 80, '...'),
                 'nominal' => $nominal,
                 'status_label' => $statusLabel,
@@ -380,6 +394,10 @@ class RangkaianProgressService
                 'kuitansi_url' => route('keuangan.kuitansi.pengajuan', ['pengajuan' => $p->id]),
                 'gdrive_url' => $p->link_folder_dokumen,
             ];
+            $pengajuansList[] = $fpItem;
+            if ($isKonsumsiBarang) {
+                $konsumsiBarangFps[] = $fpItem;
+            }
 
             if (! isset($grouped[$kode])) {
                 $grouped[$kode] = [
@@ -473,7 +491,7 @@ class RangkaianProgressService
             'has_pelatihan' => array_key_exists('has_pelatihan', $savedProfile) ? (bool) $savedProfile['has_pelatihan'] : ! empty($pelatihanKegs),
             'has_translok' => array_key_exists('has_translok', $savedProfile) ? (bool) $savedProfile['has_translok'] : (empty($subKegiatans) || collect($subKegiatans)->contains('has_translok', true)),
             'has_jln' => array_key_exists('has_jln', $savedProfile) ? (bool) $savedProfile['has_jln'] : false,
-            'has_belanja_lain' => array_key_exists('has_belanja_lain', $savedProfile) ? (bool) $savedProfile['has_belanja_lain'] : false,
+            'has_belanja_lain' => array_key_exists('has_belanja_lain', $savedProfile) ? (bool) $savedProfile['has_belanja_lain'] : ! empty($konsumsiBarangFps),
         ];
 
         // Shortcut 1 sumber kebenaran ke SPK/Kontrak (Pra-Kegiatan) & BAST (Pasca-Kegiatan) per bulan honor
@@ -554,20 +572,22 @@ class RangkaianProgressService
                 'kegiatan_manmit_id' => $manmit->id,
                 'has_translok' => 1,
                 'nama' => 'Pelatihan Pendataan '.$manmit->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
-                'jenis_surat_tugas_default' => 'ST_BERSAMA',
+                'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+                'level_lokasi_pegawai' => Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
             ]));
             $pelPengolahanUrl = url('/a/kegiatans/create?'.http_build_query([
                 'kegiatan_manmit_id' => $manmit->id,
                 'has_translok' => 1,
                 'nama' => 'Pelatihan Pengolahan '.$manmit->nama.' (Gel. '.(count($pelatihanKegs) + 1).')',
-                'jenis_surat_tugas_default' => 'ST_BERSAMA',
+                'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+                'level_lokasi_pegawai' => Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
             ]));
             $praSteps[] = [
                 'title' => "{$stepNum}. Pelatihan / Briefing (Multi-Gelombang)",
                 'status' => ! empty($pelatihanKegs) ? 'done' : 'pending',
                 'hint' => ! empty($pelatihanKegs)
-                    ? count($pelatihanKegs).' gelombang pelatihan terdaftar. Bisa tambah gelombang baru untuk Pendataan atau Pengolahan.'
-                    : 'Tiap gelombang / jenis pelatihan dibuat sebagai 1 sub-kegiatan (rekomendasi: ST Bersama per lokasi).',
+                    ? count($pelatihanKegs).' gelombang pelatihan terdaftar. ST hanya untuk legalitas peserta/panitia bila ada translok — pencairan konsumsi (521211) tidak wajib ST.'
+                    : 'Tiap gelombang / jenis pelatihan dibuat sebagai 1 sub-kegiatan (rekomendasi: Perjadin Dalam Kota · Nama Tempat). ST hanya bila ada translok; konsumsi (521211) tidak wajib ST.',
                 'url' => $pelPendataanUrl,
                 'action_label' => '+ Pelatihan Pendataan',
                 'extra_links' => [['label' => '+ Pelatihan Pengolahan', 'url' => $pelPengolahanUrl]],
@@ -598,6 +618,23 @@ class RangkaianProgressService
                 'action_label' => $bastLinks[0]['label'],
                 'extra_links' => array_slice($bastLinks, 1, 2),
                 'target_blank' => true,
+            ];
+        }
+        $ajukanKonsumsiUrl = url('/a/pembayaran/pengajuans?'.http_build_query([
+            'action' => 'ajukan',
+            'kegiatan_manmit_id' => $manmit->id,
+            'jenis_belanja_kode' => '9_KONSUMSI',
+        ]));
+        if ($profile['has_pelatihan'] || $profile['has_belanja_lain'] || ! empty($pelatihanKegs) || ! empty($konsumsiBarangFps)) {
+            $pascaSteps[] = [
+                'title' => 'Konsumsi Pelatihan / Briefing & Belanja Bahan (521211–521811)',
+                'status' => ! empty($konsumsiBarangFps) ? 'done' : 'pending',
+                'hint' => ! empty($konsumsiBarangFps)
+                    ? count($konsumsiBarangFps).' FP konsumsi/bahan bertaut. Lengkapi Undangan, Daftar Hadir Asli, Notulensi, Foto Konsumsi, & Kuitansi Rekanan.'
+                    : 'Tidak wajib ST. Siapkan Surat Undangan, Daftar Hadir Asli, Notulensi, Foto Konsumsi, Kuitansi Katering + KTP/NPWP, dan cek pajak/SSP bersama Bendahara.',
+                'url' => $ajukanKonsumsiUrl,
+                'action_label' => '+ Ajukan FP Konsumsi',
+                'extra_links' => [],
             ];
         }
         $pascaSteps[] = [
@@ -727,6 +764,7 @@ class RangkaianProgressService
             'agenda_surats' => $agendaSurats,
             'sub_kegiatans' => $subKegiatans,
             'pengajuans_list' => $pengajuansList,
+            'konsumsi_barang_fps' => $konsumsiBarangFps,
             'pengajuan_by_case' => array_values($grouped),
             'summary' => [
                 'total_pengajuan' => $totalPengajuan,

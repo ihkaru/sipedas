@@ -155,6 +155,65 @@ class Phase015RangkaianProgressHubTest extends TestCase
         $this->assertStringContainsString('@if(! empty($cases))', $blade);
     }
 
+    public function test_pelatihan_konsumsi_flow_uses_valid_st_constant_and_auto_detects_belanja_lain(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'PELATIHAN-KONSUMSI',
+            'nama' => 'Survei Konsumsi Pelatihan 2026',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'profil_alur_json' => ['has_pelatihan' => true],
+        ]);
+
+        Pengajuan::create([
+            'nomor_pengajuan' => '99',
+            'nomor_form_pembayaran' => 'FP-099',
+            'tanggal_pengajuan' => '2026-10-12',
+            'uraian_pengajuan' => 'Konsumsi snack pelatihan petugas Gelombang 1',
+            'nominal_pengajuan' => 1500000,
+            'kegiatan_manmit_id' => $manmit->id,
+            'jenis_belanja_kode' => '9_KONSUMSI',
+            'posisi_dokumen_id' => PembayaranConstants::POSISI_PPSPM,
+        ]);
+
+        $data = app(RangkaianProgressService::class)->for($manmit);
+
+        // Ensure ST_BERSAMA bug is gone and valid Constants are used on pelatihan create URLs
+        $praPhase = collect($data['phases'])->firstWhere('key', 'pra');
+        $pelatihanStep = collect($praPhase['steps'])->first(
+            static fn (array $s): bool => str_contains((string) ($s['title'] ?? ''), 'Pelatihan / Briefing')
+        );
+        $this->assertNotNull($pelatihanStep);
+        $this->assertStringNotContainsString('ST_BERSAMA', (string) $pelatihanStep['url']);
+        $this->assertStringContainsString(Constants::PERJALAN_DINAS_DALAM_KOTA, (string) $pelatihanStep['url']);
+        $this->assertStringContainsString(Constants::LEVEL_PENUGASAN_NAMA_TEMPAT, (string) $pelatihanStep['url']);
+        $this->assertStringNotContainsString('ST_BERSAMA', (string) $pelatihanStep['extra_links'][0]['url']);
+
+        // Ensure has_belanja_lain auto-detects konsumsi FP & surfaces in pasca phase
+        $this->assertTrue($data['profile']['has_belanja_lain']);
+        $this->assertCount(1, $data['konsumsi_barang_fps']);
+        $this->assertSame('9_KONSUMSI', $data['konsumsi_barang_fps'][0]['jenis_belanja_kode']);
+
+        $pascaPhase = collect($data['phases'])->firstWhere('key', 'pasca');
+        $konsumsiStep = collect($pascaPhase['steps'])->first(
+            static fn (array $s): bool => str_contains((string) ($s['title'] ?? ''), 'Konsumsi Pelatihan')
+        );
+        $this->assertNotNull($konsumsiStep);
+        $this->assertSame('done', $konsumsiStep['status']);
+        $this->assertStringContainsString('action=ajukan', (string) $konsumsiStep['url']);
+        $this->assertStringContainsString('jenis_belanja_kode=9_KONSUMSI', (string) $konsumsiStep['url']);
+
+        // Ensure Blade view renders the inline 3-item checklist cleanly without sparkles/emojis
+        $blade = file_get_contents(resource_path('views/filament/resources/kegiatan-manmit/pages/progress-rangkaian.blade.php'));
+        $this->assertIsString($blade);
+        $this->assertStringContainsString('Pencairan Konsumsi Pelatihan / Briefing', $blade);
+        $this->assertStringContainsString('Surat Undangan', $blade);
+        $this->assertStringContainsString('Daftar Hadir Asli, Notulensi &amp; Foto Konsumsi', $blade);
+        $this->assertStringContainsString('Kuitansi Rekanan/Katering + KTP/NPWP &amp; Pajak/SSP', $blade);
+        $this->assertStringNotContainsString('ST_BERSAMA', $blade);
+        $this->assertStringNotContainsString('sparkles', $blade);
+    }
+
     public function test_suggest_rangkaian_links_command_dry_run_and_apply(): void
     {
         $manmit = KegiatanManmit::create([
