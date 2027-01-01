@@ -16,9 +16,15 @@ class KegiatanDateBackfillServiceTest extends TestCase
         $this->assertSame('2025-03-31', $res['end']);
         $this->assertSame('month_year', $res['source']);
 
-        $leap = $svc->predictRange('Pelatihan Petugas Feb 2024');
+        $leap = $svc->predictRange('Pelatihan Petugas Februari 2024');
         $this->assertSame('2024-02-01', $leap['start']);
         $this->assertSame('2024-02-29', $leap['end']);
+
+        // Hindari false-positive singkatan survei BPS "SEP 2024" (Survei Ekonomi Pertanian)
+        $sep = $svc->predictRange('Pendataan Survei Ekonomi Pertanian (SEP 2024)');
+        $this->assertSame('2024-01-01', $sep['start']);
+        $this->assertSame('2024-12-31', $sep['end']);
+        $this->assertSame('year_only', $sep['source']);
     }
 
     public function test_predicts_month_range_with_year(): void
