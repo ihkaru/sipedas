@@ -326,14 +326,24 @@ class PenugasanResource extends Resource
                 ->preload()
                 ->live()
                 ->options(function (): array {
-                    return Kegiatan::orderBy('created_at', 'desc')
-                        ->get(['id', 'nama', 'jenis_surat_tugas_default'])
+                    $startOfYear = now()->startOfYear()->toDateString();
+
+                    return Kegiatan::query()
+                        ->where(function (Builder $q) use ($startOfYear): void {
+                            $q->whereDate('tgl_akhir_perjadin', '>=', $startOfYear)
+                                ->orWhereNull('tgl_akhir_perjadin');
+                        })
+                        ->orderBy('created_at', 'desc')
+                        ->get(['id', 'nama', 'jenis_surat_tugas_default', 'tgl_akhir_perjadin'])
                         ->mapWithKeys(function (Kegiatan $k): array {
                             $suffix = $k->jenis_surat_tugas_default
                                 ? ' — '.SuratTugasValidationService::formatJenisSuratLabel((string) $k->jenis_surat_tugas_default)
                                 : '';
+                            $yr = $k->tgl_akhir_perjadin
+                                ? ' ('.\Illuminate\Support\Carbon::parse($k->tgl_akhir_perjadin)->year.')'
+                                : '';
 
-                            return [$k->id => "{$k->nama}{$suffix}"];
+                            return [$k->id => "{$k->nama}{$yr}{$suffix}"];
                         })
                         ->toArray();
                 })

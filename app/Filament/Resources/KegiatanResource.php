@@ -13,7 +13,9 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -27,7 +29,9 @@ use Filament\Tables;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 
 class KegiatanResource extends Resource
 {
@@ -192,10 +196,48 @@ class KegiatanResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->schema([
+            Placeholder::make('kegiatan_guide')
+                ->hiddenLabel()
+                ->visibleOn('create')
+                ->content(fn (): HtmlString => new HtmlString(view('filament.pages.partials.kegiatan-guidelines-banner')->render()))
+                ->columnSpanFull(),
             TextInput::make('nama')
                 ->label('Nama Kegiatan')
                 ->required()
                 ->maxLength(255)
+                ->live(onBlur: true)
+                ->columnSpanFull(),
+            Placeholder::make('similar_kegiatan_warning')
+                ->hiddenLabel()
+                ->visible(function (Get $get, string $operation): bool {
+                    if ($operation !== 'create') {
+                        return false;
+                    }
+                    $nama = trim((string) $get('nama'));
+                    if (mb_strlen($nama) < 5) {
+                        return false;
+                    }
+
+                    return ! empty(self::findSimilarKegiatans($nama));
+                })
+                ->content(function (Get $get): HtmlString {
+                    $matches = self::findSimilarKegiatans(trim((string) $get('nama')));
+                    $items = '';
+                    foreach ($matches as $m) {
+                        $nama = e($m->nama);
+                        $pj = e($m->pj?->nama ?? '-');
+                        $tgl = $m->tgl_awal_perjadin ? Carbon::parse($m->tgl_awal_perjadin)->format('Y') : '-';
+                        $items .= "<li class='py-0.5'><strong>{$nama}</strong> ({$tgl}) — PJ: {$pj}</li>";
+                    }
+
+                    return new HtmlString(
+                        "<div class='rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>"
+                        ."<p class='font-semibold mb-1'>Ditemukan kegiatan dengan nama mirip — pastikan tidak membuat kegiatan kembar:</p>"
+                        ."<ul class='list-disc pl-4 space-y-0.5'>{$items}</ul>"
+                        ."<p class='mt-1'>Jika ini tugas yang sama, minta PJ terkait menambahkan kuota Anda di Matriks Translok.</p>"
+                        ."</div>"
+                    );
+                })
                 ->columnSpanFull(),
             Section::make('Pengaturan Kegiatan & Surat Tugas')
                 ->description(function (?Kegiatan $record): string {
@@ -231,7 +273,7 @@ class KegiatanResource extends Resource
                         ->live()
                         ->helperText(fn (?Kegiatan $record): string => ($record !== null && $record->jenis_surat_tugas_default !== null && $record->hasActivePenugasans())
                             ? 'Dikunci karena sudah ada Surat Tugas aktif. Gunakan menu Lainnya -> Duplikat untuk jenis ST berbeda.'
-                            : 'Pilih Non SPPD untuk daring/Zoom, Dalam Kota untuk translok lokal, Paket Meeting untuk hotel, atau Luar Kota untuk SPD.')
+                            : 'Pilih Non-SPPD untuk daring/Zoom atau tugas kantor (terbit otomatis, tetap tercatat & dinotifikasi ke PJ/PPSPM), Dalam Kota untuk translok lokal, Paket Meeting untuk hotel, atau Luar Kota untuk SPD.')
                         ->columnSpanFull(),
 
                     ToggleButtons::make('has_translok')
@@ -258,6 +300,21 @@ class KegiatanResource extends Resource
                         ->helperText(fn (?Kegiatan $record): string => ($record !== null && $record->has_translok !== null && $record->hasActivePenugasans())
                             ? 'Dikunci karena sudah ada Surat Tugas aktif. Gunakan menu Lainnya -> Duplikat untuk memisahkan kegiatan.'
                             : 'Jika Ya, daftar peserta & jatah translok tersedia di bawah halaman Ubah Kegiatan.')
+                        ->columnSpanFull(),
+
+                    Checkbox::make('non_sppd_no_translok_confirmed')
+                        ->label('Saya memastikan kegiatan ini benar-benar tanpa biaya perjalanan dinas maupun uang translok (pengajuan tercatat & dinotifikasi ke PJ/PPSPM).')
+                        ->dehydrated(false)
+                        ->visible(fn (Get $get, string $operation): bool => $operation === 'create'
+                            && (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                            && (string) $get('has_translok') === '0')
+                        ->required(fn (Get $get, string $operation): bool => $operation === 'create'
+                            && (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                            && (string) $get('has_translok') === '0')
+                        ->accepted()
+                        ->validationMessages([
+                            'accepted' => 'Centang pernyataan ini untuk memastikan kegiatan Non-SPPD benar-benar tanpa biaya translok.',
+                        ])
                         ->columnSpanFull(),
 
                     Select::make('level_lokasi_pegawai')
@@ -316,10 +373,15 @@ class KegiatanResource extends Resource
                         }),
                     DatePicker::make('tgl_awal_perjadin')
                         ->label('Tanggal Mulai')
-                        ->helperText('Batas awal tanggal Surat Tugas.'),
+                        ->native(false)
+                        ->required()
+                        ->helperText('Batas awal tanggal Surat Tugas dan penentuan tahun kegiatan.'),
                     DatePicker::make('tgl_akhir_perjadin')
                         ->label('Tanggal Selesai')
-                        ->helperText('Batas akhir tanggal Surat Tugas.'),
+                        ->native(false)
+                        ->required()
+                        ->afterOrEqual('tgl_awal_perjadin')
+                        ->helperText('Batas akhir tanggal Surat Tugas; kegiatan tahun sebelumnya otomatis disembunyikan dari Pengajuan ST baru.'),
                     Select::make('pj_kegiatan_id')
                         ->options(function () {
                             return Pegawai::get()->pluck('nama', 'nip');
@@ -396,6 +458,34 @@ class KegiatanResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                SelectFilter::make('tahun_kegiatan')
+                    ->label('Tahun Kegiatan')
+                    ->options(function (): array {
+                        $conn = Kegiatan::query()->getConnection();
+                        $yearExpr = $conn->getDriverName() === 'sqlite'
+                            ? "CAST(strftime('%Y', tgl_akhir_perjadin) AS INTEGER)"
+                            : 'YEAR(tgl_akhir_perjadin)';
+
+                        return Kegiatan::query()
+                            ->whereNotNull('tgl_akhir_perjadin')
+                            ->selectRaw("{$yearExpr} AS thn")
+                            ->distinct()
+                            ->orderByDesc('thn')
+                            ->pluck('thn', 'thn')
+                            ->all();
+                    })
+                    ->query(function (Builder $query, array $data): Builder {
+                        $year = $data['value'] ?? null;
+                        if (! $year) {
+                            return $query;
+                        }
+                        $conn = Kegiatan::query()->getConnection();
+                        $yearExpr = $conn->getDriverName() === 'sqlite'
+                            ? "CAST(strftime('%Y', tgl_akhir_perjadin) AS INTEGER)"
+                            : 'YEAR(tgl_akhir_perjadin)';
+
+                        return $query->whereRaw("{$yearExpr} = ?", [(int) $year]);
+                    }),
                 TernaryFilter::make('has_translok')
                     ->label('Ada Translok POK'),
                 SelectFilter::make('jenis_surat_tugas_default')
@@ -419,6 +509,43 @@ class KegiatanResource extends Resource
             RelationManagers\AlokasiTranslokRelationManager::class,
             RelationManagers\PenugasansRelationManager::class,
         ];
+    }
+
+    public static function getWidgets(): array
+    {
+        return [
+            Widgets\KegiatanGuidelinesWidget::class,
+        ];
+    }
+
+    /**
+     * Cari maksimal 3 kegiatan serupa sebagai soft warning anti-duplikat nama.
+     *
+     * @return array<int, Kegiatan>
+     */
+    public static function findSimilarKegiatans(string $nama): array
+    {
+        $words = array_values(array_filter(
+            preg_split('/\s+/', preg_replace('/[^a-zA-Z0-9\s]/', ' ', strtolower($nama)) ?? '') ?: [],
+            fn (string $w): bool => mb_strlen($w) >= 4
+        ));
+        if ($words === []) {
+            return [];
+        }
+
+        $keywords = array_slice($words, 0, 2);
+
+        return Kegiatan::query()
+            ->with('pj:nip,nama')
+            ->where(function (Builder $q) use ($keywords): void {
+                foreach ($keywords as $kw) {
+                    $q->where('nama', 'like', "%{$kw}%");
+                }
+            })
+            ->orderByDesc('tgl_akhir_perjadin')
+            ->limit(3)
+            ->get(['id', 'nama', 'pj_kegiatan_id', 'tgl_awal_perjadin', 'tgl_akhir_perjadin'])
+            ->all();
     }
 
     public static function getPages(): array
