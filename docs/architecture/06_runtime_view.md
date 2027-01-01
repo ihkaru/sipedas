@@ -8,6 +8,9 @@
 
 Seksi ini menceritakan urutan kejadian langkah demi langkah saat pengguna menggunakan fitur-fitur penting dalam sistem Dokter-V.
 
+> [!NOTE] **SSOT Wireflow & Matriks Persistensi Produksi (Januari 2027)**
+> Untuk pemetaan lengkap seluruh 47 model, 25 Filament Resource, 9 Page, serta backtrack tabel produksi (`sikendis`) dan panduan transisi pengguna lama (*Dulu → Sekarang*), lihat [`docs/flows/README.md`](../flows/README.md). Dokumen ini hanya menyimpan ringkasan arsitektur tingkat tinggi (tanpa menduplikasi detail CRUD).
+
 ---
 
 ## 6.1 Alur 1: Mengajukan Surat Tugas, Cek Jadwal Bentrok, dan Setuju 1-Klik via WhatsApp

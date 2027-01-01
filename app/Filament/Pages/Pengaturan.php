@@ -23,6 +23,10 @@ class Pengaturan extends Page implements HasForms
 
     protected string $view = 'filament.pages.pengaturan';
 
+    protected static ?string $navigationLabel = 'Pengaturan Sistem';
+
+    protected static ?string $title = 'Pengaturan Sistem';
+
     protected static ?int $navigationSort = 100;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sistem';
