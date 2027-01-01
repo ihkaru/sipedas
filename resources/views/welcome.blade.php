@@ -43,7 +43,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/css/landing.css?v=7">
+    <link rel="stylesheet" href="/css/landing.css?v=8">
 </head>
 <body>
     <!-- Top Navigation -->
@@ -281,10 +281,22 @@
                         <div class="dv-phone-shimmer"></div>
                     </div>
                     <div class="dv-phone-tabs">
-                        <span class="dv-phone-tab is-active">Beranda</span>
-                        <span class="dv-phone-tab">Jadwal</span>
-                        <span class="dv-phone-tab">Laporan</span>
-                        <span class="dv-phone-tab">Profil</span>
+                        <span class="dv-phone-tab is-active">
+                            <svg class="dv-ico-tab" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.16" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+                            <span>Beranda</span>
+                        </span>
+                        <span class="dv-phone-tab">
+                            <svg class="dv-ico-tab" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            <span>Jadwal</span>
+                        </span>
+                        <span class="dv-phone-tab">
+                            <svg class="dv-ico-tab" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                            <span>Laporan</span>
+                        </span>
+                        <span class="dv-phone-tab">
+                            <svg class="dv-ico-tab" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                            <span>Profil</span>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -314,17 +326,26 @@
 
             <div class="dv-identity-pillars">
                 <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:40ms">
-                    <span class="dv-identity-pillar-idx dv-mono">V·01</span>
+                    <div class="dv-pillar-head">
+                        <svg class="dv-ico dv-ico-sm dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="currentColor" fill-opacity="0.12" stroke="none"/><path d="M9 3h6v3H9z"/><path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><path d="m9 14 2 2 4-4"/></svg>
+                        <span class="dv-identity-pillar-idx dv-mono">V·01</span>
+                    </div>
                     <strong>Kelengkapan Berkas</strong>
                     <span>Pantau dokumen Transport Lokal, Perjadin, Honor, hingga Lembur secara real-time.</span>
                 </div>
                 <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:90ms">
-                    <span class="dv-identity-pillar-idx dv-mono">V·02</span>
+                    <div class="dv-pillar-head">
+                        <svg class="dv-ico dv-ico-sm dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.13" stroke="none" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <span class="dv-identity-pillar-idx dv-mono">V·02</span>
+                    </div>
                     <strong>Validasi Otomatis</strong>
                     <span>Cek bentrok tanggal, batas honor SBM, serta konsistensi nomor &amp; nominal antar berkas.</span>
                 </div>
                 <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:140ms">
-                    <span class="dv-identity-pillar-idx dv-mono">V·03</span>
+                    <div class="dv-pillar-head">
+                        <svg class="dv-ico dv-ico-sm dv-c-amber" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12" stroke="none"/><path d="M3 7h4m4 0h10M3 12h10m4 0h4M3 17h7m4 0h7"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="12" cy="17" r="2"/></svg>
+                        <span class="dv-identity-pillar-idx dv-mono">V·03</span>
+                    </div>
                     <strong>Verifikasi Berjenjang</strong>
                     <span>Jejak pemeriksaan Bendahara → PPSPM → PPK lengkap dengan catatan revisi terpusat.</span>
                 </div>
@@ -346,28 +367,28 @@
                 <div class="dv-ssot-col">
                     <div class="dv-ssot-col-head" data-reveal="left">Sumber Sekali Input</div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:0ms">
-                        <span class="dv-ssot-dot" style="background: var(--dv-blue);"></span>
+                        <svg class="dv-ico dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" fill="currentColor" fill-opacity="0.16"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>
                         <div>
                             <strong>POK &amp; Manmit Backoffice</strong>
                             <span>Tarik data otomatis, tampilkan perubahan Semula–Menjadi &amp; tandai selisih SAKTI.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:45ms">
-                        <span class="dv-ssot-dot" style="background: var(--dv-green);"></span>
+                        <svg class="dv-ico dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.14" stroke="none" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6m-3 3 3-3 3 3"/></svg>
                         <div>
                             <strong>Unggah PDF FP BOS</strong>
                             <span>Isi otomatis dari 1 file PDF pengajuan tanpa mengetik tabel POK manual.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:90ms">
-                        <span class="dv-ssot-dot" style="background: var(--dv-amber);"></span>
+                        <svg class="dv-ico dv-c-amber" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.13" stroke="none" d="M4 4h6a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M2 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15H4a2 2 0 0 1-2-2z"/><path d="M22 5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v15h8a2 2 0 0 0 2-2z"/><path d="M12 7h0"/></svg>
                         <div>
                             <strong>Agenda Surat Terpusat</strong>
                             <span>Nomor SK KPA &amp; Surat Tugas otomatis terhubung ke Kuitansi &amp; Nominatif.</span>
                         </div>
                     </div>
                     <div class="dv-ssot-item" data-reveal="left" style="--rv-delay:135ms">
-                        <span class="dv-ssot-dot" style="background: var(--dv-teal);"></span>
+                        <svg class="dv-ico dv-c-teal" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.14" stroke="none" d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>
                         <div>
                             <strong>Foto GPS &amp; Catatan HP</strong>
                             <span>Cap peta lokasi &amp; jam WIB di foto, ST Bersama otomatis masuk jadwal tanpa ganda.</span>
@@ -401,43 +422,43 @@
 
                     <div class="dv-doc-list" id="dv-doc-list">
                         <div class="dv-doc-row" data-doc-cat="surat">
-                            <span class="dv-doc-name">Surat Tugas Individu &amp; ST Bersama</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Surat Tugas Individu &amp; ST Bersama</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="surat">
-                            <span class="dv-doc-name">Undangan Pelatihan (Daring / Tatap Muka) + Daftar Hadir</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Undangan Pelatihan (Daring / Tatap Muka) + Daftar Hadir</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="surat">
-                            <span class="dv-doc-name">SK KPA Honor (termasuk perubahan &amp; revisi)</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>SK KPA Honor (termasuk perubahan &amp; revisi)</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="perjadin">
-                            <span class="dv-doc-name">Laporan Perjadin F4 (foto ikut di halaman tanda tangan)</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="10" cy="14" r="1.5"/><path d="m8 19 2.5-2.5L13 19l2-2 1 1"/></svg>Laporan Perjadin F4 (foto ikut di halaman tanda tangan)</span>
                             <span class="dv-doc-fmt dv-mono">PDF · AI</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="perjadin">
-                            <span class="dv-doc-name">SPTJM Keterlambatan, Non-Randis &amp; DPR</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>SPTJM Keterlambatan, Non-Randis &amp; DPR</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="perjadin">
-                            <span class="dv-doc-name">Perincian Biaya Perjalanan Dinas</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h2M14 14h2M8 18h2M14 18h2"/></svg>Perincian Biaya Perjalanan Dinas</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
-                            <span class="dv-doc-name">KAK Induk Rangkaian (otomatis turun &amp; arsip revisi)</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>KAK Induk Rangkaian (otomatis turun &amp; arsip revisi)</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
-                            <span class="dv-doc-name">Analisis Kebutuhan (per Kegiatan &amp; per FP)</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>Analisis Kebutuhan (per Kegiatan &amp; per FP)</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
-                            <span class="dv-doc-name">Nominatif Honor, Kegiatan &amp; per FP</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Nominatif Honor, Kegiatan &amp; per FP</span>
                             <span class="dv-doc-fmt dv-mono">PDF / Excel</span>
                         </div>
                         <div class="dv-doc-row" data-doc-cat="keuangan">
-                            <span class="dv-doc-name">Kuitansi (Kegiatan, FP &amp; Penugasan) + SPK &amp; BAST</span>
+                            <span class="dv-doc-name"><svg class="dv-ico-row" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Kuitansi (Kegiatan, FP &amp; Penugasan) + SPK &amp; BAST</span>
                             <span class="dv-doc-fmt dv-mono">PDF</span>
                         </div>
                     </div>
@@ -457,22 +478,34 @@
 
             <div class="dv-pipeline">
                 <article class="dv-step" data-reveal="up" style="--rv-delay:0ms">
-                    <div class="dv-step-num">01 / PENUGASAN</div>
+                    <div class="dv-step-head">
+                        <div class="dv-step-num">01 / PENUGASAN</div>
+                        <svg class="dv-ico dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.12" stroke="none" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                    </div>
                     <h3>Surat Tugas &amp; Penomoran</h3>
                     <p>Terbitkan ST individu maupun ST Bersama mitra per lokasi dengan nomor otomatis, delegasi PLH, dan persetujuan cepat satu klik.</p>
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:50ms">
-                    <div class="dv-step-num">02 / PENJADWALAN</div>
+                    <div class="dv-step-head">
+                        <div class="dv-step-num">02 / PENJADWALAN</div>
+                        <svg class="dv-ico dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" fill="currentColor" fill-opacity="0.12" stroke="none"/><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg>
+                    </div>
                     <h3>Jadwal &amp; Kuota Translok</h3>
                     <p>Atur kuota translok dengan pencegahan tanggal ganda per pegawai, kalender perjadin lintas kegiatan, dan pengingat WhatsApp terjadwal.</p>
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:100ms">
-                    <div class="dv-step-num">03 / LAPANGAN &amp; AI</div>
+                    <div class="dv-step-head">
+                        <div class="dv-step-num">03 / LAPANGAN &amp; AI</div>
+                        <svg class="dv-ico dv-c-teal" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.13" stroke="none" d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                    </div>
                     <h3>Foto GPS &amp; Draf Laporan</h3>
                     <p>Ambil foto bercap lokasi peta satelit lewat HP, tautkan ke ST, lalu rapikan catatan kegiatan menjadi draf laporan dengan konfirmasi singkat.</p>
                 </article>
                 <article class="dv-step" data-reveal="up" style="--rv-delay:150ms">
-                    <div class="dv-step-num">04 / KEUANGAN</div>
+                    <div class="dv-step-head">
+                        <div class="dv-step-num">04 / KEUANGAN</div>
+                        <svg class="dv-ico dv-c-amber" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.14" stroke="none" d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="m9 11 2 2 4-4M8 16h8"/></svg>
+                    </div>
                     <h3>Verifikasi &amp; Cetak Dokumen</h3>
                     <p>Alur pemeriksaan Bendahara → PPSPM → PPK lengkap dengan cetak Kuitansi, Nominatif, DPR, Non-Randis, SPK, BAST, dan SPTJM siap tanda tangan.</p>
                 </article>
@@ -490,21 +523,21 @@
 
                 <div class="dv-feature-list">
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:40ms">
-                        <span class="dv-feature-dot" style="background: var(--dv-blue);"></span>
+                        <svg class="dv-ico dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.14" stroke="none" d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>
                         <div>
                             <h4>Kamera GPS Peta Satelit &amp; Simpan Tanpa Sinyal</h4>
                             <p>Ambil 2–3 foto beruntun tanpa menunggu unggah selesai. Koordinat, alamat, dan jam WIB tersimpan aman di HP saat sinyal lemah.</p>
                         </div>
                     </div>
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:85ms">
-                        <span class="dv-feature-dot" style="background: var(--dv-green);"></span>
+                        <svg class="dv-ico dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="15" height="14" rx="2" fill="currentColor" fill-opacity="0.14" stroke="none"/><rect x="3" y="5" width="15" height="14" rx="2"/><circle cx="8" cy="10" r="1.4"/><path d="m3 16 4-4 3 3 3-3 5 5"/><path d="M21 9v10a2 2 0 0 1-2 2H8"/></svg>
                         <div>
                             <h4>Galeri Foto Layar Penuh &amp; Pilih Banyak</h4>
                             <p>Geser kiri/kanan mulus, bagikan foto langsung, hapus sekaligus, atau hubungkan banyak foto ke Surat Tugas dalam satu langkah.</p>
                         </div>
                     </div>
                     <div class="dv-feature-row" data-reveal="up" style="--rv-delay:130ms">
-                        <span class="dv-feature-dot" style="background: var(--dv-amber);"></span>
+                        <svg class="dv-ico dv-c-amber" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity="0.18" stroke="none"/><path d="M12 3v18"/></svg>
                         <div>
                             <h4>Arsip Tahun Sebelumnya &amp; Tampilan Nyaman</h4>
                             <p>Pemisahan tahun aktif dan arsip lama (hanya lihat), mode terang / gelap pekat, pilihan warna aksen, serta 12 pilihan huruf yang mudah dibaca.</p>
@@ -547,22 +580,31 @@
         <div class="dv-container">
             <div class="dv-ai-panel" data-reveal>
                 <div>
-                    <span class="dv-ai-tag">Opsional · Tetap Anda yang Memutuskan</span>
+                    <span class="dv-ai-tag"><svg class="dv-ico-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Opsional · Tetap Anda yang Memutuskan</span>
                     <h2 class="dv-section-title" style="margin-bottom:12px;">Bantuan AI yang rapi dan mudah diperiksa.</h2>
                     <p class="dv-section-desc">Alih-alih menggantikan keputusan pegawai, AI di Dokter V hanya bertugas membantu menyusun draf awal laporan perjalanan dinas. Setiap hasil tetap terbuka untuk diperiksa dan diedit sebelum dicetak menjadi dokumen resmi.</p>
                 </div>
                 <div class="dv-ai-list">
-                    <div class="dv-ai-item" data-reveal="right" style="--rv-delay:50ms">
-                        <strong>Draf jadwal dari cerita singkat</strong>
-                        Mengubah catatan lapangan bebas menjadi tabel kegiatan per jam yang rapi di formulir laporan.
+                    <div class="dv-ai-item dv-ai-item-flex" data-reveal="right" style="--rv-delay:50ms">
+                        <svg class="dv-ico dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.12" stroke="none" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h5M8 17h8"/></svg>
+                        <div>
+                            <strong>Draf jadwal dari cerita singkat</strong>
+                            Mengubah catatan lapangan bebas menjadi tabel kegiatan per jam yang rapi di formulir laporan.
+                        </div>
                     </div>
-                    <div class="dv-ai-item" data-reveal="right" style="--rv-delay:100ms">
-                        <strong>Tanya balik singkat bila perlu</strong>
-                        Jika rincian waktu atau kendaraan belum jelas, sistem menanyakan satu kali saja—tanpa menghalangi penyimpanan draf.
+                    <div class="dv-ai-item dv-ai-item-flex" data-reveal="right" style="--rv-delay:100ms">
+                        <svg class="dv-ico dv-c-teal" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity="0.13" stroke="none" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.5 9a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 2-2 3"/><path d="M12 16h.01"/></svg>
+                        <div>
+                            <strong>Tanya balik singkat bila perlu</strong>
+                            Jika rincian waktu atau kendaraan belum jelas, sistem menanyakan satu kali saja—tanpa menghalangi penyimpanan draf.
+                        </div>
                     </div>
-                    <div class="dv-ai-item" data-reveal="right" style="--rv-delay:150ms">
-                        <strong>Kendali penuh di pegawai</strong>
-                        Fitur boleh dilewati seluruhnya, diedit baris demi baris, dan wajib diperiksa pegawai sebelum cetak PDF atau pengajuan pencairan.
+                    <div class="dv-ai-item dv-ai-item-flex" data-reveal="right" style="--rv-delay:150ms">
+                        <svg class="dv-ico dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4" fill="currentColor" fill-opacity="0.14" stroke="none"/><circle cx="9" cy="8" r="4"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="m16 11 2 2 4-4"/></svg>
+                        <div>
+                            <strong>Kendali penuh di pegawai</strong>
+                            Fitur boleh dilewati seluruhnya, diedit baris demi baris, dan wajib diperiksa pegawai sebelum cetak PDF atau pengajuan pencairan.
+                        </div>
                     </div>
                 </div>
             </div>
@@ -581,42 +623,42 @@
             <div class="dv-module-grid">
                 <article class="dv-module-item" data-reveal="left" style="--rv-delay:0ms">
                     <div class="dv-module-top">
-                        <h3>Penugasan &amp; Surat Tugas</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 14h8M8 18h5"/></svg><h3>Penugasan &amp; Surat Tugas</h3></span>
                         <span class="dv-module-code">ST / PLH</span>
                     </div>
                     <p>Pengajuan ST individu &amp; bersama, penomoran naskah otomatis, delegasi PLH, dan cetak Surat Tugas / SPPD.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:40ms">
                     <div class="dv-module-top">
-                        <h3>Translok &amp; Kalender Bersama</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h2M14 14h2"/></svg><h3>Translok &amp; Kalender Bersama</h3></span>
                         <span class="dv-module-code">JADWAL</span>
                     </div>
                     <p>Daftar pembagian translok per kegiatan, deteksi bentrok tanggal pegawai, rekap perjadin, dan pengingat WhatsApp PJ.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="left" style="--rv-delay:80ms">
                     <div class="dv-module-top">
-                        <h3>Laporan Perjadin &amp; Foto GPS</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-teal" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 16 5-4 4 3 3-2 6 5"/></svg><h3>Laporan Perjadin &amp; Foto GPS</h3></span>
                         <span class="dv-module-code">F4 / AI</span>
                     </div>
                     <p>Penyusunan laporan per jam dibantu AI, lampiran foto GPS dari HP, dan cetak PDF F4 beserta SPTJM keterlambatan.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:120ms">
                     <div class="dv-module-top">
-                        <h3>Honor Mitra &amp; Kontrak</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6m-11 7 2 2 4-4"/></svg><h3>Honor Mitra &amp; Kontrak</h3></span>
                         <span class="dv-module-code">SBM 2026</span>
                     </div>
                     <p>Pembagian dan pemantauan batas honor mitra statistik, pembuatan dokumen SPK/Kontrak, serta Berita Acara Serah Terima (BAST).</p>
                 </article>
                 <article class="dv-module-item" data-reveal="left" style="--rv-delay:160ms">
                     <div class="dv-module-top">
-                        <h3>Verifikasi Berkas Pembayaran</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-blue" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg><h3>Verifikasi Berkas Pembayaran</h3></span>
                         <span class="dv-module-code">PEMBAYARAN</span>
                     </div>
                     <p>Alur pemeriksaan berjenjang, cetak Nominatif, Kuitansi, Perincian Biaya, DPR, Non-Randis, Analisis Kebutuhan, dan SK KPA.</p>
                 </article>
                 <article class="dv-module-item" data-reveal="right" style="--rv-delay:200ms">
                     <div class="dv-module-top">
-                        <h3>Sinkronisasi, Login BPS &amp; Riwayat</h3>
+                        <span class="dv-module-title-wrap"><svg class="dv-ico dv-ico-sm dv-c-green" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg><h3>Sinkronisasi, Login BPS &amp; Riwayat</h3></span>
                         <span class="dv-module-code">AKUN BPS</span>
                     </div>
                     <p>Penarikan data kegiatan &amp; mitra BPS, masuk terpusat dengan akun BPS, pengaturan sambungan aplikasi, dan catatan riwayat aktivitas.</p>

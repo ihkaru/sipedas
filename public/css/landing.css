@@ -2198,7 +2198,124 @@ html.dv-js-reveal [data-reveal].is-in {
 }
 
 .dv-phone-tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   transition: color 200ms ease, transform 200ms var(--ease-spring);
+}
+
+/* ============================================================================
+ * Bare Duotone Line Iconography (Jan 2027 Anti-AI-Slop: Zero Tinted Boxes)
+ * Strict 24x24 grid, 1.75px stroke, round joins/caps, controlled 12-16% fill
+ * ============================================================================ */
+.dv-ico {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-top: 1px;
+  transition: transform 200ms var(--ease-smooth-out), color 180ms ease;
+}
+
+.dv-ico-sm {
+  width: 17px;
+  height: 17px;
+  margin-top: 0;
+}
+
+.dv-ico-row {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--dv-text-muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 180ms ease;
+}
+
+.dv-ico-tag {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dv-ico-tab {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dv-c-blue { color: var(--dv-primary-fg); }
+.dv-c-green { color: var(--dv-green-fg); }
+.dv-c-amber { color: var(--dv-amber-fg); }
+.dv-c-teal { color: var(--dv-teal); }
+
+.dv-pillar-head,
+.dv-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dv-pillar-head {
+  justify-content: flex-start;
+  margin-bottom: 2px;
+}
+
+.dv-step-head {
+  margin-bottom: 10px;
+}
+
+.dv-step-head .dv-step-num {
+  margin-bottom: 0;
+}
+
+.dv-doc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--dv-text);
+  font-weight: 500;
+  min-width: 0;
+}
+
+.dv-doc-row:hover .dv-ico-row {
+  stroke: var(--dv-primary-fg);
+}
+
+.dv-ssot-item:hover .dv-ico,
+.dv-step:hover .dv-ico,
+.dv-module-item:hover .dv-ico {
+  transform: scale(1.08);
+}
+
+.dv-ai-item-flex {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.dv-module-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
 }
 
 .dv-phone-tab.is-active-pulse {
