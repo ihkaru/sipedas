@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\FieldPhoto;
 use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
 use App\Models\PresetRutePerjadin;
 use App\Services\AIService;
+use App\Services\FieldPhotoService;
 use App\Services\PerjadinDeadlineService;
 use App\Supports\Constants;
 use Filament\Notifications\Notification;
@@ -80,6 +82,15 @@ class LaporanPerjadinPage extends Page
     public bool $hasDraft = false;
     public ?string $draftSavedAt = null;
     public ?string $errorMessage = null;
+
+    // Transisi PWA & optimistic concurrency guard (anti silent overwrite dari edit HP)
+    public ?string $loadedUpdatedAt = null;
+    public bool $hasVersionConflict = false;
+    public ?string $conflictUpdatedAt = null;
+    /** @var array<int, string> */
+    public array $removedPhotoPaths = [];
+    /** @var array<int, array{url: string, path: string, time_label: string|null, coords: string|null, caption: string|null}> */
+    public array $pwaPhotos = [];
 
     // Kepatuhan tenggat 1 bulan & SPTJM keterlambatan
     /** @var array<string, mixed> */
@@ -174,6 +185,11 @@ class LaporanPerjadinPage extends Page
         $this->hasSaved = false;
         $this->hasDraft = false;
         $this->draftSavedAt = null;
+        $this->loadedUpdatedAt = null;
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
+        $this->removedPhotoPaths = [];
+        $this->pwaPhotos = [];
         $this->deadlineEval = [];
         $this->alasanKeterlambatan = '';
         $this->sptjmUpload = null;
@@ -223,6 +239,11 @@ class LaporanPerjadinPage extends Page
         $this->hasSaved = false;
         $this->hasDraft = false;
         $this->draftSavedAt = null;
+        $this->loadedUpdatedAt = null;
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
+        $this->removedPhotoPaths = [];
+        $this->pwaPhotos = [];
         $this->deadlineEval = [];
         $this->alasanKeterlambatan = '';
         $this->sptjmUpload = null;
@@ -596,11 +617,15 @@ class LaporanPerjadinPage extends Page
 
         $this->presetSteps = PresetRutePerjadin::getStepsForKecamatan($this->daerahDikunjungi, $this->minDate);
         $this->desaSuggestions = PresetRutePerjadin::getDesaListForKecamatan($this->daerahDikunjungi);
+        $this->removedPhotoPaths = [];
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
         $this->syncDeadlineState($penugasan);
 
         // If report already exists in database
         if ($penugasan->laporanPerjadin) {
             $laporan = $penugasan->laporanPerjadin;
+            $this->loadedUpdatedAt = $laporan->updated_at?->toIso8601String();
             $this->tanggalLaporan = $laporan->tanggal_laporan->toDateString();
             
             $isiKegiatan = $laporan->isi_kegiatan ?? [];
@@ -703,6 +728,7 @@ class LaporanPerjadinPage extends Page
                 $this->hasDraft = true;
                 $this->draftSavedAt = $laporan->updated_at ? $laporan->updated_at->translatedFormat('d F Y, H:i') . ' WIB' : null;
             }
+            $this->syncPwaPhotos($penugasan);
             return;
         }
 
@@ -723,15 +749,21 @@ class LaporanPerjadinPage extends Page
         } else {
             $this->addHarian($this->minDate);
         }
+
+        $this->syncPwaPhotos($penugasan);
     }
 
     /**
      * Save draft directly while in the field without triggering AI.
      */
-    public function saveDraftOnly(bool $silent = false): void
+    public function saveDraftOnly(bool $silent = false, bool $force = false): void
     {
         $penugasan = $this->getPenugasan();
         if (!$penugasan) {
+            return;
+        }
+
+        if ($this->checkVersionConflict($penugasan, $force)) {
             return;
         }
 
@@ -746,8 +778,9 @@ class LaporanPerjadinPage extends Page
                     $allPhotos[] = $path;
                 }
             }
-            $this->periodikData['foto'] = $periodikSavedPhotos;
+            $this->periodikData['foto'] = array_values(array_unique($periodikSavedPhotos));
             $this->periodikPhotos = [];
+            $allPhotos = $this->periodikData['foto'];
 
             $savedIsiKegiatan = [
                 'mode_laporan' => 'periodik',
@@ -768,23 +801,49 @@ class LaporanPerjadinPage extends Page
             }
         }
 
-        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        $existingLaporan = $penugasan->laporanPerjadin()->first();
+        $existingFotoMeta = $existingLaporan?->isi_kegiatan['foto_metadata'] ?? null;
         if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
-            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
+            foreach ($this->removedPhotoPaths as $removed) {
+                unset($existingFotoMeta[$removed]);
+            }
+            if (!empty($existingFotoMeta)) {
+                $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
+            }
         }
 
-        LaporanPerjadin::updateOrCreate(
+        $protectedPwaPaths = $this->collectProtectedPwaPaths($penugasan, $existingLaporan);
+        $syncedPhotos = self::computeSyncedFotoDokumentasi(
+            is_array($existingLaporan?->foto_dokumentasi) ? $existingLaporan->foto_dokumentasi : [],
+            $allPhotos,
+            $this->removedPhotoPaths,
+            $protectedPwaPaths
+        );
+
+        $deadlineDate = $existingLaporan?->batas_pengajuan_at
+            ?? app(PerjadinDeadlineService::class)->calculateDeadline($penugasan);
+        $isTerlambat = $deadlineDate !== null
+            && ($existingLaporan?->diajukan_pencairan_at ?? now())->gt($deadlineDate->copy()->endOfDay());
+
+        $saved = LaporanPerjadin::updateOrCreate(
             ['penugasan_id' => $penugasan->id],
             [
                 'tanggal_laporan' => $this->tanggalLaporan,
+                'batas_pengajuan_at' => $deadlineDate?->toDateString(),
+                'is_terlambat' => $isTerlambat,
                 'isi_kegiatan' => $savedIsiKegiatan,
                 'status_laporan' => 'draft',
-                'foto_dokumentasi' => array_merge($penugasan->laporanPerjadin?->foto_dokumentasi ?? [], $allPhotos),
+                'foto_dokumentasi' => $syncedPhotos,
             ]
         );
 
+        $this->removedPhotoPaths = [];
+        $this->loadedUpdatedAt = $saved->updated_at?->toIso8601String();
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
         $this->hasDraft = true;
         $this->draftSavedAt = now()->translatedFormat('d F Y, H:i') . ' WIB';
+        $this->syncPwaPhotos($penugasan->fresh(['laporanPerjadin']));
 
         if (!$silent) {
             Notification::make()
@@ -837,13 +896,19 @@ class LaporanPerjadinPage extends Page
             $photoPath = $this->periodikData['titik_kegiatan'][$spotIndex]['foto'][$photoIndex] ?? null;
             if ($photoPath) {
                 Storage::disk('public')->delete($photoPath);
+                $this->removedPhotoPaths[] = $photoPath;
                 unset($this->periodikData['titik_kegiatan'][$spotIndex]['foto'][$photoIndex]);
                 $this->periodikData['titik_kegiatan'][$spotIndex]['foto'] = array_values($this->periodikData['titik_kegiatan'][$spotIndex]['foto']);
+                $this->periodikData['foto'] = array_values(array_filter(
+                    $this->periodikData['foto'] ?? [],
+                    static fn ($p): bool => $p !== $photoPath
+                ));
             }
         } else {
             $photoPath = $this->harian[$dayIndex]['titik_kegiatan'][$spotIndex]['foto'][$photoIndex] ?? null;
             if ($photoPath) {
                 Storage::disk('public')->delete($photoPath);
+                $this->removedPhotoPaths[] = $photoPath;
                 unset($this->harian[$dayIndex]['titik_kegiatan'][$spotIndex]['foto'][$photoIndex]);
                 $this->harian[$dayIndex]['titik_kegiatan'][$spotIndex]['foto'] = array_values($this->harian[$dayIndex]['titik_kegiatan'][$spotIndex]['foto']);
             }
@@ -1025,10 +1090,14 @@ class LaporanPerjadinPage extends Page
     /**
      * Save the report draft and final AI polished structure.
      */
-    public function saveReport(): void
+    public function saveReport(bool $force = false): void
     {
         $penugasan = $this->getPenugasan();
         if (!$penugasan) {
+            return;
+        }
+
+        if ($this->checkVersionConflict($penugasan, $force)) {
             return;
         }
 
@@ -1055,31 +1124,272 @@ class LaporanPerjadinPage extends Page
             }
         }
 
-        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        $existingLaporan = $penugasan->laporanPerjadin()->first();
+        $existingFotoMeta = $existingLaporan?->isi_kegiatan['foto_metadata'] ?? null;
         if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
-            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
+            foreach ($this->removedPhotoPaths as $removed) {
+                unset($existingFotoMeta[$removed]);
+            }
+            if (!empty($existingFotoMeta)) {
+                $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
+            }
         }
 
-        LaporanPerjadin::updateOrCreate(
+        $protectedPwaPaths = $this->collectProtectedPwaPaths($penugasan, $existingLaporan);
+        $syncedPhotos = self::computeSyncedFotoDokumentasi(
+            is_array($existingLaporan?->foto_dokumentasi) ? $existingLaporan->foto_dokumentasi : [],
+            $allPhotos,
+            $this->removedPhotoPaths,
+            $protectedPwaPaths
+        );
+
+        $deadlineDate = $existingLaporan?->batas_pengajuan_at
+            ?? app(PerjadinDeadlineService::class)->calculateDeadline($penugasan);
+        $isTerlambat = $deadlineDate !== null
+            && ($existingLaporan?->diajukan_pencairan_at ?? now())->gt($deadlineDate->copy()->endOfDay());
+
+        $saved = LaporanPerjadin::updateOrCreate(
             ['penugasan_id' => $penugasan->id],
             [
                 'tanggal_laporan' => $this->tanggalLaporan,
+                'batas_pengajuan_at' => $deadlineDate?->toDateString(),
+                'is_terlambat' => $isTerlambat,
                 'isi_kegiatan' => $savedIsiKegiatan,
                 'hasil_kegiatan' => $this->reportData,
                 'status_laporan' => 'selesai',
-                'foto_dokumentasi' => array_merge($penugasan->laporanPerjadin?->foto_dokumentasi ?? [], $allPhotos),
+                'foto_dokumentasi' => $syncedPhotos,
             ]
         );
 
+        $this->removedPhotoPaths = [];
+        $this->loadedUpdatedAt = $saved->updated_at?->toIso8601String();
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
         $this->hasSaved = true;
         $this->isEditing = false;
         $this->hasDraft = false;
-        $this->syncDeadlineState($penugasan->fresh(['laporanPerjadin']));
+        $freshPenugasan = $penugasan->fresh(['laporanPerjadin']);
+        $this->syncDeadlineState($freshPenugasan);
+        $this->syncPwaPhotos($freshPenugasan);
 
         Notification::make()
             ->title('Laporan Perjalanan Dinas berhasil disimpan secara permanen')
             ->success()
             ->send();
+    }
+
+    public function getPwaLaporanUrl(): string
+    {
+        $base = rtrim((string) (config('pwa.url') ?: 'https://dokterv.dvlpid.my.id'), '/');
+        $penugasan = $this->getPenugasan();
+
+        return $penugasan ? "{$base}/penugasan/{$penugasan->id}/laporan" : "{$base}/laporan";
+    }
+
+    public function forceSaveDraft(): void
+    {
+        $this->saveDraftOnly(silent: false, force: true);
+    }
+
+    public function forceSaveReport(): void
+    {
+        $this->saveReport(force: true);
+    }
+
+    public function reloadLatestFromDb(): void
+    {
+        $this->hasVersionConflict = false;
+        $this->conflictUpdatedAt = null;
+        $this->removedPhotoPaths = [];
+        $this->loadPenugasanData();
+
+        Notification::make()
+            ->title('Versi terbaru berhasil dimuat')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Pure helper: deduplicate foto_dokumentasi, drop deleted Web paths,
+     * and always keep photos linked from Dokter V Mobile (field_photos / foto_metadata).
+     *
+     * @param  array<int, string>  $existingFotos
+     * @param  array<int, string>  $currentSpotFotos
+     * @param  array<int, string>  $removedPaths
+     * @param  array<int, string>  $protectedPwaPaths
+     * @return array<int, string>
+     */
+    public static function computeSyncedFotoDokumentasi(
+        array $existingFotos,
+        array $currentSpotFotos,
+        array $removedPaths = [],
+        array $protectedPwaPaths = []
+    ): array {
+        $removed = array_flip(array_filter($removedPaths, 'is_string'));
+        $merged = [];
+
+        foreach ([...$existingFotos, ...$currentSpotFotos, ...$protectedPwaPaths] as $path) {
+            if (! is_string($path)) {
+                continue;
+            }
+            $clean = trim($path);
+            if ($clean === '' || isset($removed[$clean])) {
+                continue;
+            }
+            $merged[$clean] = $clean;
+        }
+
+        return array_values($merged);
+    }
+
+    protected function checkVersionConflict(Penugasan $penugasan, bool $force): bool
+    {
+        if ($force || empty($this->loadedUpdatedAt)) {
+            return false;
+        }
+
+        $latest = LaporanPerjadin::where('penugasan_id', $penugasan->id)->first(['updated_at']);
+        if (! $latest || ! $latest->updated_at) {
+            return false;
+        }
+
+        $latestIso = $latest->updated_at->toIso8601String();
+        if ($latestIso !== $this->loadedUpdatedAt) {
+            $this->hasVersionConflict = true;
+            $this->conflictUpdatedAt = $latest->updated_at->copy()
+                ->setTimezone((string) config('app.timezone', 'Asia/Jakarta'))
+                ->translatedFormat('d M Y, H:i') . ' WIB';
+
+            Notification::make()
+                ->title('Ada perubahan lebih baru dari perangkat lain')
+                ->body('Muat ulang versi terbaru agar tidak menimpa data dari Dokter V Mobile.')
+                ->warning()
+                ->send();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Collect photo paths linked from field_photos or uploaded via Mobile PWA foto_metadata.
+     *
+     * @return array<int, string>
+     */
+    protected function collectProtectedPwaPaths(Penugasan $penugasan, ?LaporanPerjadin $existingLaporan): array
+    {
+        $paths = [];
+        try {
+            $linked = FieldPhoto::query()
+                ->where('penugasan_id', $penugasan->id)
+                ->pluck('storage_key')
+                ->filter()
+                ->all();
+            $paths = array_merge($paths, $linked);
+        } catch (\Throwable) {
+            // Safe fallback if field_photos table unavailable in isolated environments
+        }
+
+        $meta = $existingLaporan?->isi_kegiatan['foto_metadata'] ?? [];
+        if (is_array($meta)) {
+            foreach (array_keys($meta) as $k) {
+                if (is_string($k) && $k !== '' && ! in_array($k, $this->removedPhotoPaths, true)) {
+                    $paths[] = $k;
+                }
+            }
+        }
+
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * Hydrate unified field photo preview strip from S3/field_photos and extra foto_dokumentasi entries.
+     */
+    protected function syncPwaPhotos(?Penugasan $penugasan = null): void
+    {
+        $this->pwaPhotos = [];
+        $penugasan = $penugasan ?? $this->getPenugasan();
+        if (! $penugasan) {
+            return;
+        }
+
+        $items = [];
+        $seenKeys = [];
+        $appTz = (string) config('app.timezone', 'Asia/Jakarta');
+
+        try {
+            $service = app(FieldPhotoService::class);
+            $fieldPhotos = FieldPhoto::query()
+                ->where('penugasan_id', $penugasan->id)
+                ->orderBy('effective_taken_at')
+                ->get();
+
+            foreach ($fieldPhotos as $fp) {
+                $serialized = $service->serialize($fp);
+                $url = (string) ($serialized['preview_url'] ?? '');
+                if ($url === '') {
+                    continue;
+                }
+                $takenLabel = null;
+                if (! empty($fp->effective_taken_at)) {
+                    $takenLabel = Carbon::parse($fp->effective_taken_at)->setTimezone($appTz)->translatedFormat('d M Y, H:i') . ' WIB';
+                }
+                $coords = ($fp->effective_latitude !== null && $fp->effective_longitude !== null)
+                    ? number_format((float) $fp->effective_latitude, 5, '.', '') . ', ' . number_format((float) $fp->effective_longitude, 5, '.', '')
+                    : null;
+                $items[] = [
+                    'url' => $url,
+                    'path' => (string) $fp->storage_key,
+                    'time_label' => $takenLabel,
+                    'coords' => $coords,
+                    'caption' => $fp->catatan ?: $fp->alamat_terdeteksi,
+                ];
+                $seenKeys[(string) $fp->storage_key] = true;
+            }
+        } catch (\Throwable) {
+            // Safe fallback
+        }
+
+        // Also include foto_dokumentasi entries not already rendered in titik_kegiatan spots
+        $laporan = $penugasan->laporanPerjadin;
+        if ($laporan && is_array($laporan->foto_dokumentasi)) {
+            $spotPaths = [];
+            foreach ($this->harian as $day) {
+                foreach ($day['titik_kegiatan'] ?? [] as $spot) {
+                    foreach ($spot['foto'] ?? [] as $p) {
+                        if (is_string($p)) {
+                            $spotPaths[$p] = true;
+                        }
+                    }
+                }
+            }
+            $meta = is_array($laporan->isi_kegiatan['foto_metadata'] ?? null) ? $laporan->isi_kegiatan['foto_metadata'] : [];
+            foreach ($laporan->foto_dokumentasi as $path) {
+                if (! is_string($path) || $path === '' || isset($seenKeys[$path]) || isset($spotPaths[$path])) {
+                    continue;
+                }
+                $m = is_array($meta[$path] ?? null) ? $meta[$path] : [];
+                $takenLabel = null;
+                if (! empty($m['taken_at'])) {
+                    try {
+                        $takenLabel = Carbon::parse((string) $m['taken_at'])->setTimezone($appTz)->translatedFormat('d M Y, H:i') . ' WIB';
+                    } catch (\Throwable) {
+                        $takenLabel = null;
+                    }
+                }
+                $items[] = [
+                    'url' => Storage::disk('public')->url($path),
+                    'path' => $path,
+                    'time_label' => $takenLabel,
+                    'coords' => isset($m['koordinat']) ? (string) $m['koordinat'] : null,
+                    'caption' => isset($m['catatan']) ? (string) $m['catatan'] : (isset($m['lokasi_label']) ? (string) $m['lokasi_label'] : null),
+                ];
+                $seenKeys[$path] = true;
+            }
+        }
+
+        $this->pwaPhotos = $items;
     }
 
     public string $revisionInstruction = '';
