@@ -51,31 +51,29 @@ class KegiatanResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->hasRole('super_admin') ||
-            auth()->user()->hasRole('kepala_satker') ||
-            auth()->user()->hasRole('operator_umum') ||
-            auth()->user()->hasRole('pegawai');
+        return auth()->check();
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()->hasRole('super_admin') ||
-            auth()->user()->hasRole('operator_umum') ||
-            auth()->user()->hasRole('pegawai');
+        return auth()->check();
     }
 
     public static function canEdit($record): bool
     {
-        return auth()->user()->hasRole('super_admin') ||
-            auth()->user()->hasRole('operator_umum') ||
-            auth()->user()->hasRole('pegawai');
+        return auth()->check();
     }
 
     public static function canDelete($record): bool
     {
-        return auth()->user()->hasRole('super_admin') ||
-            auth()->user()->hasRole('operator_umum') ||
-            auth()->user()->hasRole('pegawai');
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        return $user->hasRole('super_admin') ||
+            $user->hasRole('operator_umum') ||
+            ($user->pegawai && $record->pj_kegiatan_id === $user->pegawai->nip);
     }
 
     /**
