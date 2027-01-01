@@ -37,7 +37,7 @@ class RiwayatPengajuanTable extends BaseWidget
                     ->label("Pengajuan Surat Tugas")
                     ->icon("fluentui-document-add-20-o")
                     ->form(PenugasanResource::formPengajuan())
-                    ->modalDescription(fn()=>new HtmlString("<span style='color:black;'> <b>Setelah disetujui</b>, pegawai silakan <b>mencetak sendiri</b> surat tugas dan <b>diserahkan ke TU</b> untuk ditandatangani </span>"))
+                    ->modalDescription(fn () => new HtmlString("<div class='text-xs leading-5 space-y-1'><p><strong>ST ber-translok:</strong> jadwalkan lewat <strong>Monitoring Translok / Dokter V Mobile</strong> setelah PJ mengisi kuota.</p><p><strong>Non-SPPD tanpa translok (nol biaya):</strong> terbit otomatis namun tercatat &amp; dinotifikasi ke PJ/PPSPM. <strong>SPPD:</strong> menunggu persetujuan PPSPM sebelum dicetak.</p></div>"))
                     ->action(function (array $data): void {
                         if (Penugasan::ajukan($data)) {
                             Notification::make()

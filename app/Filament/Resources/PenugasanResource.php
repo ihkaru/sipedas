@@ -334,16 +334,19 @@ class PenugasanResource extends Resource
                                 ->orWhereNull('tgl_akhir_perjadin');
                         })
                         ->orderBy('created_at', 'desc')
-                        ->get(['id', 'nama', 'jenis_surat_tugas_default', 'tgl_akhir_perjadin'])
+                        ->get(['id', 'nama', 'jenis_surat_tugas_default', 'tgl_akhir_perjadin', 'has_translok', 'enforce_kuota_translok'])
                         ->mapWithKeys(function (Kegiatan $k): array {
                             $suffix = $k->jenis_surat_tugas_default
                                 ? ' — '.SuratTugasValidationService::formatJenisSuratLabel((string) $k->jenis_surat_tugas_default)
+                                : '';
+                            $translokTag = ($k->has_translok && $k->enforce_kuota_translok)
+                                ? ' [Translok — Kuota PJ]'
                                 : '';
                             $yr = $k->tgl_akhir_perjadin
                                 ? ' ('.\Illuminate\Support\Carbon::parse($k->tgl_akhir_perjadin)->year.')'
                                 : '';
 
-                            return [$k->id => "{$k->nama}{$yr}{$suffix}"];
+                            return [$k->id => "{$k->nama}{$yr}{$suffix}{$translokTag}"];
                         })
                         ->toArray();
                 })

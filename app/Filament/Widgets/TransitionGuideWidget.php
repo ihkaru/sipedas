@@ -41,8 +41,8 @@ class TransitionGuideWidget extends Widget
                 'external' => false,
             ],
             [
-                'old' => 'Pengajuan ST mandiri oleh pegawai',
-                'next' => 'Pegawai mengajukan jadwal lewat Monitoring Translok / Dokter V Mobile setelah PJ menyiapkan kuota. ST non-translok melalui PJ di menu Kegiatan atau Operator Umum (Pengajuan ST).',
+                'old' => 'Pengajuan Surat Tugas di Dashboard',
+                'next' => 'Untuk ST ber-translok gunakan Monitoring Translok / Dokter V Mobile setelah PJ menyiapkan kuota. ST Non-SPPD tanpa translok / non-kuota tetap bisa diajukan dari tombol Pengajuan Surat Tugas di Beranda.',
                 'href' => url('/a/jadwal-transloks'),
                 'cta' => 'Buka',
                 'external' => false,

@@ -20,10 +20,13 @@ flowchart TD
     F -->|"Tolak / Revisi"| H
 ```
 
-## Pembagian Peran Pengaju (Evolusi Nyata)
-- **Pegawai biasa (`26` user di prod) tidak lagi membuka menu `Pengajuan ST` (`PenugasanResource`)** sejak Agu 2024 (`084602f`). Menu itu khusus `super_admin`, `kepala_satker`, dan `operator_umum`.
-- **Pegawai mengajukan ST secara mandiri hanya lewat jalur berkuota translok:** **Monitoring Translok → Isi Jadwal & Ajukan Translok** atau **Dokter V Mobile (`/alokasi-translok/:id`)**, *setelah* PJ menyiapkan alokasi kuota di `alokasi_transloks`.
-- **PJ Kegiatan (role `pegawai`)** membuat `Kegiatan`, mengisi **Matriks Alokasi Translok**, lalu mengajukan **ST Bersama** atau **ST Mitra** langsung dari menu `Kegiatan`.
+## Pembagian Peran Pengaju (Evolusi & Fakta Produksi 2026)
+- **Menu sidebar `Pengajuan ST` (`PenugasanResource`)** memang khusus `super_admin`, `kepala_satker`, dan `operator_umum` sejak Agu 2024 (`084602f`).
+- **Tombol Dashboard `Pengajuan Surat Tugas` (`RiwayatPengajuanTable`)** tetap terbuka untuk **semua user** — fakta produksi 2026 menunjukkan **`19` pegawai** adalah pengaju utama (**`3.135` ST**).
+- **Pembagian jalur yang tepat:**
+  - **ST ber-translok (`has_translok = 1` + `enforce_kuota_translok = 1`):** pegawai menjadwalkan mandiri lewat **Monitoring Translok** (`/a/jadwal-transloks`) atau **Dokter V Mobile (`/alokasi-translok/:id`)** *setelah* PJ menyiapkan kuota di `alokasi_transloks`.
+  - **ST `NON_SPPD` tanpa translok / tugas non-kuota:** pegawai tetap dapat mengajukan lewat tombol **Pengajuan Surat Tugas** di Dashboard `/a` (terbit otomatis namun tercatat & dinotifikasi ke PJ/PPSPM; dropdown sudah disaring ke kegiatan tahun aktif).
+  - **ST Bersama / ST Mitra:** diajukan PJ Kegiatan (role apa pun) langsung dari menu `Kegiatan`.
 
 ## Kasus Legacy 2026 yang Tidak Dipaksa ke Matriks Translok (Audit Prod `sikendis`)
 Dari **3.175** ST tahun 2026 (`tanpa_kegiatan = 0`, sehingga 100% sudah terikat ke `Kegiatan`):
