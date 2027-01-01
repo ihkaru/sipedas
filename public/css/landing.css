@@ -836,6 +836,245 @@ html.dark .dv-btn-primary:hover {
   color: var(--dv-text-secondary);
 }
 
+/* ============================================================================
+ * Flagship SSOT Fan-Out Showcase ("Input Sekali, Cetak 21 Dokumen")
+ * Anti-double-border segmented filter + calm hairline connector layout
+ * ============================================================================ */
+.dv-ssot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px minmax(0, 1.35fr);
+  gap: 0;
+  align-items: stretch;
+  border-top: 1px solid var(--dv-border-strong);
+  border-bottom: 1px solid var(--dv-border-strong);
+}
+
+@media (max-width: 980px) {
+  .dv-ssot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dv-ssot-col {
+  padding: 24px 20px 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dv-ssot-col:last-child {
+  padding: 24px 0 24px 20px;
+}
+
+@media (max-width: 980px) {
+  .dv-ssot-col,
+  .dv-ssot-col:last-child {
+    padding: 20px 0;
+  }
+}
+
+.dv-ssot-col-head {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--dv-text-muted);
+  margin-bottom: 6px;
+}
+
+.dv-ssot-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--dv-surface);
+  border: 1px solid var(--dv-border);
+  transition: border-color 180ms ease, transform 200ms var(--ease-smooth-out);
+}
+
+.dv-ssot-item:hover {
+  border-color: var(--dv-primary-border);
+  transform: translate3d(0, -1px, 0);
+}
+
+.dv-ssot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.dv-ssot-item strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--dv-text);
+  margin-bottom: 2px;
+}
+
+.dv-ssot-item span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--dv-text-secondary);
+  line-height: 1.45;
+}
+
+.dv-ssot-hub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+  position: relative;
+}
+
+.dv-ssot-connector {
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--dv-border-strong);
+}
+
+@media (max-width: 980px) {
+  .dv-ssot-hub {
+    padding: 8px 0;
+  }
+  .dv-ssot-connector {
+    height: 1px;
+    background: var(--dv-border);
+  }
+}
+
+.dv-ssot-core {
+  width: 152px;
+  padding: 18px 14px;
+  border-radius: 18px;
+  background: var(--dv-surface);
+  border: 1px solid var(--dv-primary-border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 10px 28px rgba(0, 106, 163, 0.08);
+}
+
+html.dark .dv-ssot-core {
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.16);
+}
+
+.dv-ssot-core img {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.dv-ssot-core-count {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--dv-primary-fg);
+}
+
+.dv-ssot-core-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--dv-text);
+}
+
+.dv-ssot-core-meta {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: var(--dv-text-muted);
+}
+
+.dv-ssot-out-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+/* Single-container segmented control (zero double border) */
+.dv-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--dv-surface-muted);
+  gap: 2px;
+}
+
+.dv-seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--dv-text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.dv-seg-btn:active {
+  transform: scale(0.96);
+}
+
+.dv-seg-btn.is-active {
+  background: var(--dv-surface);
+  color: var(--dv-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .dv-seg-btn.is-active {
+  background: #1c1c21;
+  color: #f8fafc;
+  box-shadow: none;
+}
+
+.dv-doc-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--dv-border);
+}
+
+.dv-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--dv-border);
+  font-size: 0.83rem;
+  transition: background-color 160ms ease, opacity 180ms ease;
+}
+
+.dv-doc-row:hover {
+  background: var(--dv-surface);
+}
+
+.dv-doc-row.is-hidden {
+  display: none;
+}
+
+.dv-doc-name {
+  color: var(--dv-text);
+  font-weight: 500;
+  min-width: 0;
+}
+
+.dv-doc-fmt {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--dv-primary-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* 4-Step Pipeline */
 .dv-pipeline {
   display: grid;

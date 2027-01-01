@@ -38,7 +38,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/css/landing.css?v=3">
+    <link rel="stylesheet" href="/css/landing.css?v=4">
 </head>
 <body>
     <!-- Top Navigation -->
@@ -53,10 +53,10 @@
             </a>
 
             <div class="dv-nav-links" data-dvc="nav-links">
+                <a href="#dokumen">21 Dokumen</a>
                 <a href="#alur">Alur Kerja</a>
                 <a href="#pwa">Aplikasi Mobile</a>
                 <a href="#bantuan-ai">Bantuan AI</a>
-                <a href="#modul">Modul</a>
             </div>
 
             <div class="dv-nav-actions">
@@ -134,11 +134,11 @@
                 </div>
 
                 <h1 class="dv-hero-title" data-dvc="hero-title">
-                    Tata kelola tugas &amp; keuangan, <em>terverifikasi</em> dalam satu alur.
+                    Input sekali, cetak <em>21 dokumen</em> keuangan &amp; dinas.
                 </h1>
 
                 <p class="dv-hero-desc" data-dvc="hero-desc">
-                    Digitalisasi dan otomatisasi penugasan dinas, matriks translok, dokumentasi GPS lapangan, laporan perjadin dibantu AI, hingga verifikasi pencairan keuangan—tersedia di Web dan aplikasi mobile PWA.
+                    Satu sumber data dari sinkronisasi POK &amp; Manmit, Drop-PDF FP BOS, Surat Tugas, matriks translok, hingga foto GPS lapangan—menghasilkan seluruh berkas PDF &amp; XLSX siap verifikasi tanpa mengetik ulang.
                 </p>
 
                 <div class="dv-hero-ctas">
@@ -261,11 +261,125 @@
         </div>
     </header>
 
+    <!-- Flagship Feature: Single Source of Truth -> 21 Generated Documents -->
+    <section class="dv-section" id="dokumen">
+        <div class="dv-container">
+            <div class="dv-section-head" data-reveal>
+                <div class="dv-section-kicker">01 · FITUR UNGGULAN · MINIM INPUT BERULANG</div>
+                <h2 class="dv-section-title">Input sekali di sumber data, cetak otomatis ke PDF &amp; XLSX resmi.</h2>
+                <p class="dv-section-desc">Seluruh nomor surat, identitas pejabat, akun POK, daftar peserta, nominal, terbilang, dan tanggal Indonesia diturunkan otomatis—menghilangkan ketik ulang lintas dokumen pencairan.</p>
+            </div>
+
+            <div class="dv-ssot-grid" data-reveal>
+                <!-- Kolom 1: 4 Sumber Sekali Input -->
+                <div class="dv-ssot-col">
+                    <div class="dv-ssot-col-head">Sumber Sekali Input</div>
+                    <div class="dv-ssot-item">
+                        <span class="dv-ssot-dot" style="background: var(--dv-blue);"></span>
+                        <div>
+                            <strong>POK &amp; Manmit Backoffice</strong>
+                            <span>Sinkronisasi read-only, diff Semula–Menjadi &amp; deteksi drift SAKTI.</span>
+                        </div>
+                    </div>
+                    <div class="dv-ssot-item">
+                        <span class="dv-ssot-dot" style="background: var(--dv-green);"></span>
+                        <div>
+                            <strong>Drop-PDF FP BOS</strong>
+                            <span>Ekstraksi otomatis dari 1 PDF pengajuan tanpa tabel POK manual.</span>
+                        </div>
+                    </div>
+                    <div class="dv-ssot-item">
+                        <span class="dv-ssot-dot" style="background: var(--dv-amber);"></span>
+                        <div>
+                            <strong>Agenda Surat Terpusat</strong>
+                            <span>Kunci register SK KPA &amp; ST otomatis tersambung ke Kuitansi &amp; Nominatif.</span>
+                        </div>
+                    </div>
+                    <div class="dv-ssot-item">
+                        <span class="dv-ssot-dot" style="background: var(--dv-teal);"></span>
+                        <div>
+                            <strong>Foto GPS &amp; Catatan PWA</strong>
+                            <span>Watermark satelit WIB, ST Bersama otomatis masuk translok (anti-dobel).</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kolom 2: Hub SSOT -->
+                <div class="dv-ssot-hub" aria-hidden="false">
+                    <div class="dv-ssot-connector"></div>
+                    <div class="dv-ssot-core">
+                        <img src="/logo.svg?v=2" alt="Heritage Knot V">
+                        <div class="dv-ssot-core-count dv-mono">21</div>
+                        <div class="dv-ssot-core-label">Endpoint Dokumen<br>PDF &amp; XLSX</div>
+                        <div class="dv-ssot-core-meta">Terbilang · Kop BPS Resmi<br>Tanggal WIB · Audit Trail</div>
+                    </div>
+                    <div class="dv-ssot-connector"></div>
+                </div>
+
+                <!-- Kolom 3: Output Dokumen + Filter Segmented -->
+                <div class="dv-ssot-col">
+                    <div class="dv-ssot-out-head">
+                        <span class="dv-ssot-col-head" style="margin:0;">Dokumen Siap Cetak</span>
+                        <div class="dv-seg" role="tablist" aria-label="Filter kategori dokumen">
+                            <button type="button" class="dv-seg-btn is-active" data-doc-filter="all" role="tab" aria-selected="true">Semua</button>
+                            <button type="button" class="dv-seg-btn" data-doc-filter="surat" role="tab" aria-selected="false">Surat</button>
+                            <button type="button" class="dv-seg-btn" data-doc-filter="perjadin" role="tab" aria-selected="false">Perjadin</button>
+                            <button type="button" class="dv-seg-btn" data-doc-filter="keuangan" role="tab" aria-selected="false">Keuangan</button>
+                        </div>
+                    </div>
+
+                    <div class="dv-doc-list" id="dv-doc-list">
+                        <div class="dv-doc-row" data-doc-cat="surat">
+                            <span class="dv-doc-name">Surat Tugas Individu &amp; ST Bersama</span>
+                            <span class="dv-doc-fmt dv-mono">PDF · /cetak</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="surat">
+                            <span class="dv-doc-name">Undangan Blended (MOOC / Sync / Offline) + Daftar Hadir</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="surat">
+                            <span class="dv-doc-name">SK KPA Honor (+ rantai amandemen)</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="perjadin">
+                            <span class="dv-doc-name">Laporan Perjadin F4 (+ foto di halaman TTD)</span>
+                            <span class="dv-doc-fmt dv-mono">PDF · AI</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="perjadin">
+                            <span class="dv-doc-name">SPTJM Keterlambatan, Non-Randis &amp; DPR</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="perjadin">
+                            <span class="dv-doc-name">Perincian Biaya Perjalanan Dinas</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="keuangan">
+                            <span class="dv-doc-name">KAK Induk Rangkaian (warisan + arsip revisi)</span>
+                            <span class="dv-doc-fmt dv-mono">PDF · A–H</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="keuangan">
+                            <span class="dv-doc-name">Analisis Kebutuhan (per Kegiatan &amp; per FP)</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="keuangan">
+                            <span class="dv-doc-name">Nominatif Honor, Kegiatan &amp; per FP</span>
+                            <span class="dv-doc-fmt dv-mono">PDF / XLSX</span>
+                        </div>
+                        <div class="dv-doc-row" data-doc-cat="keuangan">
+                            <span class="dv-doc-name">Kuitansi (Kegiatan, FP &amp; Penugasan) + SPK &amp; BAST</span>
+                            <span class="dv-doc-fmt dv-mono">PDF</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Section 2: End-to-End 4-Step Pipeline -->
     <section class="dv-section" id="alur">
         <div class="dv-container">
             <div class="dv-section-head" data-reveal>
-                <div class="dv-section-kicker">01 · ALUR HULU KE HILIR</div>
+                <div class="dv-section-kicker">02 · ALUR HULU KE HILIR</div>
                 <h2 class="dv-section-title">Satu sumber data dari penugasan sampai pencairan.</h2>
                 <p class="dv-section-desc">Setiap tahapan saling terhubung otomatis agar pegawai lapangan, penanggung jawab kegiatan, dan tim keuangan bekerja dengan dokumen yang seragam.</p>
             </div>
@@ -299,7 +413,7 @@
     <section class="dv-section" id="pwa" style="background: var(--dv-surface-muted);">
         <div class="dv-container dv-pwa-split">
             <div data-reveal>
-                <div class="dv-section-kicker">02 · PENDAMPING LAPANGAN</div>
+                <div class="dv-section-kicker">03 · PENDAMPING LAPANGAN</div>
                 <h2 class="dv-section-title">Dokter V Mobile (PWA) untuk kerja cepat di luar kantor.</h2>
                 <p class="dv-section-desc">Pasang langsung ke layar utama Android atau iOS tanpa toko aplikasi. Terhubung otomatis ke akun dan data tahun anggaran aktif Anda.</p>
 
@@ -388,7 +502,7 @@
     <section class="dv-section" id="modul">
         <div class="dv-container">
             <div class="dv-section-head" data-reveal>
-                <div class="dv-section-kicker">03 · MODUL TERINTEGRASI</div>
+                <div class="dv-section-kicker">04 · MODUL TERINTEGRASI</div>
                 <h2 class="dv-section-title">Seluruh kebutuhan operasional satker dalam satu panel.</h2>
                 <p class="dv-section-desc">Daftar modul aktif di Dokter V Web yang terhubung dengan hak akses berbasis peran.</p>
             </div>
@@ -492,9 +606,27 @@
                 if (amb) amb.classList.toggle('is-paused', document.hidden);
             });
 
+            // Filter kategori dokumen pada section SSOT (zero-dependency, instant)
+            var segBtns = document.querySelectorAll('[data-doc-filter]');
+            var docRows = document.querySelectorAll('[data-doc-cat]');
+            segBtns.forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var cat = b.getAttribute('data-doc-filter') || 'all';
+                    segBtns.forEach(function (x) {
+                        var active = x === b;
+                        x.classList.toggle('is-active', active);
+                        x.setAttribute('aria-selected', active ? 'true' : 'false');
+                    });
+                    docRows.forEach(function (r) {
+                        var show = cat === 'all' || r.getAttribute('data-doc-cat') === cat;
+                        r.classList.toggle('is-hidden', !show);
+                    });
+                });
+            });
+
             syncIcons();
         })();
     </script>
-    <script src="/js/landing-cursors.js?v=2" defer></script>
+    <script src="/js/landing-cursors.js?v=3" defer></script>
 </body>
 </html>
