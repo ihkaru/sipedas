@@ -7,6 +7,7 @@ use Filament\Facades\Filament;
 use Filament\Navigation\NavigationGroup;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -46,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Guardrail Laravel 13 (Jan 2027): blokir perintah destruktif DB di produksi
+        DB::prohibitDestructiveCommands(app()->isProduction());
+
         // Enforce HTTPS URL generation in production, when APP_URL is HTTPS, or when behind reverse proxy
         if (
             app()->environment('production') ||
