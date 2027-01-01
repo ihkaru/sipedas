@@ -839,6 +839,7 @@
       const navLogin = q('[data-dvc="nav-login"]');
 
       const heroSatker = q('[data-dvc="hero-satker"]');
+      const heroAcronym = q('[data-dvc="hero-acronym"]');
       const heroTitle = q('[data-dvc="hero-title"]');
       const heroDesc = q('[data-dvc="hero-desc"]');
       const ctaPrimary = q('[data-dvc="cta-primary"]');
@@ -859,7 +860,7 @@
       if (isWelcome) {
         primeBlank([
           navBrand, navLinks, navTheme, navPwa, navLogin,
-          heroSatker, heroTitle, heroDesc, ctaPrimary, ctaPwa, replayBtn, heroTrust,
+          heroSatker, heroAcronym, heroTitle, heroDesc, ctaPrimary, ctaPwa, replayBtn, heroTrust,
           webMock, phoneMock, mockHero, ...mockKpis, ...mockRows, ...phoneCards,
         ]);
         document.documentElement.classList.remove('dvc-boot-blank');
@@ -923,6 +924,7 @@
       // Left Hero Column (paralel setelah ctaPrimary selesai duluan!)
       let tLeft = tPrimaryDone + 50;
       const tSatker = draftEl(hTata, heroSatker, tLeft, 'green', { reveal: isWelcome, fast: true });
+      events.push({ t: tSatker + 20, fired: false, fn: () => revealEl(heroAcronym, 'dvc-arrive') });
       const tHeroTitle = typeEl(hTipe, heroTitle, tLeft + 40, 760, isWelcome, isWelcome);
       const tHeroDesc = typeEl(hTata, heroDesc, tSatker + 40, 620, false, isWelcome);
       const tCtaPwa = draftEl(hVerif, ctaPwa, tPrimaryDone + 120, 'teal', { reveal: isWelcome, fast: true });

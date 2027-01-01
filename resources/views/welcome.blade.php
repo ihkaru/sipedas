@@ -12,8 +12,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f8fafc" id="dv-theme-meta">
-    <title>Dokter V — Tata Kelola Penugasan, Perjadin &amp; Keuangan | {{ $satkerNama }}</title>
-    <meta name="description" content="Platform web & aplikasi mobile PWA Dokter V untuk penugasan, matriks translok, dokumentasi GPS lapangan, laporan perjadin dibantu AI, dan verifikasi pencairan keuangan di {{ $satkerNama }}.">
+    <title>Dokter V — Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi | {{ $satkerNama }}</title>
+    <meta name="description" content="Dokter V (Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi): platform web & mobile PWA {{ $satkerNama }} untuk input sekali, cetak 21 dokumen keuangan & dinas, pemeriksaan kelengkapan berkas, serta verifikasi pencairan real-time.">
     <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -43,7 +43,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/css/landing.css?v=5">
+    <link rel="stylesheet" href="/css/landing.css?v=6">
 </head>
 <body>
     <!-- Top Navigation -->
@@ -139,12 +139,17 @@
                     <span class="dv-mono" style="opacity:0.7;">· {{ $satkerKode }}</span>
                 </div>
 
+                <p class="dv-hero-acronym" data-dvc="hero-acronym">
+                    <span class="dv-acronym-code">DOKTER-V</span>
+                    <span><strong>D</strong>igitalisasi dan <strong>O</strong>tomatisasi <strong>K</strong>elola <strong>T</strong>ransaksi Keuangan <strong>E</strong>lektronik <strong>R</strong>eal-time — <strong>V</strong>erifikasi</span>
+                </p>
+
                 <h1 class="dv-hero-title" data-dvc="hero-title">
                     Input sekali, cetak <em>21 dokumen</em> keuangan &amp; dinas.
                 </h1>
 
                 <p class="dv-hero-desc" data-dvc="hero-desc">
-                    Satu sumber data dari sinkronisasi POK &amp; Manmit, Drop-PDF FP BOS, Surat Tugas, matriks translok, hingga foto GPS lapangan—menghasilkan seluruh berkas PDF &amp; XLSX siap verifikasi tanpa mengetik ulang.
+                    Satu sumber data dari sinkronisasi POK &amp; Manmit, Drop-PDF FP BOS, Surat Tugas, matriks translok, hingga foto GPS lapangan—menghasilkan berkas PDF &amp; XLSX siap periksa dan verifikasi pencairan tanpa mengetik ulang.
                 </p>
 
                 <div class="dv-hero-ctas">
@@ -167,7 +172,7 @@
                     </span>
                     <span class="dv-hero-trust-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                        Audit Trail &amp; Validasi SBM
+                        Pemeriksaan &amp; Verifikasi Dokumen
                     </span>
                     <span class="dv-hero-trust-item">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
@@ -267,6 +272,36 @@
         </div>
     </header>
 
+    <!-- Identity & Document Verification Strip (DOKTER-V Canonical Meaning) -->
+    <section class="dv-identity-strip" aria-label="Identitas dan pilar verifikasi Dokter V">
+        <div class="dv-container dv-identity-inner">
+            <div class="dv-identity-main" data-reveal="left">
+                <span class="dv-identity-kicker dv-mono">PEMERIKSAAN &amp; VERIFIKASI · HURUF V</span>
+                <p class="dv-identity-origin" style="color: var(--dv-text); font-size: 0.92rem; line-height: 1.55;">
+                    Inisiatif Subbagian Umum &amp; Pranata Komputer <strong>{{ $satkerNama }}</strong> agar setiap dokumen dinas dan pengajuan pembayaran siap diperiksa kelengkapannya secara real-time sebelum pencairan.
+                </p>
+            </div>
+
+            <div class="dv-identity-pillars">
+                <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:40ms">
+                    <span class="dv-identity-pillar-idx dv-mono">V·01</span>
+                    <strong>Kelengkapan Berkas</strong>
+                    <span>Pantau dokumen Transport Lokal, Perjadin, Honor, hingga Lembur secara real-time.</span>
+                </div>
+                <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:90ms">
+                    <span class="dv-identity-pillar-idx dv-mono">V·02</span>
+                    <strong>Validasi Otomatis</strong>
+                    <span>Cek bentrok tanggal, batas honor SBM, serta konsistensi nomor &amp; nominal antar berkas.</span>
+                </div>
+                <div class="dv-identity-pillar" data-reveal="up" style="--rv-delay:140ms">
+                    <span class="dv-identity-pillar-idx dv-mono">V·03</span>
+                    <strong>Verifikasi Berjenjang</strong>
+                    <span>Jejak pemeriksaan Bendahara → PPSPM → PPK lengkap dengan catatan revisi terpusat.</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Flagship Feature: Single Source of Truth -> 21 Generated Documents -->
     <section class="dv-section" id="dokumen">
         <div class="dv-container">
@@ -317,7 +352,7 @@
                         <img src="/logo.svg?v=2" alt="Heritage Knot V">
                         <div class="dv-ssot-core-count dv-mono" data-count-to="21">21</div>
                         <div class="dv-ssot-core-label">Endpoint Dokumen<br>PDF &amp; XLSX</div>
-                        <div class="dv-ssot-core-meta">Terbilang · Kop BPS Resmi<br>Tanggal WIB · Audit Trail</div>
+                        <div class="dv-ssot-core-meta">Terbilang · Kop BPS Resmi<br>Siap Verifikasi · Audit Trail</div>
                     </div>
                     <div class="dv-ssot-connector"></div>
                 </div>
@@ -572,6 +607,7 @@
                     </span>
                 </div>
                 <p class="dv-footer-meta">
+                    <strong>DOKTER-V</strong> — Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi.<br>
                     {{ $satkerAlamat }} · {{ $satkerEmail }}<br>
                     &copy; {{ date('Y') }} {{ $satkerNama }}. Platform Web &amp; Mobile PWA.
                 </p>
@@ -643,6 +679,6 @@
             syncIcons();
         })();
     </script>
-    <script src="/js/landing-cursors.js?v=4" defer></script>
+    <script src="/js/landing-cursors.js?v=5" defer></script>
 </body>
 </html>

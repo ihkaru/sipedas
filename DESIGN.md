@@ -14,6 +14,7 @@ Dokumen ini menyelaraskan landing page **Dokter V Web** (`resources/views/welcom
 
 ## 2. Identitas Bersama Web & PWA
 - **Logo:** `public/logo.svg` (`09 · Heritage Knot V` — Biru `#008ED6`, Hijau `#5EA828`, Amber `#E4851A`, simpul Teal `#0D9488`).
+- **Identitas & Kepanjangan Resmi:** **DOKTER-V** (*Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi*) dipertahankan di `<title>`, hero identity line, strip verifikasi dokumen (`V·01`–`V·03` tepat di bawah hero), dan footer agar narasi **"Input Sekali → 21 Dokumen → Verifikasi Real-time"** utuh.
 - **Aksen Primary 60-30-10:** BPS Blue `#006aa3` (light) / `#7dd3fc` (dark).
 - **Koreografi Kursor (`public/js/landing-cursors.js`):** 6 aktor (`Tata`, `Warna`, `Tipe`, `Desain`, `Rapi`, `Verif`) berbasis `translate3d`, `scaleX`/`scaleY` guides, per-frame `WeakMap` rect cache, typo `.dvc-slip`, `::highlight(dvc-untyped)` + fallback `clip-path`, dan `Konflik` clash — non-interaktif (`pointer-events: none`) dan menghormati `prefers-reduced-motion`.
 - **Backdrop Ambient Abstrak AI-Assisted:** Kontur topografi, pita orbital tri-warna, dan titik kisi halus di SVG murni (`transform`/`opacity`, 18–28 detik loop, jeda otomatis saat `document.hidden`).

@@ -456,7 +456,42 @@ html.dark .dv-btn-primary:hover {
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--dv-text-secondary);
-  margin-bottom: 18px;
+  margin-bottom: 12px;
+}
+
+.dv-hero-acronym {
+  margin: 0 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  max-width: 560px;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--dv-text-secondary);
+}
+
+.dv-hero-acronym strong {
+  color: var(--dv-primary-fg);
+  font-weight: 700;
+}
+
+.dv-acronym-code {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--dv-primary-fg);
+  padding-right: 10px;
+  border-right: 1px solid var(--dv-border-strong);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .dv-acronym-code {
+    border-right: none;
+    padding-right: 0;
+  }
 }
 
 .dv-status-dot {
@@ -831,6 +866,104 @@ html.dark .dv-btn-primary:hover {
 
 .dv-phone-tab.is-active {
   color: var(--dv-primary-fg);
+}
+
+/* ============================================================================
+ * Identity & Document Verification Strip (DOKTER-V Canonical Meaning)
+ * ============================================================================ */
+.dv-identity-strip {
+  background: var(--dv-surface);
+  border-bottom: 1px solid var(--dv-border);
+  padding: 28px 0;
+}
+
+.dv-identity-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.35fr);
+  gap: 28px 36px;
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .dv-identity-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+.dv-identity-kicker {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--dv-primary-fg);
+  margin-bottom: 6px;
+}
+
+.dv-identity-origin {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--dv-text-muted);
+}
+
+.dv-identity-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 960px) {
+  .dv-identity-pillars {
+    border-top: 1px solid var(--dv-border);
+  }
+}
+
+@media (max-width: 640px) {
+  .dv-identity-pillars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dv-identity-pillar {
+  padding: 14px 16px 6px 16px;
+  border-left: 1px solid var(--dv-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dv-identity-pillar:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+
+@media (max-width: 640px) {
+  .dv-identity-pillar {
+    border-left: none;
+    border-bottom: 1px solid var(--dv-border);
+    padding: 12px 0;
+  }
+  .dv-identity-pillar:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
+
+.dv-identity-pillar-idx {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--dv-primary-fg);
+}
+
+.dv-identity-pillar strong {
+  font-size: 0.86rem;
+  color: var(--dv-text);
+}
+
+.dv-identity-pillar span:last-child {
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: var(--dv-text-secondary);
 }
 
 /* ============================================================================
@@ -1716,6 +1849,7 @@ html.dvc-boot-blank [data-dvc="nav-theme"],
 html.dvc-boot-blank [data-dvc="nav-pwa"],
 html.dvc-boot-blank [data-dvc="nav-login"],
 html.dvc-boot-blank [data-dvc="hero-satker"],
+html.dvc-boot-blank [data-dvc="hero-acronym"],
 html.dvc-boot-blank [data-dvc="hero-title"],
 html.dvc-boot-blank [data-dvc="hero-desc"],
 html.dvc-boot-blank [data-dvc="cta-primary"],
