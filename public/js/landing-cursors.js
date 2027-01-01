@@ -1,0 +1,804 @@
+/* ============================================================================
+ * Dokter V Web Landing Page — 6-Cursor 120Hz Collaborative Choreography Engine
+ * Zero-layout-thrash: WeakMap frame rect cache, cached orbit center, GPU-only
+ * translate3d / scaleX / scaleY guides, CSS.highlights typing + clip-path fallback.
+ * ============================================================================ */
+(() => {
+  'use strict';
+
+  const prefersReduced = () =>
+    typeof window === 'undefined' ||
+    !window.matchMedia ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const smoothEase = (t) => {
+    const c = Math.min(Math.max(t, 0), 1);
+    const u = Math.pow(c, 0.86);
+    return u * u * u * (10 - 15 * u + 6 * u * u);
+  };
+
+  const fitts = (dist, size, pace = 0.72) =>
+    (115 + 128 * Math.log2(dist / Math.max(size, 6) + 1)) * pace;
+
+  const frameDragDur = (w, h, minMs = 190, maxMs = 390) => {
+    const diag = Math.hypot(Math.max(w, 20), Math.max(h, 20));
+    return Math.min(Math.max(195 + 100 * Math.log2(diag / 26 + 1), minMs), maxMs);
+  };
+
+  const lerpAngle = (cur, target, k) =>
+    cur + Math.atan2(Math.sin(target - cur), Math.cos(target - cur)) * k;
+
+  const edgePoint = (pt, vw, vh) => {
+    const ds = [pt.x, vw - pt.x, pt.y, vh - pt.y];
+    const i = ds.indexOf(Math.min(...ds));
+    const cx = Math.min(Math.max(pt.x, 0), vw);
+    const cy = Math.min(Math.max(pt.y, 0), vh);
+    return [
+      { x: -58, y: cy },
+      { x: vw + 58, y: cy },
+      { x: cx, y: -58 },
+      { x: cx, y: vh + 58 },
+    ][i];
+  };
+
+  // Per-frame rect cache (1× read per element per rAF tick)
+  let cacheEpoch = 0;
+  const rectCache = new WeakMap();
+  const rectEpoch = new WeakMap();
+  const resetRectCache = () => {
+    cacheEpoch += 1;
+  };
+  const cachedRect = (el) => {
+    if (rectEpoch.get(el) === cacheEpoch) {
+      const hit = rectCache.get(el);
+      if (hit) return hit;
+    }
+    const r = el.getBoundingClientRect();
+    rectCache.set(el, r);
+    rectEpoch.set(el, cacheEpoch);
+    return r;
+  };
+
+  const resolveAnchor = (a) => {
+    if (a.kind === 'point') return a.point;
+    if (a.kind === 'getter') return a.get();
+    const r = cachedRect(a.el);
+    return {
+      x: r.left + r.width * a.fx + (a.dx || 0),
+      y: r.top + r.height * a.fy + (a.dy || 0),
+    };
+  };
+
+  const TOOL_SVG = {
+    arrow: '<path class="dvc-body" d="M2 2L14 6.7L8.7 8.7L6.7 14Z"/>',
+    cross:
+      '<path class="dvc-rim" d="M8 2.5V13.5M2.5 8H13.5"/><circle class="dvc-rim" cx="8" cy="8" r="2.8"/><path class="dvc-ink" d="M8 2.5V13.5M2.5 8H13.5"/><circle class="dvc-ink" cx="8" cy="8" r="2.8"/>',
+    ibeam:
+      '<path class="dvc-rim" d="M6 2.5H10M6 13.5H10M8 2.5V13.5"/><path class="dvc-ink" d="M6 2.5H10M6 13.5H10M8 2.5V13.5"/>',
+    type:
+      '<path class="dvc-rim" d="M3.5 3.5H12.5M8 3.5V13M5.8 13H10.2"/><path class="dvc-ink" d="M3.5 3.5H12.5M8 3.5V13M5.8 13H10.2"/>',
+    eyedropper:
+      '<path class="dvc-rim" d="M3 13l2.2-.5L12.6 5.1 10.9 3.4 3.5 10.8zM9.2 3.2l3.6 3.6"/><path class="dvc-body" d="M3 13l2.2-.5L12.6 5.1 10.9 3.4 3.5 10.8z"/><path class="dvc-ink" d="M9.2 3.2l3.6 3.6"/>',
+  };
+
+  const HOTSPOT = {
+    arrow: { x: 2, y: 2 },
+    cross: { x: 8, y: 8 },
+    ibeam: { x: 8, y: 8 },
+    type: { x: 8, y: 8 },
+    eyedropper: { x: 3, y: 13 },
+  };
+  const ARROW_REST = Math.atan2(-1, -1);
+
+  class Hand {
+    constructor(layer, tone, label, startPos, tiltDeg) {
+      this.el = document.createElement('i');
+      this.el.className = `dvc-hand k-${tone}`;
+      this.iconEl = document.createElement('span');
+      this.iconEl.className = 'dvc-icon';
+      this.tagEl = document.createElement('span');
+      this.tagEl.className = 'dvc-tag';
+      this.tagEl.textContent = label;
+      this.tagEl.style.rotate = `${tiltDeg}deg`;
+      this.el.append(this.iconEl, this.tagEl);
+      layer.append(this.el);
+
+      this.acts = [];
+      this.pos = startPos;
+      this.at = { kind: 'point', point: startPos };
+      this.tool = null;
+      this.down = false;
+      this.aim = false;
+      this.free = 0;
+      this.heading = ARROW_REST;
+      this.lastTx = NaN;
+      this.lastTy = NaN;
+      this.lastAngle = NaN;
+      this.setTool('arrow');
+      this.place(startPos);
+    }
+
+    setTool(t) {
+      if (t === this.tool) return;
+      this.tool = t;
+      this.iconEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${TOOL_SVG[t]}</svg>`;
+      const hs = HOTSPOT[t];
+      this.iconEl.style.transformOrigin = `${hs.x}px ${hs.y}px`;
+    }
+
+    setTag(txt) {
+      this.tagEl.textContent = txt;
+    }
+
+    setDown(d) {
+      if (d === this.down) return;
+      this.down = d;
+      this.el.classList.toggle('is-down', d);
+    }
+
+    place(p) {
+      const tool = this.tool || 'arrow';
+      const dx = p.x - this.pos.x;
+      const dy = p.y - this.pos.y;
+      if (this.aim && tool === 'arrow' && Math.hypot(dx, dy) > 0.8) {
+        this.heading = lerpAngle(this.heading, Math.atan2(dy, dx), 0.25);
+      } else if (tool === 'arrow' && Math.hypot(dx, dy) > 1.2) {
+        this.heading = lerpAngle(this.heading, Math.atan2(dy, dx), 0.14);
+      } else {
+        this.heading = lerpAngle(this.heading, ARROW_REST, 0.25);
+      }
+      this.pos = p;
+      const hs = HOTSPOT[tool];
+      const tx = p.x - hs.x;
+      const ty = p.y - hs.y;
+      if (Number.isNaN(this.lastTx) || Math.abs(tx - this.lastTx) >= 0.18 || Math.abs(ty - this.lastTy) >= 0.18) {
+        this.lastTx = tx;
+        this.lastTy = ty;
+        this.el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+      }
+      const rawAng = tool === 'arrow' ? (this.aim ? this.heading - ARROW_REST : (this.heading - ARROW_REST) * 0.18) : 0;
+      const ang = Math.abs(rawAng) > 0.01 ? rawAng : 0;
+      if (Number.isNaN(this.lastAngle) || Math.abs(ang - this.lastAngle) >= 0.012) {
+        this.lastAngle = ang;
+        this.iconEl.style.rotate = ang !== 0 ? `${ang.toFixed(3)}rad` : '';
+      }
+    }
+
+    moveTo(target, t0, size, tool = 'arrow', pace = 0.7) {
+      const start = Math.max(t0, this.free);
+      const p0 = resolveAnchor(this.at);
+      const p1 = resolveAnchor(target);
+      const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      if (dist < 2) {
+        this.setTool(tool);
+        this.at = target;
+        this.free = start;
+        return start;
+      }
+      const bow = (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.04);
+      const tEnd = start + fitts(dist, size, pace);
+      this.acts.push({ t0: start, t1: tEnd, from: this.at, to: target, tool, bow });
+      this.at = target;
+      this.free = tEnd;
+      return tEnd;
+    }
+
+    drag(target, t0, t1, tool = 'cross') {
+      this.acts.push({ t0, t1, from: this.at, to: target, tool, down: true, bow: 0 });
+      this.at = target;
+      this.free = Math.max(this.free, t1);
+    }
+
+    orbit(centerEl, t0, dur, phase, radiusK, speed) {
+      const r = centerEl.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const rx = Math.max(r.width * 0.46, 110) * radiusK;
+      const ry = Math.max(r.height * 0.44, 86) * radiusK;
+      const getPt = (tNow) => {
+        const a = phase + speed * (tNow - t0);
+        return { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry };
+      };
+      const startPt = this.pos;
+      const flyMs = 460 + Math.random() * 160;
+      this.acts.push({
+        t0,
+        t1: t0 + dur,
+        from: this.at,
+        to: this.at,
+        tool: 'arrow',
+        aim: true,
+        path: (_p, tNow) => {
+          const dest = getPt(tNow);
+          const k = smoothEase(Math.min((tNow - t0) / flyMs, 1));
+          return { x: startPt.x + (dest.x - startPt.x) * k, y: startPt.y + (dest.y - startPt.y) * k };
+        },
+      });
+      this.at = { kind: 'getter', get: () => getPt(t0 + dur) };
+      this.free = t0 + dur * 0.62;
+    }
+
+    update(now) {
+      while (this.acts.length > 1 && this.acts[0].t1 < now) this.acts.shift();
+      const act = this.acts[0];
+      if (!act) return;
+      this.setTool(act.tool);
+      this.setDown(Boolean(act.down && now >= act.t0 && now < act.t1));
+      this.aim = Boolean(act.aim && now >= act.t0 && now < act.t1);
+      const t = Math.min(Math.max((now - act.t0) / Math.max(act.t1 - act.t0, 1), 0), 1);
+      if (act.path) {
+        this.place(act.path(t, now));
+        return;
+      }
+      const p0 = resolveAnchor(act.from);
+      const p1 = resolveAnchor(act.to);
+      const e = smoothEase(t);
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const arc = (act.bow || 0) * Math.sin(Math.PI * e);
+      this.place({ x: p0.x + dx * e - dy * arc, y: p0.y + dy * e + dx * arc });
+    }
+
+    remove() {
+      this.el.remove();
+    }
+  }
+
+  // Typing Engine (CSS.highlights + clip-path fallback + typo slip)
+  const buildSlices = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const chars = [];
+    const slices = [];
+    let cursor = 0;
+    let node = walker.nextNode();
+    while (node) {
+      const txt = node.nodeValue || '';
+      if (txt.length > 0 && !node.parentElement?.closest('svg, .dvc-overlay, .dvc-hands')) {
+        const g = Array.from(txt);
+        const cu = [];
+        let off = 0;
+        for (const ch of g) {
+          cu.push(off);
+          off += ch.length;
+          chars.push(ch);
+        }
+        cu.push(off);
+        slices.push({ node, start: cursor, end: cursor + g.length, cu });
+        cursor += g.length;
+      }
+      node = walker.nextNode();
+    }
+    return { chars, slices };
+  };
+
+  const setRangeAt = (range, slices, idx) => {
+    const last = slices[slices.length - 1];
+    if (!last) return;
+    if (idx >= last.end) {
+      range.setStart(last.node, last.cu[last.cu.length - 1]);
+      range.setEnd(last.node, last.cu[last.cu.length - 1]);
+      return;
+    }
+    const clamped = Math.max(0, idx);
+    for (const s of slices) {
+      if (clamped >= s.start && clamped < s.end) {
+        range.setStart(s.node, s.cu[clamped - s.start]);
+        range.setEnd(last.node, last.cu[last.cu.length - 1]);
+        return;
+      }
+    }
+  };
+
+  const SWATCHES = [
+    { label: 'BPS Blue', hex: '#008ED6', bg: 'linear-gradient(135deg, #004e78 0%, #006aa3 56%, #008ed6 100%)' },
+    { label: 'BPS Green', hex: '#5EA828', bg: 'linear-gradient(135deg, #2d5a16 0%, #447e20 55%, #5ea828 100%)' },
+    { label: 'BPS Amber', hex: '#E4851A', bg: 'linear-gradient(135deg, #9a470c 0%, #c46a10 55%, #e4851a 100%)' },
+    { label: 'Knot Teal', hex: '#0D9488', bg: 'linear-gradient(135deg, #0b5e57 0%, #0f766e 55%, #0d9488 100%)' },
+    { label: 'Default', hex: '#006AA3', bg: '' },
+  ];
+
+  const FONT_STEPS = [
+    { label: 'Newsreader', family: '"Newsreader", Georgia, serif', scale: 1.09, color: '#FEF08A', italic: 'italic' },
+    { label: 'Plex Mono', family: '"IBM Plex Mono", ui-monospace, monospace', scale: 0.9, color: '#A5F3FC', italic: 'normal' },
+    { label: 'Google Sans', family: '', scale: 1.0, color: '', italic: 'normal' },
+  ];
+
+  const mount = () => {
+    const stage = document.querySelector('[data-dvc="stage"]');
+    if (!stage || prefersReduced()) return;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'dvc-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    const handsLayer = document.createElement('div');
+    handsLayer.className = 'dvc-hands';
+    handsLayer.setAttribute('aria-hidden', 'true');
+    document.body.append(overlay, handsLayer);
+
+    const hlReg = globalThis.CSS?.highlights || null;
+    const untyped = hlReg && typeof globalThis.Highlight === 'function' ? new globalThis.Highlight() : null;
+    if (hlReg && untyped) hlReg.set('dvc-untyped', untyped);
+
+    let rafId = null;
+    let idleTimer = null;
+    let active = false;
+    let epoch = 0;
+    let idleCycle = 0;
+    let hands = [];
+    let events = [];
+    let drivers = [];
+    let restores = [];
+    let leaves = [];
+
+    const clearOverlays = () => {
+      overlay.innerHTML = '';
+      hands.forEach((h) => h.remove());
+      hands = [];
+      events = [];
+      drivers = [];
+      for (const leaf of leaves) {
+        if (leaf.slip) leaf.slip.remove();
+        if (leaf.range && untyped) untyped.delete(leaf.range);
+        leaf.el.style.clipPath = leaf.origClip;
+      }
+      leaves = [];
+      untyped?.clear();
+      while (restores.length) {
+        const fn = restores.pop();
+        try { fn(); } catch { /* ignore */ }
+      }
+    };
+
+    const stop = () => {
+      epoch += 1;
+      active = false;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      clearOverlays();
+    };
+
+    const drawGuide = (x, y, vertical, span, t0, dur = 380, hold = 1500, color = 'amber') => {
+      const g = document.createElement('div');
+      g.className = `dvc-guide ${vertical ? 'is-v' : 'is-h'} c-${color}`;
+      g.style.left = `${x}px`;
+      g.style.top = `${y}px`;
+      if (vertical) {
+        g.style.height = `${span}px`;
+        g.style.transform = 'scaleY(0)';
+      } else {
+        g.style.width = `${span}px`;
+        g.style.transform = 'scaleX(0)';
+      }
+      overlay.append(g);
+      drivers.push({
+        t0,
+        t1: t0 + dur,
+        fn: (p) => {
+          const s = Math.min(smoothEase(p) * 1.05, 1).toFixed(3);
+          g.style.transform = vertical ? `scaleY(${s})` : `scaleX(${s})`;
+        },
+      });
+      events.push({ t: t0 + dur + hold, fired: false, fn: () => g.classList.add('is-leaving') });
+      events.push({ t: t0 + dur + hold + 420, fired: false, fn: () => g.remove() });
+    };
+
+    const createFrame = (variant = 'blue') => {
+      const el = document.createElement('div');
+      el.className = `dvc-frame is-${variant}`;
+      el.innerHTML = '<i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i><span class="dvc-badge"></span>';
+      el._badge = el.querySelector('.dvc-badge');
+      overlay.append(el);
+      return el;
+    };
+
+    const posFrame = (el, x, y, w, h, label) => {
+      const rx = Math.round(x);
+      const ry = Math.round(y);
+      const rw = Math.max(0, Math.round(w));
+      const rh = Math.max(0, Math.round(h));
+      const key = `${rx}:${ry}:${rw}:${rh}:${label || ''}`;
+      if (el.dataset.k === key) return;
+      el.dataset.k = key;
+      el.style.left = `${rx}px`;
+      el.style.top = `${ry}px`;
+      el.style.width = `${rw}px`;
+      el.style.height = `${rh}px`;
+      if (el._badge) el._badge.textContent = label || `${rw} × ${rh}`;
+    };
+
+    const spawnRipple = (pt, color) => {
+      const el = document.createElement('span');
+      el.className = 'dvc-ripple';
+      el.style.left = `${pt.x}px`;
+      el.style.top = `${pt.y}px`;
+      el.style.borderColor = color;
+      overlay.append(el);
+      setTimeout(() => el.remove(), 520);
+    };
+
+    const createPill = (x, y) => {
+      const el = document.createElement('div');
+      el.className = 'dvc-inspector-pill';
+      el.style.left = `${Math.min(Math.max(x, 12), Math.max(12, window.innerWidth - 180))}px`;
+      el.style.top = `${Math.max(12, y)}px`;
+      overlay.append(el);
+      return el;
+    };
+
+    const draftEl = (hand, el, t0, variant = 'blue', fadeDelay = 280) => {
+      if (!el) return t0;
+      const r = el.getBoundingClientRect();
+      if (r.width < 6 || r.height < 6 || r.bottom < -20 || r.top > window.innerHeight + 20) return t0;
+      const arr = hand.moveTo({ kind: 'element', el, fx: 0, fy: 0 }, t0, Math.min(r.width, r.height, 44), 'cross');
+      const dStart = arr + 24;
+      const dEnd = dStart + frameDragDur(r.width, r.height);
+      let frame = null;
+      let box = r;
+      events.push({
+        t: dStart,
+        fired: false,
+        fn: () => {
+          box = el.getBoundingClientRect();
+          frame = createFrame(variant);
+          posFrame(frame, box.left, box.top, 0, 0);
+        },
+      });
+      hand.drag({ kind: 'element', el, fx: 1, fy: 1 }, dStart, dEnd, 'cross');
+      drivers.push({
+        t0: dStart,
+        t1: dEnd,
+        fn: (p) => {
+          if (!frame) return;
+          const e = smoothEase(p);
+          posFrame(frame, box.left, box.top, box.width * e, box.height * e);
+        },
+      });
+      events.push({
+        t: dEnd,
+        fired: false,
+        fn: () => {
+          const hex = variant === 'green' ? '#5EA828' : variant === 'amber' ? '#E4851A' : variant === 'teal' ? '#0D9488' : '#008ED6';
+          spawnRipple({ x: box.left + box.width / 2, y: box.top + box.height / 2 }, hex);
+        },
+      });
+      events.push({ t: dEnd + fadeDelay, fired: false, fn: () => frame?.classList.add('is-leaving') });
+      events.push({ t: dEnd + fadeDelay + 400, fired: false, fn: () => frame?.remove() });
+      return dEnd;
+    };
+
+    const typeEl = (hand, el, t0, maxMs = 680, withTypo = false) => {
+      if (!el) return t0;
+      const { chars, slices } = buildSlices(el);
+      if (chars.length === 0) return t0;
+      const r = el.getBoundingClientRect();
+      if (r.height === 0 || r.bottom < -20 || r.top > window.innerHeight + 20) return t0;
+
+      const leaf = { el, chars, slices, range: null, slip: null, origClip: el.style.clipPath };
+      if (untyped) {
+        const range = document.createRange();
+        setRangeAt(range, slices, 0);
+        leaf.range = range;
+        untyped.add(range);
+      } else {
+        el.style.clipPath = 'inset(0 100% 0 0)';
+      }
+      leaves.push(leaf);
+
+      const arr = hand.moveTo({ kind: 'element', el, fx: 0, fy: 0.5 }, t0, 32, 'ibeam');
+      const total = chars.length;
+      const dur = Math.min(maxMs, Math.max(260, total * 28));
+      const typoAt = withTypo && total > 8 ? Math.floor(total * 0.45) : -1;
+
+      drivers.push({
+        t0: arr,
+        t1: arr + dur,
+        fn: (p) => {
+          const shown = Math.round(total * p);
+          if (leaf.range && untyped) {
+            try { setRangeAt(leaf.range, leaf.slices, shown); } catch { /* ignore */ }
+          } else {
+            const pct = Math.max(0, 100 - p * 100);
+            el.style.clipPath = pct <= 0.5 ? leaf.origClip : `inset(0 ${pct.toFixed(1)}% 0 0)`;
+          }
+          if (typoAt > 0 && shown >= typoAt && shown <= typoAt + 2) {
+            if (!leaf.slip) {
+              const s = document.createElement('span');
+              s.className = 'dvc-slip';
+              s.textContent = 'k';
+              overlay.append(s);
+              leaf.slip = s;
+            }
+            const lr = leaf.range ? leaf.range.getBoundingClientRect() : el.getBoundingClientRect();
+            leaf.slip.style.left = `${(lr.width > 0 ? lr.left : r.left)}px`;
+            leaf.slip.style.top = `${(lr.height > 0 ? lr.top : r.top)}px`;
+          } else if (leaf.slip) {
+            leaf.slip.remove();
+            leaf.slip = null;
+          }
+        },
+      });
+      events.push({
+        t: arr + dur + 16,
+        fired: false,
+        fn: () => {
+          if (leaf.slip) { leaf.slip.remove(); leaf.slip = null; }
+          if (leaf.range && untyped) { untyped.delete(leaf.range); leaf.range = null; }
+          el.style.clipPath = leaf.origClip;
+        },
+      });
+      hand.acts.push({ t0: arr, t1: arr + dur, from: hand.at, to: { kind: 'element', el, fx: 0.92, fy: 0.5 }, tool: 'ibeam', down: false, bow: 0 });
+      hand.at = { kind: 'element', el, fx: 0.92, fy: 0.5 };
+      hand.free = Math.max(hand.free, arr + dur);
+      return arr + dur;
+    };
+
+    const colorMorph = (hand, heroEl, tStart, stepMs = 420) => {
+      if (!heroEl) return tStart;
+      const layerA = document.createElement('div');
+      const layerB = document.createElement('div');
+      layerA.className = 'dvc-hero-tint';
+      layerB.className = 'dvc-hero-tint';
+      heroEl.prepend(layerA, layerB);
+      let activeLayer = 'a';
+      restores.push(() => {
+        layerA.remove();
+        layerB.remove();
+      });
+
+      let pill = null;
+      let cur = hand.moveTo({ kind: 'element', el: heroEl, fx: 0.82, fy: 0.28 }, tStart, 36, 'eyedropper');
+      events.push({
+        t: cur,
+        fired: false,
+        fn: () => {
+          const r = heroEl.getBoundingClientRect();
+          pill = createPill(r.left + r.width - 140, r.top - 32);
+          pill.innerHTML = `<span class="dvc-pill-dot" style="background:${SWATCHES[0].hex}"></span><span>${SWATCHES[0].label}</span>`;
+        },
+      });
+
+      SWATCHES.forEach((sw) => {
+        const at = cur;
+        events.push({
+          t: at,
+          fired: false,
+          fn: () => {
+            if (!sw.bg) {
+              layerA.style.opacity = '0';
+              layerB.style.opacity = '0';
+            } else {
+              const incoming = activeLayer === 'a' ? layerB : layerA;
+              const outgoing = activeLayer === 'a' ? layerA : layerB;
+              incoming.style.background = sw.bg;
+              incoming.style.opacity = '1';
+              outgoing.style.opacity = '0';
+              activeLayer = activeLayer === 'a' ? 'b' : 'a';
+            }
+            if (pill) {
+              pill.innerHTML = `<span class="dvc-pill-dot" style="background:${sw.hex}"></span><span>${sw.label}</span>`;
+            }
+          },
+        });
+        cur += stepMs;
+      });
+      events.push({ t: cur + 120, fired: false, fn: () => pill?.classList.add('is-leaving') });
+      events.push({ t: cur + 400, fired: false, fn: () => pill?.remove() });
+      return cur;
+    };
+
+    const fontMorph = (hand, targetEl, tStart, stepMs = 480) => {
+      if (!targetEl) return tStart;
+      const origFam = targetEl.style.fontFamily;
+      const origScale = targetEl.style.scale;
+      const origColor = targetEl.style.color;
+      const origItalic = targetEl.style.fontStyle;
+      const origTrans = targetEl.style.transition;
+      restores.push(() => {
+        targetEl.style.fontFamily = origFam;
+        targetEl.style.scale = origScale;
+        targetEl.style.color = origColor;
+        targetEl.style.fontStyle = origItalic;
+        requestAnimationFrame(() => { targetEl.style.transition = origTrans; });
+      });
+
+      let pill = null;
+      let cur = hand.moveTo({ kind: 'element', el: targetEl, fx: 0.4, fy: 0.5 }, tStart, 36, 'type');
+      events.push({
+        t: cur,
+        fired: false,
+        fn: () => {
+          targetEl.style.transition = 'scale 220ms cubic-bezier(0.22,1,0.36,1), color 220ms ease';
+          const r = targetEl.getBoundingClientRect();
+          pill = createPill(r.left, r.top - 32);
+          pill.innerHTML = `<span>Aa · ${FONT_STEPS[0].label}</span>`;
+        },
+      });
+      FONT_STEPS.forEach((st) => {
+        const at = cur;
+        events.push({
+          t: at,
+          fired: false,
+          fn: () => {
+            targetEl.style.fontFamily = st.family || origFam;
+            targetEl.style.scale = String(st.scale);
+            targetEl.style.color = st.color || origColor;
+            targetEl.style.fontStyle = st.italic;
+            if (pill) pill.innerHTML = `<span>Aa · ${st.label}</span>`;
+          },
+        });
+        cur += stepMs;
+      });
+      events.push({ t: cur + 120, fired: false, fn: () => pill?.classList.add('is-leaving') });
+      events.push({ t: cur + 400, fired: false, fn: () => pill?.remove() });
+      return cur;
+    };
+
+    const run = (kind) => {
+      if (prefersReduced() || document.hidden) return;
+      stop();
+      active = true;
+      const myEpoch = epoch;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const now = performance.now();
+
+      overlay.classList.remove('is-fading');
+      handsLayer.classList.remove('is-fading');
+
+      const webMock = document.querySelector('[data-dvc="web-mock"]');
+      const phoneMock = document.querySelector('[data-dvc="phone-mock"]');
+      const mockHero = document.querySelector('[data-dvc="mock-hero"]');
+      const mockHeading = document.querySelector('[data-dvc="mock-heading"]');
+      const mockRows = Array.from(document.querySelectorAll('[data-dvc="mock-row"]'));
+      const mockKpis = Array.from(document.querySelectorAll('[data-dvc="mock-kpi"]'));
+      const phoneCards = Array.from(document.querySelectorAll('[data-dvc="phone-card"]'));
+      const ctaPrimary = document.querySelector('[data-dvc="cta-primary"]');
+      const ctaPwa = document.querySelector('[data-dvc="cta-pwa"]');
+
+      const sr = stage.getBoundingClientRect();
+      const hTata = new Hand(handsLayer, 'blue', 'Tata', edgePoint({ x: sr.left, y: sr.top }, vw, vh), -4);
+      const hWarna = new Hand(handsLayer, 'amber', 'Warna', edgePoint({ x: sr.right, y: sr.top + 30 }, vw, vh), 4);
+      const hTipe = new Hand(handsLayer, 'green', 'Tipe', edgePoint({ x: sr.left + 80, y: sr.bottom }, vw, vh), -3);
+      const hDesain = new Hand(handsLayer, 'teal', 'Desain', edgePoint({ x: sr.right - 20, y: sr.bottom }, vw, vh), 3);
+      const hRapi = new Hand(handsLayer, 'rose', 'Rapi', edgePoint({ x: vw * 0.5, y: 12 }, vw, vh), 2);
+      const hVerif = new Hand(handsLayer, 'slate', 'Verif', edgePoint({ x: sr.left + 120, y: 12 }, vw, vh), -2);
+      hands = [hTata, hWarna, hTipe, hDesain, hRapi, hVerif];
+
+      const isWelcome = kind === 'welcome';
+      const orbitDur = isWelcome ? 780 : 620;
+      hands.forEach((h, i) => {
+        h.orbit(stage, now, orbitDur, (i / hands.length) * Math.PI * 2, 0.72 + (i % 3) * 0.14, (0.0026 + (i % 2) * 0.0007) * (i % 2 === 0 ? 1 : -1));
+      });
+
+      // Architectural Guides (GPU scaleX / scaleY)
+      const gStart = now + 200;
+      drawGuide(Math.round(sr.left), 0, true, vh, gStart, 380, 2200, 'amber');
+      drawGuide(Math.round(sr.right), 0, true, vh, gStart + 80, 380, 2100, 'amber');
+      drawGuide(0, Math.round(sr.top), false, vw, gStart + 140, 360, 1900, 'blue');
+
+      let tWeb = draftEl(hTata, webMock, now + 420, 'blue', 240);
+      let tPhone = draftEl(hDesain, phoneMock, now + 480, 'teal', 240);
+      let tHero = draftEl(hVerif, mockHero, now + 560, 'blue', 260);
+      let tHeading = typeEl(hTipe, mockHeading, now + 680, 620, isWelcome);
+
+      let tKpi = Math.max(tHero - 180, now + 980);
+      mockKpis.forEach((k, idx) => {
+        tKpi = Math.max(tKpi, draftEl(hRapi, k, now + 820 + idx * 90, idx === 1 ? 'green' : idx === 2 ? 'amber' : 'blue', 220));
+      });
+
+      let tRowsA = now + 980;
+      let tRowsB = now + 1060;
+      mockRows.forEach((row, idx) => {
+        if (idx % 2 === 0) tRowsA = draftEl(hTata, row, tRowsA, 'blue', 200) + 40;
+        else tRowsB = draftEl(hVerif, row, tRowsB, 'green', 200) + 40;
+      });
+
+      let tPhoneCards = Math.max(tPhone - 180, now + 960);
+      phoneCards.forEach((c, idx) => {
+        tPhoneCards = draftEl(hDesain, c, tPhoneCards, idx === 0 ? 'teal' : 'amber', 220) + 40;
+      });
+
+      const tColor = colorMorph(hWarna, mockHero, now + 780, isWelcome ? 390 : 440);
+      const tFont = fontMorph(hTipe, mockHeading, tHeading + 40, isWelcome ? 420 : 480);
+
+      // Konflik kecil di CTA PWA pada mode welcome / idle ganjil
+      let tClash = Math.max(tRowsA, tRowsB, tPhoneCards);
+      if (ctaPwa && (isWelcome || idleCycle % 2 === 1)) {
+        const cAt = Math.max(tKpi + 180, now + 1700);
+        const a1 = hRapi.moveTo({ kind: 'element', el: ctaPwa, fx: 0.25, fy: 0.5 }, cAt, 40, 'arrow');
+        const a2 = hVerif.moveTo({ kind: 'element', el: ctaPwa, fx: 0.78, fy: 0.5 }, cAt + 40, 40, 'arrow');
+        const clashStart = Math.max(a1, a2);
+        events.push({
+          t: clashStart,
+          fired: false,
+          fn: () => {
+            hRapi.setTag('Konflik!');
+            ctaPwa.classList.add('dvc-clash-shake');
+            const cr = ctaPwa.getBoundingClientRect();
+            const cf = createFrame('clash');
+            posFrame(cf, cr.left - 2, cr.top - 2, cr.width + 4, cr.height + 4, 'Konflik');
+            setTimeout(() => {
+              hRapi.setTag('Rapi');
+              ctaPwa.classList.remove('dvc-clash-shake');
+              cf.classList.add('is-leaving');
+              setTimeout(() => cf.remove(), 380);
+            }, 620);
+          },
+        });
+        tClash = Math.max(tClash, clashStart + 680);
+      }
+
+      if (ctaPrimary && isWelcome) {
+        tClash = Math.max(tClash, draftEl(hTata, ctaPrimary, tClash - 420, 'blue', 220));
+      }
+
+      const tExit = Math.max(tWeb, tPhone, tHero, tKpi, tRowsA, tRowsB, tPhoneCards, tColor, tFont, tClash) + 120;
+      let endAt = tExit + 380;
+      hands.forEach((h, i) => {
+        endAt = Math.max(endAt, h.moveTo({ kind: 'point', point: edgePoint(h.pos, vw, vh) }, tExit + i * 45, 36, 'arrow') + 120);
+      });
+
+      const tick = (tNow) => {
+        if (!active || epoch !== myEpoch) return;
+        resetRectCache();
+        for (const ev of events) {
+          if (!ev.fired && tNow >= ev.t) {
+            ev.fired = true;
+            ev.fn();
+          }
+        }
+        for (const dr of drivers) {
+          if (tNow >= dr.t0 && tNow <= dr.t1) {
+            dr.fn(Math.min(Math.max((tNow - dr.t0) / Math.max(dr.t1 - dr.t0, 1), 0), 1), tNow);
+          }
+        }
+        for (const h of hands) h.update(tNow);
+
+        if (tNow >= endAt) {
+          overlay.classList.add('is-fading');
+          handsLayer.classList.add('is-fading');
+          setTimeout(() => {
+            if (epoch !== myEpoch) return;
+            stop();
+            idleCycle += 1;
+            scheduleIdle(14000);
+          }, 260);
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const scheduleIdle = (ms) => {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (!document.hidden && window.scrollY < 420) run('idle');
+      }, ms);
+    };
+
+    document.querySelector('[data-dvc="replay"]')?.addEventListener('click', () => {
+      if (window.scrollY > 280) window.scrollTo({ top: 0, behavior: 'smooth' });
+      run('welcome');
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stop();
+        if (idleTimer !== null) clearTimeout(idleTimer);
+      } else {
+        scheduleIdle(9000);
+      }
+    });
+
+    requestAnimationFrame(() => setTimeout(() => run('welcome'), 140));
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+  } else {
+    mount();
+  }
+})();

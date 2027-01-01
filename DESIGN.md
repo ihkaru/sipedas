@@ -1,0 +1,19 @@
+# DESIGN.md — Dokter V Web Landing Page (Januari 2027 Anti-AI-Slop)
+
+Dokumen ini menyelaraskan landing page **Dokter V Web** (`resources/views/welcome.blade.php`) dengan bahasa desain **Dokter V PWA** (`dokterv-pwa`), berdasarkan riset pola UI *anti-AI-slop* per **Desember 2026 / Januari 2027**.
+
+## 1. Pola AI-Slop yang Dilarang & Alternatifnya
+
+| Pola Dilarang | Alasan | Alternatif Dipilih | Rasional |
+|:---|:---|:---|:---|
+| Gradien ungu-cyan neon & orb blur (`filter: blur()`) | Terlalu generik, membebani GPU, terasa *crypto/AI wrapper* | **Obsidian `#000000` / Crisp Mist `#f8fafc` + BPS Blue `#006aa3`** + SVG kontur topografi halus | Wibawa institusional, kontras WCAG AA+ (`5.85:1` light, `12.6:1` dark), hemat baterai. |
+| Default font seragam (`Inter`/`Roboto` saja) | Ciri utama template prompt otomatis | **`Google Sans` + aksen italic `Newsreader` + `IBM Plex Mono` (`tabular-nums`)** | Hirarki editorial tajam untuk tajuk, UI tenang, dan presisi angka/metadata. |
+| Ikon `sparkles` & klaim *"Powered by AI"* | *Sparkle fatigue* di sektor pemerintahan | **Outcome-led copy + ikon SVG garis fungsional + panel transparansi *human-in-the-loop*** | Membangun kepercayaan melalui keterbukaan kendali petugas. |
+| Dinding 3 kartu simetris / card-in-card | Semua fitur terlihat berbobot sama | **Asymmetric hero split + pipeline 4-langkah berpemisah hairline (`1px`) + indeks modul 2 kolom** | Ruang napas terarah dan kepadatan informasi fungsional. |
+| Foto stok Unsplash kantor generik | Tidak mewakili identitas produk | **Showcase UI nyata Dokter V Web & PWA Mobile** yang dibangun langsung oleh koreografi 6 kursor | Membuktikan fungsi nyata produk dalam 3 detik pertama. |
+
+## 2. Identitas Bersama Web & PWA
+- **Logo:** `public/logo.svg` (`09 · Heritage Knot V` — Biru `#008ED6`, Hijau `#5EA828`, Amber `#E4851A`, simpul Teal `#0D9488`).
+- **Aksen Primary 60-30-10:** BPS Blue `#006aa3` (light) / `#7dd3fc` (dark).
+- **Koreografi Kursor (`public/js/landing-cursors.js`):** 6 aktor (`Tata`, `Warna`, `Tipe`, `Desain`, `Rapi`, `Verif`) berbasis `translate3d`, `scaleX`/`scaleY` guides, per-frame `WeakMap` rect cache, typo `.dvc-slip`, `::highlight(dvc-untyped)` + fallback `clip-path`, dan `Konflik` clash — non-interaktif (`pointer-events: none`) dan menghormati `prefers-reduced-motion`.
+- **Backdrop Ambient Abstrak AI-Assisted:** Kontur topografi, pita orbital tri-warna, dan titik kisi halus di SVG murni (`transform`/`opacity`, 18–28 detik loop, jeda otomatis saat `document.hidden`).

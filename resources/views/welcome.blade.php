@@ -1,196 +1,494 @@
+@php
+    $satkerNama = config('satker.nama', 'BPS Kabupaten Mempawah');
+    $satkerKode = config('satker.kode', '6104');
+    $satkerAlamat = config('satker.alamat', 'Jl. Raden Kusno No. 59, Mempawah');
+    $satkerEmail = config('satker.email', 'bps6104@bps.go.id');
+    $satkerWebsite = config('satker.website', 'https://mempawahkab.bps.go.id');
+    $pwaUrl = rtrim((string) (config('pwa.url') ?: 'https://dokterv.dvlpid.my.id'), '/');
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DOKTER-V - Sistem Informasi Kegiatan Dinas</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.js"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.css" rel="stylesheet">
-<style>
-        :root {
-            --teal-primary: #008080;
-            --teal-dark: #006666;
-            --teal-light: #33adad;
-        }
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        .navbar {
-            background-color: var(--teal-primary) !important;
-            position: fixed;
-            width: 100%;
-            z-index: 1000;
-        }
-        .navbar-light .navbar-brand,
-        .navbar-light .nav-link {
-            color: white !important;
-        }
-        .hero {
-            position: relative;
-            height: 100vh;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            color: white;
-        }
-        .hero::before {
-            content: "";
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(rgba(0, 128, 128, 0.7), rgba(0, 128, 128, 0.7)), url('https://images.unsplash.com/photo-1497366216548-37526070297c?ixlib=rb-1.2.1&auto=format&fit=crop&w=1350&q=80');
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
-            z-index: -1;
-        }
-        .hero-content {
-            z-index: 1;
-        }
-        .btn-primary {
-            background-color: var(--teal-dark);
-            border-color: var(--white-dark);
-            border-width: medium;
-        }
-        .btn-primary:hover {
-            background-color: var(--teal-light);
-            border-color: var(--teal-light);
-        }
-        .feature-icon {
-            font-size: 3rem;
-            margin-bottom: 1rem;
-            color: var(--teal-primary);
-        }
-        .bg-light {
-            background-color: #e6f3f3 !important;
-        }
-        .bg-dark {
-            background-color: var(--teal-dark) !important;
-        }
-    </style>
+    <meta name="theme-color" content="#f8fafc" id="dv-theme-meta">
+    <title>Dokter V — Tata Kelola Penugasan, Perjadin &amp; Keuangan | {{ $satkerNama }}</title>
+    <meta name="description" content="Platform web & aplikasi mobile PWA Dokter V untuk penugasan, matriks translok, dokumentasi GPS lapangan, laporan perjadin dibantu AI, dan verifikasi pencairan keuangan di {{ $satkerNama }}.">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@1,6..72,500;1,6..72,600&display=swap" rel="stylesheet">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('dv_landing_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var dark = saved === 'dark' || (!saved && prefersDark);
+                if (dark) {
+                    document.documentElement.classList.add('dark');
+                    var m = document.getElementById('dv-theme-meta');
+                    if (m) m.setAttribute('content', '#000000');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="/css/landing.css?v=2">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-light">
-        <div class="container">
-            <a class="navbar-brand" href="#">DOKTER-V</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" href="#beranda">Beranda</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#fitur">Fitur</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#tentang">Tentang</a>
-                    </li>
-                </ul>
+    <!-- Top Navigation -->
+    <nav class="dv-nav" aria-label="Navigasi utama">
+        <div class="dv-container dv-nav-inner">
+            <a href="#beranda" class="dv-brand">
+                <img src="/logo.svg?v=2" alt="Logo Dokter V">
+                <span class="dv-brand-text">
+                    <span class="dv-brand-name">Dokter V</span>
+                    <span class="dv-brand-sub">{{ $satkerNama }}</span>
+                </span>
+            </a>
+
+            <div class="dv-nav-links">
+                <a href="#alur">Alur Kerja</a>
+                <a href="#pwa">Aplikasi Mobile</a>
+                <a href="#bantuan-ai">Bantuan AI</a>
+                <a href="#modul">Modul</a>
+            </div>
+
+            <div class="dv-nav-actions">
+                <button type="button" class="dv-btn dv-btn-ghost" id="dv-theme-toggle" aria-label="Ubah tema terang/gelap" title="Ubah tema">
+                    <svg id="dv-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg id="dv-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline dv-btn-sm dv-btn-hide-xs">Buka PWA</a>
+                <a href="/a" class="dv-btn dv-btn-primary dv-btn-sm">Masuk Web</a>
             </div>
         </div>
     </nav>
 
-    <header class="hero text-center" id="beranda">
-        <div class="container hero-content">
-            <h1 class="display-4" style="font-weight: medium" data-aos="fade-up">DOKTER-V</h1>
-            <p class="lead" data-aos="fade-up">Digitalisasi dan Otomatisasi Kelola Transaksi Keuangan Elektronik Real-time - Verifikasi.</p>
-            <a href="/a" class="btn btn-primary btn-lg" data-aos="fade-up">Mulai Sekarang</a>
+    <!-- Asymmetric Hero + Dual Interactive Showcase -->
+    <header class="dv-hero-section" id="beranda">
+        <!-- Calm Abstract AI-Assisted SVG Contour Backdrop -->
+        <div class="dv-hero-grid-texture" aria-hidden="true"></div>
+        <div class="dv-ambient-bg" id="dv-ambient-bg" aria-hidden="true">
+            <svg viewBox="0 0 1440 720" fill="none" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                    <radialGradient id="dv-aura-blue" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="var(--dv-amb-blue)" stop-opacity="0.14"/>
+                        <stop offset="100%" stop-color="var(--dv-amb-blue)" stop-opacity="0"/>
+                    </radialGradient>
+                    <radialGradient id="dv-aura-green" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="var(--dv-amb-green)" stop-opacity="0.11"/>
+                        <stop offset="100%" stop-color="var(--dv-amb-green)" stop-opacity="0"/>
+                    </radialGradient>
+                    <radialGradient id="dv-aura-amber" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="var(--dv-amb-amber)" stop-opacity="0.1"/>
+                        <stop offset="100%" stop-color="var(--dv-amb-amber)" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+
+                <circle cx="240" cy="180" r="340" fill="url(#dv-aura-blue)"/>
+                <circle cx="1180" cy="480" r="380" fill="url(#dv-aura-green)"/>
+                <circle cx="980" cy="130" r="240" fill="url(#dv-aura-amber)"/>
+
+                <g class="dv-amb-drift-a">
+                    <path d="M-80 510 C 210 340, 440 580, 760 400 C 1020 250, 1240 310, 1520 170" stroke="var(--dv-amb-blue)" stroke-width="1.4" stroke-opacity="0.28" stroke-linecap="round"/>
+                    <path d="M-80 560 C 230 400, 470 620, 790 445 C 1050 300, 1260 355, 1520 225" stroke="var(--dv-amb-blue)" stroke-width="1" stroke-opacity="0.14"/>
+                </g>
+                <g class="dv-amb-drift-b">
+                    <path d="M-60 430 C 220 600, 500 320, 820 490 C 1080 625, 1260 420, 1520 350" stroke="var(--dv-amb-green)" stroke-width="1.25" stroke-opacity="0.24" stroke-linecap="round"/>
+                </g>
+                <g class="dv-amb-drift-c">
+                    <path d="M-40 310 C 260 150, 560 390, 900 185 C 1140 40, 1300 130, 1500 70" stroke="var(--dv-amb-amber)" stroke-width="1.1" stroke-opacity="0.22" stroke-dasharray="6 9" stroke-linecap="round"/>
+                </g>
+                <g class="dv-amb-orbit" transform="translate(1150 185)">
+                    <circle r="110" stroke="var(--dv-amb-blue)" stroke-width="1" stroke-opacity="0.18" stroke-dasharray="4 7"/>
+                    <circle r="168" stroke="var(--dv-amb-green)" stroke-width="0.9" stroke-opacity="0.13"/>
+                    <circle cx="110" cy="0" r="4" fill="var(--dv-amb-blue)" fill-opacity="0.5"/>
+                    <circle cx="0" cy="-168" r="3.5" fill="var(--dv-amb-green)" fill-opacity="0.45"/>
+                    <circle cx="-78" cy="76" r="3.5" fill="var(--dv-amb-amber)" fill-opacity="0.5"/>
+                </g>
+                <g class="dv-amb-pulse" stroke-linecap="round">
+                    <line x1="120" y1="128" x2="136" y2="128" stroke="var(--dv-amb-blue)" stroke-width="1.2" stroke-opacity="0.35"/>
+                    <line x1="128" y1="120" x2="128" y2="136" stroke="var(--dv-amb-blue)" stroke-width="1.2" stroke-opacity="0.35"/>
+                    <circle cx="1020" cy="540" r="4" fill="var(--dv-amb-amber)" fill-opacity="0.3"/>
+                </g>
+            </svg>
+        </div>
+
+        <div class="dv-container dv-hero-grid">
+            <div>
+                <div class="dv-satker-meta">
+                    <span class="dv-status-dot"></span>
+                    <span>{{ $satkerNama }}</span>
+                    <span class="dv-mono" style="opacity:0.7;">· {{ $satkerKode }}</span>
+                </div>
+
+                <h1 class="dv-hero-title">
+                    Tata kelola tugas &amp; keuangan, <em>terverifikasi</em> dalam satu alur.
+                </h1>
+
+                <p class="dv-hero-desc">
+                    Digitalisasi dan otomatisasi penugasan dinas, matriks translok, dokumentasi GPS lapangan, laporan perjadin dibantu AI, hingga verifikasi pencairan keuangan—tersedia di Web dan aplikasi mobile PWA.
+                </p>
+
+                <div class="dv-hero-ctas">
+                    <a href="/a" class="dv-btn dv-btn-primary" data-dvc="cta-primary">
+                        Masuk Panel Web
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                    </a>
+                    <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline" data-dvc="cta-pwa">
+                        Buka Aplikasi Mobile (PWA)
+                    </a>
+                    <button type="button" class="dv-btn dv-btn-ghost" data-dvc="replay" title="Putar ulang animasi kolaborasi" aria-label="Putar ulang animasi">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                    </button>
+                </div>
+
+                <div class="dv-hero-trust">
+                    <span class="dv-hero-trust-item">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        SSO BPS (SAML 2.0)
+                    </span>
+                    <span class="dv-hero-trust-item">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        Audit Trail &amp; Validasi SBM
+                    </span>
+                    <span class="dv-hero-trust-item">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                        Cetak PDF F4 Otomatis
+                    </span>
+                </div>
+            </div>
+
+            <!-- Interactive Live Stage (Web Workbench + Mobile PWA Frame) -->
+            <div class="dv-stage" data-dvc="stage" aria-label="Pratinjau ekosistem Dokter V Web dan Mobile PWA">
+                <div class="dv-web-mock" data-dvc="web-mock">
+                    <div class="dv-web-chrome">
+                        <div class="dv-window-dots"><span></span><span></span><span></span></div>
+                        <span class="dv-url-pill">dokter-v / panel-web</span>
+                        <span style="width:28px;"></span>
+                    </div>
+                    <div class="dv-web-body">
+                        <div class="dv-mock-hero" data-dvc="mock-hero">
+                            <div class="dv-mock-hero-content">
+                                <div class="dv-mock-top-row">
+                                    <div>
+                                        <div class="dv-mock-satker">{{ $satkerNama }}</div>
+                                        <div class="dv-mock-heading" data-dvc="mock-heading">Ringkasan Penugasan</div>
+                                    </div>
+                                    <span class="dv-mock-pill">{{ $satkerKode }}</span>
+                                </div>
+                                <div class="dv-mock-kpis tabular-nums">
+                                    <div class="dv-mock-kpi" data-dvc="mock-kpi">
+                                        <div class="dv-mock-kpi-val">18</div>
+                                        <div class="dv-mock-kpi-lbl">ST Aktif</div>
+                                    </div>
+                                    <div class="dv-mock-kpi" data-dvc="mock-kpi">
+                                        <div class="dv-mock-kpi-val">42</div>
+                                        <div class="dv-mock-kpi-lbl">Slot Translok</div>
+                                    </div>
+                                    <div class="dv-mock-kpi" data-dvc="mock-kpi">
+                                        <div class="dv-mock-kpi-val">96%</div>
+                                        <div class="dv-mock-kpi-lbl">Terkumpul</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="dv-mock-rows">
+                            <div class="dv-mock-row" data-dvc="mock-row">
+                                <div class="dv-mock-row-main">
+                                    <div class="dv-mock-row-title">ST Bersama · Pendataan Lapangan</div>
+                                    <div class="dv-mock-row-meta dv-mono">B-142/{{ $satkerKode }}1 · 6 petugas</div>
+                                </div>
+                                <span class="dv-mock-badge is-blue">Siap Cetak</span>
+                            </div>
+                            <div class="dv-mock-row" data-dvc="mock-row">
+                                <div class="dv-mock-row-main">
+                                    <div class="dv-mock-row-title">Matriks Translok &amp; Anti-Dobel</div>
+                                    <div class="dv-mock-row-meta">Sinkron jadwal pegawai &amp; mitra</div>
+                                </div>
+                                <span class="dv-mock-badge is-green">Terverifikasi</span>
+                            </div>
+                            <div class="dv-mock-row" data-dvc="mock-row">
+                                <div class="dv-mock-row-main">
+                                    <div class="dv-mock-row-title">Verifikasi Sipancong</div>
+                                    <div class="dv-mock-row-meta">Bendahara → PPSPM → PPK</div>
+                                </div>
+                                <span class="dv-mock-badge is-amber">Tinjau PPK</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Companion Mobile PWA Preview -->
+                <div class="dv-phone-mock" data-dvc="phone-mock">
+                    <div class="dv-phone-notch"></div>
+                    <div class="dv-phone-head">
+                        <div class="dv-phone-brand">
+                            <img src="/logo.svg?v=2" alt="Dokter V Mobile">
+                            <span>Dokter V Mobile</span>
+                        </div>
+                        <span class="dv-mock-badge is-blue" style="font-size:0.56rem;padding:2px 6px;">PWA</span>
+                    </div>
+                    <div class="dv-phone-card" data-dvc="phone-card">
+                        <div class="dv-phone-card-title">Kamera GPS Satelit</div>
+                        <div class="dv-phone-card-sub">Jepret beruntun · offline queue</div>
+                    </div>
+                    <div class="dv-phone-card" data-dvc="phone-card">
+                        <div class="dv-phone-card-title">Draf Laporan · Bantuan AI</div>
+                        <div class="dv-phone-card-sub">Tinjau sebelum cetak F4</div>
+                        <div class="dv-phone-shimmer"></div>
+                    </div>
+                    <div class="dv-phone-tabs">
+                        <span class="dv-phone-tab is-active">Beranda</span>
+                        <span class="dv-phone-tab">Jadwal</span>
+                        <span class="dv-phone-tab">Laporan</span>
+                        <span class="dv-phone-tab">Profil</span>
+                    </div>
+                </div>
+            </div>
         </div>
     </header>
 
-<section class="py-5" id="fitur">
-    <div class="container">
-        <h2 class="text-center mb-5">Fitur Utama</h2>
-        <div class="row">
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-file-alt feature-icon"></i>
-                <h3>Pembuatan Surat Tugas</h3>
-                <p>Buat surat tugas dengan mudah dan cepat sesuai kebutuhan Anda.</p>
+    <!-- Section 2: End-to-End 4-Step Pipeline -->
+    <section class="dv-section" id="alur">
+        <div class="dv-container">
+            <div class="dv-section-head">
+                <div class="dv-section-kicker">01 · ALUR HULU KE HILIR</div>
+                <h2 class="dv-section-title">Satu sumber data dari penugasan sampai pencairan.</h2>
+                <p class="dv-section-desc">Setiap tahapan saling terhubung otomatis agar pegawai lapangan, penanggung jawab kegiatan, dan tim keuangan bekerja dengan dokumen yang seragam.</p>
             </div>
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-plane feature-icon"></i>
-                <h3>Perjalanan Dinas</h3>
-                <p>Kelola surat perjalanan dinas dengan efisien dan terorganisir.</p>
-            </div>
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-chart-line feature-icon"></i>
-                <h3>Monitoring</h3>
-                <p>Pantau status surat tugas dan perjalanan dinas dari awal hingga akhir.</p>
-            </div>
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-money-bill-wave feature-icon"></i>
-                <h3>Monitoring Pembayaran</h3>
-                <p>Pantau kelengkapan dokumen untuk semua jenis pencairan keuangan (Transport Lokal, Perjalanan Dinas,
-                    Honor Survei, dan Uang Makan/Lembur, dll).</p>
-            </div>
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-check-circle feature-icon"></i>
-                <h3>Verifikasi Dokumen</h3>
-                <p>Cek status pemenuhan dan validasi dokumen untuk setiap jenis pembayaran.</p>
-            </div>
-            <div class="col-md-4 text-center mb-4" data-aos="fade-up">
-                <i class="fas fa-bell feature-icon"></i>
-                <h3>Notifikasi</h3>
-                <p>Dapatkan pemberitahuan otomatis untuk dokumen yang belum lengkap atau memerlukan tindakan lebih
-                    lanjut.</p>
+
+            <div class="dv-pipeline">
+                <article class="dv-step">
+                    <div class="dv-step-num">01 / PENUGASAN</div>
+                    <h3>Surat Tugas &amp; Penomoran</h3>
+                    <p>Terbitkan ST individu maupun ST Bersama mitra per lokasi dengan nomor otomatis, delegasi PLH, dan persetujuan cepat satu klik.</p>
+                </article>
+                <article class="dv-step">
+                    <div class="dv-step-num">02 / PENJADWALAN</div>
+                    <h3>Matriks Translok Terpadu</h3>
+                    <p>Alokasi kuota translok dengan pencegahan tanggal ganda per pegawai, kalender perjadin lintas kegiatan, dan pengingat WhatsApp terjadwal.</p>
+                </article>
+                <article class="dv-step">
+                    <div class="dv-step-num">03 / LAPANGAN &amp; AI</div>
+                    <h3>Foto GPS &amp; Draf Laporan</h3>
+                    <p>Ambil foto ber-watermark peta satelit melalui PWA, tautkan ke ST, lalu rapikan catatan kegiatan menjadi draf laporan dengan konfirmasi singkat.</p>
+                </article>
+                <article class="dv-step">
+                    <div class="dv-step-num">04 / KEUANGAN</div>
+                    <h3>Verifikasi &amp; Cetak Dokumen</h3>
+                    <p>Pipeline verifikasi Bendahara → PPSPM → PPK lengkap dengan cetak Kuitansi, Nominatif, DPR, Non-Randis, SPK, BAST, dan SPTJM siap tandatangan.</p>
+                </article>
             </div>
         </div>
-    </div>
-</section>
+    </section>
 
-    <section class="bg-light py-5" id="tentang">
-        <div class="container">
-            <h2 class="text-center mb-5">Tentang DOKTER-V</h2>
-            <div class="row">
-                <div class="col-md-6" data-aos="fade-up">
-                    <p>DOKTER-V adalah aplikasi yang dikembangkan oleh Kepala Sub Bagian Umum bersama Pranata Komputer BPS Kabupaten Mempawah untuk mengakomodasi berbagai kebutuhan di satuan kerja yang belum terpenuhi oleh aplikasi lain.</p>
+    <!-- Section 3: PWA Companion Spotlight -->
+    <section class="dv-section" id="pwa" style="background: var(--dv-surface-muted);">
+        <div class="dv-container dv-pwa-split">
+            <div>
+                <div class="dv-section-kicker">02 · PENDAMPING LAPANGAN</div>
+                <h2 class="dv-section-title">Dokter V Mobile (PWA) untuk kerja cepat di luar kantor.</h2>
+                <p class="dv-section-desc">Pasang langsung ke layar utama Android atau iOS tanpa toko aplikasi. Terhubung otomatis ke akun dan data tahun anggaran aktif Anda.</p>
+
+                <div class="dv-feature-list">
+                    <div class="dv-feature-row">
+                        <span class="dv-feature-dot" style="background: var(--dv-blue);"></span>
+                        <div>
+                            <h4>Kamera GPS Peta Satelit &amp; Antrean Offline</h4>
+                            <p>Jepret 2–3 kali beruntun tanpa menunggu unggahan. Koordinat, alamat, dan waktu WIB tersimpan aman di perangkat saat sinyal lemah.</p>
+                        </div>
+                    </div>
+                    <div class="dv-feature-row">
+                        <span class="dv-feature-dot" style="background: var(--dv-green);"></span>
+                        <div>
+                            <h4>Galeri Foto Layar Penuh &amp; Multi-Pilih</h4>
+                            <p>Geser kiri/kanan mulus, bagikan file langsung, hapus massal, atau hubungkan banyak foto ke Surat Tugas dalam satu langkah.</p>
+                        </div>
+                    </div>
+                    <div class="dv-feature-row">
+                        <span class="dv-feature-dot" style="background: var(--dv-amber);"></span>
+                        <div>
+                            <h4>Arsip Multi-Tahun &amp; Tema Personal</h4>
+                            <p>Pemisahan tahun aktif dan arsip baca-saja, mode terang / hitam pekat AMOLED, pilihan warna aksen, serta 12 font nyaman dibaca.</p>
+                        </div>
+                    </div>
                 </div>
-                <div class="col-md-6" data-aos="fade-up">
-                    <p>Dengan DOKTER-V, proses pembuatan surat tugas dan pengajuan pembayaran menjadi lebih efisien, terorganisir, dan mudah dimonitor. Aplikasi ini memastikan setiap langkah dalam proses administrasi berjalan lancar dan sesuai prosedur.</p>
+
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-primary">
+                    Buka {{ parse_url($pwaUrl, PHP_URL_HOST) ?: 'dokterv.dvlpid.my.id' }}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M7 7h10v10"/></svg>
+                </a>
+            </div>
+
+            <aside class="dv-install-box">
+                <h3>Pasang ke Layar Utama</h3>
+                <p>Berjalan penuh seperti aplikasi native, pembaruan otomatis tanpa unduhan ulang manual.</p>
+                <ol class="dv-install-steps">
+                    <li>
+                        <span class="dv-install-idx">1</span>
+                        <span>Buka <strong>{{ parse_url($pwaUrl, PHP_URL_HOST) ?: 'dokterv.dvlpid.my.id' }}</strong> di Chrome (Android) atau Safari (iOS).</span>
+                    </li>
+                    <li>
+                        <span class="dv-install-idx">2</span>
+                        <span>Masuk menggunakan <strong>SSO BPS</strong> yang sama dengan versi web.</span>
+                    </li>
+                    <li>
+                        <span class="dv-install-idx">3</span>
+                        <span>Ketuk menu <strong>Pasang Aplikasi</strong> (Android) atau <strong>Bagikan → Tambahkan ke Layar Utama</strong> (iOS).</span>
+                    </li>
+                </ol>
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener" class="dv-btn dv-btn-outline" style="width:100%;">
+                    Luncurkan Dokter V Mobile
+                </a>
+            </aside>
+        </div>
+    </section>
+
+    <!-- Section 4: AI-Assisted Transparency (Human-in-the-Loop) -->
+    <section class="dv-section" id="bantuan-ai">
+        <div class="dv-container">
+            <div class="dv-ai-panel">
+                <div>
+                    <span class="dv-ai-tag">Opsional · Human-in-the-Loop</span>
+                    <h2 class="dv-section-title" style="margin-bottom:12px;">Bantuan AI yang tenang dan bisa diaudit.</h2>
+                    <p class="dv-section-desc">Alih-alih menggantikan keputusan pegawai, AI di Dokter V hanya bertugas sebagai asisten penyusun draf awal laporan perjalanan dinas. Setiap hasil tetap terbuka untuk ditinjau dan disunting sebelum dicetak menjadi dokumen resmi.</p>
+                </div>
+                <div class="dv-ai-list">
+                    <div class="dv-ai-item">
+                        <strong>Draf jadwal dari cerita singkat</strong>
+                        Mengubah catatan lapangan bebas menjadi tabel kegiatan per jam yang rapi di formulir laporan.
+                    </div>
+                    <div class="dv-ai-item">
+                        <strong>Konfirmasi 1 sesi bila perlu</strong>
+                        Jika rincian waktu atau moda kegiatan belum jelas, sistem menanyakan satu sesi singkat—tanpa memblokir penyimpanan draf.
+                    </div>
+                    <div class="dv-ai-item">
+                        <strong>Kendali penuh di pegawai</strong>
+                        Fitur dapat dilewati seluruhnya, diedit baris demi baris, dan wajib ditinjau manusia sebelum cetak PDF atau pengajuan pencairan.
+                    </div>
                 </div>
             </div>
         </div>
     </section>
 
-    <footer class="bg-dark text-white py-4">
-        <div class="container text-center">
-            <p>&copy; 2024 DOKTER-V - BPS Kabupaten Mempawah. All rights reserved.</p>
+    <!-- Section 5: Real Module Index -->
+    <section class="dv-section" id="modul">
+        <div class="dv-container">
+            <div class="dv-section-head">
+                <div class="dv-section-kicker">03 · MODUL TERINTEGRASI</div>
+                <h2 class="dv-section-title">Seluruh kebutuhan operasional satker dalam satu panel.</h2>
+                <p class="dv-section-desc">Daftar modul aktif di Dokter V Web yang terhubung dengan hak akses berbasis peran.</p>
+            </div>
+
+            <div class="dv-module-grid">
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Penugasan &amp; Surat Tugas</h3>
+                        <span class="dv-module-code">ST / PLH</span>
+                    </div>
+                    <p>Pengajuan ST individu &amp; bersama, penomoran naskah otomatis, delegasi PLH, dan cetak Surat Tugas / SPPD.</p>
+                </article>
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Translok &amp; Kalender Terpadu</h3>
+                        <span class="dv-module-code">MATRIKS</span>
+                    </div>
+                    <p>Matriks alokasi per kegiatan, deteksi bentrok tanggal pegawai, rekap perjadin, dan pengingat WhatsApp PJ.</p>
+                </article>
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Laporan Perjadin &amp; Foto GPS</h3>
+                        <span class="dv-module-code">F4 / AI</span>
+                    </div>
+                    <p>Penyusunan laporan per jam dibantu AI, lampiran foto GPS dari PWA, dan cetak PDF F4 beserta SPTJM keterlambatan.</p>
+                </article>
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Honor Mitra &amp; Kontrak</h3>
+                        <span class="dv-module-code">SBM 2026</span>
+                    </div>
+                    <p>Alokasi dan pemantauan batas honor mitra statistik, generasi dokumen SPK/Kontrak, serta Berita Acara Serah Terima (BAST).</p>
+                </article>
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Verifikasi Keuangan (Sipancong)</h3>
+                        <span class="dv-module-code">PEMBAYARAN</span>
+                    </div>
+                    <p>Alur verifikasi berjenjang, cetak Nominatif, Kuitansi, Perincian Biaya, DPR, Non-Randis, Analisis Kebutuhan, dan SK KPA.</p>
+                </article>
+                <article class="dv-module-item">
+                    <div class="dv-module-top">
+                        <h3>Sinkronisasi, SSO &amp; Audit Log</h3>
+                        <span class="dv-module-code">SAML 2.0</span>
+                    </div>
+                    <p>Sinkronisasi data kegiatan &amp; mitra BPS, autentikasi terpusat SSO rIDM, manajemen API key, dan log jejak aktivitas.</p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="dv-footer">
+        <div class="dv-container dv-footer-inner">
+            <div>
+                <div class="dv-brand">
+                    <img src="/logo.svg?v=2" alt="Logo Dokter V">
+                    <span class="dv-brand-text">
+                        <span class="dv-brand-name">Dokter V</span>
+                        <span class="dv-brand-sub">{{ $satkerNama }}</span>
+                    </span>
+                </div>
+                <p class="dv-footer-meta">
+                    {{ $satkerAlamat }} · {{ $satkerEmail }}<br>
+                    &copy; {{ date('Y') }} {{ $satkerNama }}. Platform Web &amp; Mobile PWA.
+                </p>
+            </div>
+            <div class="dv-footer-links">
+                <a href="/a">Panel Web</a>
+                <a href="{{ $pwaUrl }}" target="_blank" rel="noopener">Aplikasi Mobile (PWA)</a>
+                <a href="{{ route('login') }}">Masuk SSO</a>
+                <a href="{{ $satkerWebsite }}" target="_blank" rel="noopener">Website Satker</a>
+            </div>
         </div>
     </footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
-        AOS.init({
-            duration: 1000,
-            once: true,
-        });
-        $(document).ready(function() {
-            // Smooth scrolling for navigation links
-            $('a.nav-link').on('click', function(event) {
-                if (this.hash !== "") {
-                    event.preventDefault();
-                    var hash = this.hash;
-                    $('html, body').animate({
-                        scrollTop: $(hash).offset().top
-                    }, 800, function(){
-                        window.location.hash = hash;
-                    });
-                }
+        (function () {
+            var btn = document.getElementById('dv-theme-toggle');
+            var sun = document.getElementById('dv-icon-sun');
+            var moon = document.getElementById('dv-icon-moon');
+            var meta = document.getElementById('dv-theme-meta');
+            var amb = document.getElementById('dv-ambient-bg');
+
+            function syncIcons() {
+                var dark = document.documentElement.classList.contains('dark');
+                if (sun) sun.style.display = dark ? 'block' : 'none';
+                if (moon) moon.style.display = dark ? 'none' : 'block';
+                if (meta) meta.setAttribute('content', dark ? '#000000' : '#f8fafc');
+            }
+
+            if (btn) {
+                btn.addEventListener('click', function () {
+                    var dark = document.documentElement.classList.toggle('dark');
+                    try { localStorage.setItem('dv_landing_theme', dark ? 'dark' : 'light'); } catch (e) {}
+                    syncIcons();
+                });
+            }
+
+            document.addEventListener('visibilitychange', function () {
+                if (amb) amb.classList.toggle('is-paused', document.hidden);
             });
 
-            // Parallax effect
-            $(window).scroll(function() {
-                var scrollTop = $(this).scrollTop();
-                $('.hero::before').css('background-position', 'center ' + (scrollTop * 0.5) + 'px');
-            });
-        });
+            syncIcons();
+        })();
     </script>
+    <script src="/js/landing-cursors.js?v=1" defer></script>
 </body>
 </html>

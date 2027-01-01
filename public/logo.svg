@@ -1,16 +1,9 @@
-<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-    <!-- Latar belakang lingkaran -->
-    <circle cx="100" cy="100" r="90" fill="#0D9488" />
-
-    <!-- Ikon dokumen -->
-    <rect x="60" y="50" width="80" height="100" fill="white" />
-    <rect x="70" y="60" width="60" height="10" fill="#0D9488" />
-    <rect x="70" y="80" width="60" height="10" fill="#0D9488" />
-    <rect x="70" y="100" width="20" height="10" fill="#0D9488" />
-
-    <!-- Grafik bar -->
-    <rect x="75" y="120" width="10" height="20" fill="#008ED6" />
-    <rect x="95" y="110" width="10" height="30" fill="#5EA828" />
-    <rect x="115" y="100" width="10" height="40" fill="#E4851A" />
-
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect x="6" y="6" width="500" height="500" rx="112" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="12"/>
+  <g fill="none" stroke-width="64" stroke-linecap="round">
+    <path d="M126 172 L248 364" stroke="#008ED6"/>
+    <path d="M248 364 L328 238" stroke="#5EA828"/>
+    <path d="M328 238 L392 136" stroke="#E4851A"/>
+  </g>
+  <circle cx="248" cy="364" r="32" fill="#0D9488"/>
 </svg>
