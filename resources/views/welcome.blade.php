@@ -43,7 +43,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/css/landing.css?v=6">
+    <link rel="stylesheet" href="/css/landing.css?v=7">
 </head>
 <body>
     <!-- Top Navigation -->
@@ -83,50 +83,69 @@
 
     <!-- Asymmetric Hero + Dual Interactive Showcase -->
     <header class="dv-hero-section" id="beranda">
-        <!-- Calm Abstract AI-Assisted SVG Contour Backdrop -->
-        <div class="dv-hero-grid-texture" aria-hidden="true"></div>
+        <!-- Calm Abstract Interactive SVG Contour Backdrop (Mouse + Scroll Reactive, Pure GPU) -->
+        <div class="dv-hero-grid-texture" data-px-depth="-10" aria-hidden="true"></div>
+        <div class="dv-mouse-spotlight" id="dv-mouse-spotlight" aria-hidden="true"></div>
         <div class="dv-ambient-bg" id="dv-ambient-bg" aria-hidden="true">
             <svg viewBox="0 0 1440 720" fill="none" preserveAspectRatio="xMidYMid slice">
                 <defs>
                     <radialGradient id="dv-aura-blue" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="var(--dv-amb-blue)" stop-opacity="0.14"/>
+                        <stop offset="0%" stop-color="var(--dv-amb-blue)" stop-opacity="var(--dv-amb-aura-blue)"/>
                         <stop offset="100%" stop-color="var(--dv-amb-blue)" stop-opacity="0"/>
                     </radialGradient>
                     <radialGradient id="dv-aura-green" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="var(--dv-amb-green)" stop-opacity="0.11"/>
+                        <stop offset="0%" stop-color="var(--dv-amb-green)" stop-opacity="var(--dv-amb-aura-green)"/>
                         <stop offset="100%" stop-color="var(--dv-amb-green)" stop-opacity="0"/>
                     </radialGradient>
                     <radialGradient id="dv-aura-amber" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="var(--dv-amb-amber)" stop-opacity="0.1"/>
+                        <stop offset="0%" stop-color="var(--dv-amb-amber)" stop-opacity="var(--dv-amb-aura-amber)"/>
                         <stop offset="100%" stop-color="var(--dv-amb-amber)" stop-opacity="0"/>
                     </radialGradient>
                 </defs>
 
-                <circle cx="240" cy="180" r="340" fill="url(#dv-aura-blue)"/>
-                <circle cx="1180" cy="480" r="380" fill="url(#dv-aura-green)"/>
-                <circle cx="980" cy="130" r="240" fill="url(#dv-aura-amber)"/>
+                <g data-px-depth="12">
+                    <circle cx="220" cy="190" r="390" fill="url(#dv-aura-blue)"/>
+                    <circle cx="1180" cy="480" r="420" fill="url(#dv-aura-green)"/>
+                    <circle cx="960" cy="135" r="280" fill="url(#dv-aura-amber)"/>
+                </g>
 
-                <g class="dv-amb-drift-a">
-                    <path d="M-80 510 C 210 340, 440 580, 760 400 C 1020 250, 1240 310, 1520 170" stroke="var(--dv-amb-blue)" stroke-width="1.4" stroke-opacity="0.28" stroke-linecap="round"/>
-                    <path d="M-80 560 C 230 400, 470 620, 790 445 C 1050 300, 1260 355, 1520 225" stroke="var(--dv-amb-blue)" stroke-width="1" stroke-opacity="0.14"/>
+                <g data-px-depth="18">
+                    <g class="dv-amb-drift-a">
+                        <path d="M-80 510 C 210 340, 440 580, 760 400 C 1020 250, 1240 310, 1520 170" stroke="var(--dv-amb-blue)" stroke-width="1.9" stroke-opacity="0.46" stroke-linecap="round"/>
+                        <path d="M-80 560 C 230 400, 470 620, 790 445 C 1050 300, 1260 355, 1520 225" stroke="var(--dv-amb-blue)" stroke-width="1.35" stroke-opacity="0.28"/>
+                        <path d="M-80 612 C 250 462, 500 660, 820 492 C 1080 352, 1280 402, 1520 280" stroke="var(--dv-amb-blue)" stroke-width="1" stroke-opacity="0.16"/>
+                    </g>
                 </g>
-                <g class="dv-amb-drift-b">
-                    <path d="M-60 430 C 220 600, 500 320, 820 490 C 1080 625, 1260 420, 1520 350" stroke="var(--dv-amb-green)" stroke-width="1.25" stroke-opacity="0.24" stroke-linecap="round"/>
+                <g data-px-depth="-24">
+                    <g class="dv-amb-drift-b">
+                        <path d="M-60 430 C 220 600, 500 320, 820 490 C 1080 625, 1260 420, 1520 350" stroke="var(--dv-amb-green)" stroke-width="1.7" stroke-opacity="0.42" stroke-linecap="round"/>
+                        <path d="M-60 472 C 240 640, 520 365, 840 532 C 1100 662, 1280 468, 1520 400" stroke="var(--dv-amb-green)" stroke-width="1.1" stroke-opacity="0.22"/>
+                    </g>
                 </g>
-                <g class="dv-amb-drift-c">
-                    <path d="M-40 310 C 260 150, 560 390, 900 185 C 1140 40, 1300 130, 1500 70" stroke="var(--dv-amb-amber)" stroke-width="1.1" stroke-opacity="0.22" stroke-dasharray="6 9" stroke-linecap="round"/>
+                <g data-px-depth="26">
+                    <g class="dv-amb-drift-c">
+                        <path d="M-40 310 C 260 150, 560 390, 900 185 C 1140 40, 1300 130, 1500 70" stroke="var(--dv-amb-amber)" stroke-width="1.5" stroke-opacity="0.38" stroke-dasharray="7 9" stroke-linecap="round"/>
+                    </g>
                 </g>
-                <g class="dv-amb-orbit" transform="translate(1150 185)">
-                    <circle r="110" stroke="var(--dv-amb-blue)" stroke-width="1" stroke-opacity="0.18" stroke-dasharray="4 7"/>
-                    <circle r="168" stroke="var(--dv-amb-green)" stroke-width="0.9" stroke-opacity="0.13"/>
-                    <circle cx="110" cy="0" r="4" fill="var(--dv-amb-blue)" fill-opacity="0.5"/>
-                    <circle cx="0" cy="-168" r="3.5" fill="var(--dv-amb-green)" fill-opacity="0.45"/>
-                    <circle cx="-78" cy="76" r="3.5" fill="var(--dv-amb-amber)" fill-opacity="0.5"/>
+                <g data-px-depth="-30">
+                    <g class="dv-amb-orbit" transform="translate(1150 190)">
+                        <circle r="118" stroke="var(--dv-amb-blue)" stroke-width="1.3" stroke-opacity="0.32" stroke-dasharray="5 7"/>
+                        <circle r="178" stroke="var(--dv-amb-green)" stroke-width="1.15" stroke-opacity="0.24"/>
+                        <circle r="236" stroke="var(--dv-amb-amber)" stroke-width="0.9" stroke-opacity="0.16" stroke-dasharray="2 8"/>
+                        <circle cx="118" cy="0" r="5" fill="var(--dv-amb-blue)" fill-opacity="0.72"/>
+                        <circle cx="0" cy="-178" r="4.5" fill="var(--dv-amb-green)" fill-opacity="0.68"/>
+                        <circle cx="-168" cy="166" r="4.2" fill="var(--dv-amb-amber)" fill-opacity="0.72"/>
+                    </g>
                 </g>
-                <g class="dv-amb-pulse" stroke-linecap="round">
-                    <line x1="120" y1="128" x2="136" y2="128" stroke="var(--dv-amb-blue)" stroke-width="1.2" stroke-opacity="0.35"/>
-                    <line x1="128" y1="120" x2="128" y2="136" stroke="var(--dv-amb-blue)" stroke-width="1.2" stroke-opacity="0.35"/>
-                    <circle cx="1020" cy="540" r="4" fill="var(--dv-amb-amber)" fill-opacity="0.3"/>
+                <g data-px-depth="20">
+                    <g class="dv-amb-pulse" stroke-linecap="round">
+                        <line x1="118" y1="128" x2="138" y2="128" stroke="var(--dv-amb-blue)" stroke-width="1.5" stroke-opacity="0.52"/>
+                        <line x1="128" y1="118" x2="128" y2="138" stroke="var(--dv-amb-blue)" stroke-width="1.5" stroke-opacity="0.52"/>
+                        <line x1="690" y1="110" x2="704" y2="110" stroke="var(--dv-amb-green)" stroke-width="1.3" stroke-opacity="0.45"/>
+                        <line x1="697" y1="103" x2="697" y2="117" stroke="var(--dv-amb-green)" stroke-width="1.3" stroke-opacity="0.45"/>
+                        <circle cx="1015" cy="542" r="5" fill="var(--dv-amb-amber)" fill-opacity="0.48"/>
+                        <circle cx="420" cy="596" r="3.5" fill="var(--dv-amb-blue)" fill-opacity="0.42"/>
+                    </g>
                 </g>
             </svg>
         </div>
@@ -274,7 +293,18 @@
 
     <!-- Identity & Document Verification Strip (DOKTER-V Canonical Meaning) -->
     <section class="dv-identity-strip" aria-label="Identitas dan pilar verifikasi Dokter V">
-        <div class="dv-container dv-identity-inner">
+        <div class="dv-container">
+            <div class="dv-acronym-breakdown" data-reveal="up" aria-label="Kepanjangan DOKTER-V">
+                <div class="dv-acr-cell"><span class="dv-acr-letter">D</span><span class="dv-acr-word">Digitalisasi</span></div>
+                <div class="dv-acr-cell"><span class="dv-acr-letter">O</span><span class="dv-acr-word">Otomatisasi</span></div>
+                <div class="dv-acr-cell"><span class="dv-acr-letter">K</span><span class="dv-acr-word">Kelola</span></div>
+                <div class="dv-acr-cell"><span class="dv-acr-letter">T</span><span class="dv-acr-word">Transaksi Keuangan</span></div>
+                <div class="dv-acr-cell"><span class="dv-acr-letter">E</span><span class="dv-acr-word">Elektronik</span></div>
+                <div class="dv-acr-cell"><span class="dv-acr-letter">R</span><span class="dv-acr-word">Real-time</span></div>
+                <div class="dv-acr-cell is-accent"><span class="dv-acr-letter">V</span><span class="dv-acr-word">Verifikasi</span></div>
+            </div>
+
+            <div class="dv-identity-inner">
             <div class="dv-identity-main" data-reveal="left">
                 <span class="dv-identity-kicker dv-mono">PEMERIKSAAN &amp; VERIFIKASI · HURUF V</span>
                 <p class="dv-identity-origin" style="color: var(--dv-text); font-size: 0.92rem; line-height: 1.55;">
@@ -679,6 +709,6 @@
             syncIcons();
         })();
     </script>
-    <script src="/js/landing-cursors.js?v=5" defer></script>
+    <script src="/js/landing-cursors.js?v=6" defer></script>
 </body>
 </html>

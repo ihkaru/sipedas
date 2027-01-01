@@ -35,6 +35,11 @@
   --dv-amb-blue: #008ed6;
   --dv-amb-green: #5ea828;
   --dv-amb-amber: #e4851a;
+  --dv-amb-aura-blue: 0.24;
+  --dv-amb-aura-green: 0.18;
+  --dv-amb-aura-amber: 0.16;
+  --dv-spot-a: rgba(0, 142, 214, 0.16);
+  --dv-spot-b: rgba(94, 168, 40, 0.09);
 
   --font-sans: "Google Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
@@ -73,6 +78,12 @@ html.dark {
   --dv-nav-bg: rgba(0, 0, 0, 0.88);
   --dv-shadow-stage: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
   --dv-shadow-phone: 0 28px 60px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.12);
+
+  --dv-amb-aura-blue: 0.3;
+  --dv-amb-aura-green: 0.22;
+  --dv-amb-aura-amber: 0.18;
+  --dv-spot-a: rgba(56, 189, 248, 0.2);
+  --dv-spot-b: rgba(94, 168, 40, 0.11);
 
   color-scheme: dark;
 }
@@ -413,17 +424,50 @@ html.dark .dv-btn-primary:hover {
   100% { opacity: 0.85; }
 }
 
-/* Subtle dot-grid surface texture (architectural, calm) */
+/* Subtle architectural dot-grid surface texture (mouse-parallax safe bleed) */
 .dv-hero-grid-texture {
   position: absolute;
-  inset: 0;
+  inset: -28px;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.45;
-  background-image: radial-gradient(var(--dv-border-strong) 0.85px, transparent 0.85px);
-  background-size: 26px 26px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0) 92%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0) 92%);
+  opacity: 0.65;
+  background-image: radial-gradient(var(--dv-border-strong) 1.05px, transparent 1.05px);
+  background-size: 28px 28px;
+  will-change: transform;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.18) 80%, rgba(0, 0, 0, 0) 98%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.18) 80%, rgba(0, 0, 0, 0) 98%);
+}
+
+/* Pointer-reactive GPU spotlight (zero filter:blur, pure translate3d) */
+.dv-mouse-spotlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 680px;
+  height: 680px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    var(--dv-spot-a) 0%,
+    var(--dv-spot-b) 36%,
+    transparent 68%
+  );
+  transform: translate3d(-999px, -999px, 0);
+  transition: opacity 420ms ease;
+  will-change: transform, opacity;
+}
+
+.dv-mouse-spotlight.is-tracking {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .dv-mouse-spotlight {
+    display: none;
+  }
 }
 
 /* ============================================================================
@@ -460,15 +504,16 @@ html.dark .dv-btn-primary:hover {
 }
 
 .dv-hero-acronym {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
-  max-width: 560px;
-  font-size: 0.84rem;
-  line-height: 1.48;
-  color: var(--dv-text-secondary);
+  align-items: center;
+  gap: 8px 10px;
+  max-width: 580px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--dv-text);
 }
 
 .dv-hero-acronym strong {
@@ -479,19 +524,14 @@ html.dark .dv-btn-primary:hover {
 .dv-acronym-code {
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: var(--dv-primary-fg);
-  padding-right: 10px;
-  border-right: 1px solid var(--dv-border-strong);
+  background: var(--dv-primary-soft);
+  border: 1px solid var(--dv-primary-border);
+  padding: 3px 9px;
+  border-radius: 6px;
   white-space: nowrap;
-}
-
-@media (max-width: 520px) {
-  .dv-acronym-code {
-    border-right: none;
-    padding-right: 0;
-  }
 }
 
 .dv-status-dot {
@@ -874,7 +914,108 @@ html.dark .dv-btn-primary:hover {
 .dv-identity-strip {
   background: var(--dv-surface);
   border-bottom: 1px solid var(--dv-border);
-  padding: 28px 0;
+  padding: 0 0 28px;
+}
+
+.dv-acronym-breakdown {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--dv-border);
+  margin-bottom: 24px;
+}
+
+@media (max-width: 960px) {
+  .dv-acronym-breakdown {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .dv-acronym-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dv-acr-cell {
+  padding: 16px 14px;
+  border-left: 1px solid var(--dv-border);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  transition: background-color 180ms ease;
+}
+
+.dv-acr-cell:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+
+.dv-acr-cell:hover {
+  background: var(--dv-bg);
+}
+
+.dv-acr-cell.is-accent {
+  background: var(--dv-primary-soft);
+  box-shadow: inset 0 2px 0 var(--dv-primary);
+}
+
+.dv-acr-letter {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.38rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--dv-primary-fg);
+  flex-shrink: 0;
+}
+
+.dv-acr-word {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--dv-text);
+  overflow-wrap: break-word;
+}
+
+.dv-acr-cell.is-accent .dv-acr-word {
+  color: var(--dv-primary-fg);
+}
+
+@media (max-width: 960px) {
+  .dv-acr-cell {
+    padding: 12px 10px;
+    border-top: 1px solid var(--dv-border);
+  }
+  .dv-acr-cell:nth-child(4n + 1) {
+    border-left: none;
+    padding-left: 0;
+  }
+  .dv-acr-cell:nth-child(-n + 4) {
+    border-top: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .dv-acr-cell:nth-child(4n + 1) {
+    border-left: 1px solid var(--dv-border);
+    padding-left: 10px;
+  }
+  .dv-acr-cell:nth-child(2n + 1) {
+    border-left: none;
+    padding-left: 0;
+  }
+  .dv-acr-cell:nth-child(-n + 4) {
+    border-top: 1px solid var(--dv-border);
+  }
+  .dv-acr-cell:nth-child(-n + 2) {
+    border-top: none;
+  }
+  .dv-acr-cell.is-accent {
+    grid-column: span 2;
+    justify-content: center;
+    padding-left: 12px;
+  }
 }
 
 .dv-identity-inner {
@@ -2026,8 +2167,8 @@ html.dv-js-reveal [data-reveal].is-in {
 }
 
 @keyframes dv-grid-parallax {
-  from { transform: translate3d(0, 0, 0); opacity: 0.45; }
-  to { transform: translate3d(0, 28px, 0); opacity: 0.12; }
+  from { opacity: 0.65; }
+  to { opacity: 0.14; }
 }
 
 @keyframes dv-connector-draw {
@@ -2095,7 +2236,8 @@ html.dv-js-reveal [data-reveal].is-in {
   }
   .dvc-overlay,
   .dvc-hands,
-  .dv-scroll-progress {
+  .dv-scroll-progress,
+  .dv-mouse-spotlight {
     display: none !important;
   }
   html.dvc-boot-blank [data-dvc],

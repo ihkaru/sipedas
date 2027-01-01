@@ -443,8 +443,111 @@
     }
   };
 
+  // 120Hz frame-rate-independent pointer-reactive hero backdrop (pure GPU, auto-sleep)
+  const initInteractiveBackdrop = () => {
+    if (prefersReduced()) return;
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+    const hero = document.querySelector('.dv-hero-section');
+    const spot = document.getElementById('dv-mouse-spotlight');
+    const layers = Array.from(document.querySelectorAll('[data-px-depth]')).map((el) => ({
+      el,
+      depth: Number.parseFloat(el.getAttribute('data-px-depth') || '0') || 0,
+    }));
+    if (!hero || (!spot && layers.length === 0)) return;
+
+    let heroRect = hero.getBoundingClientRect();
+    let targetNx = 0; // -1..1
+    let targetNy = 0; // -1..1
+    let curNx = 0;
+    let curNy = 0;
+    let targetSx = heroRect.width * 0.5;
+    let targetSy = heroRect.height * 0.45;
+    let curSx = targetSx;
+    let curSy = targetSy;
+    let raf = null;
+    let lastTs = 0;
+
+    const refreshRect = () => {
+      heroRect = hero.getBoundingClientRect();
+    };
+    window.addEventListener('resize', refreshRect, { passive: true });
+    window.addEventListener('scroll', refreshRect, { passive: true });
+
+    const startLoop = () => {
+      if (raf !== null || document.hidden) return;
+      lastTs = performance.now();
+      raf = requestAnimationFrame(step);
+    };
+
+    const step = (ts) => {
+      raf = null;
+      const dt = Math.min(Math.max((ts - lastTs) / 1000, 0.001), 0.05);
+      lastTs = ts;
+      // Time-adjusted exponential smoothing (consistent across 60Hz/120Hz/144Hz)
+      const k = 1 - Math.pow(0.0012, dt);
+
+      curNx += (targetNx - curNx) * k;
+      curNy += (targetNy - curNy) * k;
+      curSx += (targetSx - curSx) * k;
+      curSy += (targetSy - curSy) * k;
+
+      if (spot) {
+        spot.style.transform = `translate3d(${(curSx - 340).toFixed(1)}px, ${(curSy - 340).toFixed(1)}px, 0)`;
+      }
+      for (const l of layers) {
+        const tx = (curNx * l.depth).toFixed(2);
+        const ty = (curNy * l.depth * 0.72).toFixed(2);
+        l.el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      }
+
+      const moving =
+        Math.abs(targetNx - curNx) > 0.002 ||
+        Math.abs(targetNy - curNy) > 0.002 ||
+        Math.abs(targetSx - curSx) > 0.35 ||
+        Math.abs(targetSy - curSy) > 0.35;
+      if (moving && !document.hidden) {
+        raf = requestAnimationFrame(step);
+      }
+    };
+
+    hero.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        const x = e.clientX - heroRect.left;
+        const y = e.clientY - heroRect.top;
+        targetSx = x;
+        targetSy = y;
+        targetNx = heroRect.width > 0 ? Math.max(-1, Math.min(1, (x / heroRect.width) * 2 - 1)) : 0;
+        targetNy = heroRect.height > 0 ? Math.max(-1, Math.min(1, (y / heroRect.height) * 2 - 1)) : 0;
+        spot?.classList.add('is-tracking');
+        startLoop();
+      },
+      { passive: true },
+    );
+
+    hero.addEventListener(
+      'pointerleave',
+      () => {
+        targetNx = 0;
+        targetNy = 0;
+        spot?.classList.remove('is-tracking');
+        startLoop();
+      },
+      { passive: true },
+    );
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && raf !== null) {
+        cancelAnimationFrame(raf);
+        raf = null;
+      }
+    });
+  };
+
   const mount = () => {
     initScrollReveals();
+    initInteractiveBackdrop();
 
     const stage = document.querySelector('[data-dvc="stage"]');
     if (!stage || prefersReduced()) {
