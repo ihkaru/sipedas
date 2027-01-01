@@ -2,19 +2,29 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\JadwalTerpadu;
+use App\Filament\Pages\KalenderPerjadin;
+use App\Filament\Pages\MatriksPerjadinPegawai;
+use App\Filament\Pages\MonitorHonorMitra;
+use App\Filament\Pages\RekapPerjadin;
 use App\Filament\Resources\PenugasanResource\Widgets\PenugasanDisetujuiTable;
 use App\Filament\Resources\PenugasanResource\Widgets\PenugasanTable;
 use App\Filament\Resources\PenugasanResource\Widgets\StatusSuratTugasAndaChart;
 use App\Filament\Resources\PenugasanResource\Widgets\StatusSuratTugasChart;
 use App\Filament\Resources\RiwayatPengajuanResource\Widgets\RiwayatPengajuanTable;
+use App\Http\Middleware\ApplyUserAppearanceMiddleware;
+use App\Support\AppearanceCatalog;
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\FontProviders\SpatieGoogleFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\MenuItem;
 use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -22,10 +32,13 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
-class APanelProvider extends PanelProvider {
-    public function panel(Panel $panel): Panel {
+class APanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
         return $panel
             ->default()
             ->id('a')
@@ -36,9 +49,9 @@ class APanelProvider extends PanelProvider {
                 '*/download/*',
             ])
             ->path('a')
-            ->login(\App\Filament\Pages\Auth\Login::class)
+            ->login(Login::class)
             ->userMenuItems([
-                'security' => \Filament\Navigation\MenuItem::make()
+                'security' => MenuItem::make()
                     ->label('Keamanan & Ganti Password (SSO)')
                     ->url('https://auth.dvlpid.my.id/account/security?tenant=bps')
                     ->icon('heroicon-o-shield-check')
@@ -49,17 +62,17 @@ class APanelProvider extends PanelProvider {
             // ->brandLogo(env('APP_URL')."/logo.svg")
             ->brandName('Dokter V')
             ->colors([
-                'primary' => Color::Teal,
+                'primary' => AppearanceCatalog::defaultPalette(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([
                 Pages\Dashboard::class,
-                \App\Filament\Pages\RekapPerjadin::class,
-                \App\Filament\Pages\KalenderPerjadin::class,
-                \App\Filament\Pages\MatriksPerjadinPegawai::class,
-                \App\Filament\Pages\MonitorHonorMitra::class,
-                \App\Filament\Pages\JadwalTerpadu::class,
+                RekapPerjadin::class,
+                KalenderPerjadin::class,
+                MatriksPerjadinPegawai::class,
+                MonitorHonorMitra::class,
+                JadwalTerpadu::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
@@ -80,13 +93,18 @@ class APanelProvider extends PanelProvider {
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                ApplyUserAppearanceMiddleware::class,
             ])
             ->renderHook(
-                \Filament\View\PanelsRenderHook::HEAD_END,
-                fn (): string => \Illuminate\Support\Facades\Blade::render("@vite('resources/css/app.css')")
+                PanelsRenderHook::HEAD_END,
+                fn (): string => Blade::render("@vite('resources/css/app.css')").view('filament.hooks.appearance-head')->render()
             )
             ->renderHook(
-                \Filament\View\PanelsRenderHook::SCRIPTS_AFTER,
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): string => view('filament.hooks.appearance-switcher')->render()
+            )
+            ->renderHook(
+                PanelsRenderHook::SCRIPTS_AFTER,
                 fn (): string => '<script>
                     if (window.location.protocol === "https:" && window.livewireScriptConfig) {
                         if (window.livewireScriptConfig.uri && window.livewireScriptConfig.uri.startsWith("http:")) {
@@ -96,14 +114,13 @@ class APanelProvider extends PanelProvider {
                             window.livewireScriptConfig.moduleUrl = window.livewireScriptConfig.moduleUrl.replace(/^http:/, "https:");
                         }
                     }
-                </script>'
+                </script><script defer src="'.e(asset('js/filament-telemetry.js')).'"></script>'
             )
             ->authMiddleware([
                 Authenticate::class,
             ])
             ->plugins([
-                \BezhanSalleh\FilamentShield\FilamentShieldPlugin::make(),
-            ])
-        ;
+                FilamentShieldPlugin::make(),
+            ]);
     }
 }

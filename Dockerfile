@@ -64,7 +64,7 @@ RUN install-php-extensions \
     intl \
     opcache \
     pcntl \
-    redis
+    redis-6.3.0
 
 # Load OPcache config and customized Octane Caddyfile
 COPY docker/php/conf.d/opcache.ini /usr/local/etc/php/conf.d/zz-opcache.ini
@@ -98,7 +98,8 @@ RUN mkdir -p storage/framework/sessions \
     chmod -R 775 storage bootstrap/cache
 
 # Run discovery
-RUN php artisan package:discover --ansi && \
+RUN COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_MEMORY_LIMIT=-1 composer dump-autoload --optimize --no-scripts --no-interaction && \
+    php artisan package:discover --ansi && \
     (php artisan octane:install --server=frankenphp || true)
 
 # Entrypoint setup

@@ -66,6 +66,13 @@ class ApiKeyMiddleware
                 ], 401);
             }
 
+            if (! $sanctumToken->can('api:v1')) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Forbidden: Token ini tidak memiliki akses ke endpoint /api/v1.',
+                ], 403);
+            }
+
             auth()->setUser($sanctumToken->tokenable);
             return $next($request);
         }

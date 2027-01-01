@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\AlokasiTranslok;
 use App\Services\SuratTugas\SuratTugasNotificationService;
 use App\Services\SuratTugas\SuratTugasService;
+use App\Services\SuratTugas\SuratTugasValidationService;
+use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,10 +16,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property int $id
@@ -88,7 +93,7 @@ class Penugasan extends Model
     protected function isMitra(): Attribute
     {
         return Attribute::make(
-            get: fn (mixed $value, array $attributes) => (bool) $attributes['id_sobat'],
+            get: fn (mixed $value, array $attributes) => (bool) ($attributes['id_sobat'] ?? null),
         );
     }
 
@@ -260,9 +265,28 @@ class Penugasan extends Model
         return $this->hasOne(LaporanPerjadin::class, 'penugasan_id', 'id');
     }
 
+    /**
+     * @return HasMany<JadwalTranslok, $this>
+     */
+    public function jadwalTransloks(): HasMany
+    {
+        return $this->hasMany(JadwalTranslok::class, 'penugasan_id', 'id');
+    }
+
     public function kegiatan(): BelongsTo
     {
         return $this->belongsTo(Kegiatan::class, 'kegiatan_id', 'id');
+    }
+
+    /**
+     * Pengajuan FP BOS yang memuat penugasan ini (mencegah duplikasi data ST).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<\App\Models\Sipancong\Pengajuan, $this>
+     */
+    public function pengajuans(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Sipancong\Pengajuan::class, 'sp_pengajuan_penugasan', 'penugasan_id', 'pengajuan_id')
+            ->withTimestamps();
     }
 
     public function satuSurat(): HasMany
@@ -307,6 +331,9 @@ class Penugasan extends Model
         return $query->where('surat_tugas_id', $surat_tugas_id)->count() > 1;
     }
 
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany<Penugasan, $this>
+     */
     public function satuGrupPengajuan()
     {
         return $this->hasMany(Penugasan::class, 'grup_id', 'grup_id');
@@ -318,6 +345,21 @@ class Penugasan extends Model
             $created = app(SuratTugasService::class)->create($data);
 
             return ! empty($created) ? true : null;
+        } catch (ValidationException $e) {
+            Log::warning('Pengajuan penugasan ditolak oleh validasi: ' . $e->getMessage(), [
+                'errors' => $e->errors(),
+            ]);
+
+            if (! app()->runningInConsole()) {
+                Notification::make()
+                    ->danger()
+                    ->title('Pengajuan Surat Tugas Ditolak')
+                    ->body(collect($e->errors())->flatten()->implode(' '))
+                    ->persistent()
+                    ->send();
+            }
+
+            return null;
         } catch (\Throwable $e) {
             Log::error('Gagal mengajukan penugasan: '.$e->getMessage(), [
                 'exception' => $e,
@@ -347,14 +389,113 @@ class Penugasan extends Model
     public static function ajukanRevisi($data)
     {
         $res = 0;
-        $pengajuan = self::with('riwayatPengajuan')->find($data['id']);
+        $pengajuan = self::with(['riwayatPengajuan', 'kegiatan'])->find($data['id']);
         if (! $pengajuan || ! $pengajuan->canAjukanRevisi()) {
             return 0;
         }
+
+        $effectiveKegiatanId = $data['kegiatan_id'] ?? $pengajuan->kegiatan_id;
+        $effectiveKegiatan = $effectiveKegiatanId === $pengajuan->kegiatan_id
+            ? $pengajuan->kegiatan
+            : Kegiatan::find($effectiveKegiatanId);
+
+        if ($effectiveKegiatan && ! empty($effectiveKegiatan->jenis_surat_tugas_default)) {
+            $incomingJenis = isset($data['jenis_surat_tugas']) && trim((string) $data['jenis_surat_tugas']) !== ''
+                ? SuratTugasValidationService::normalizeJenisSuratTugas((string) $data['jenis_surat_tugas'])
+                : null;
+
+            if ($incomingJenis !== null && $incomingJenis !== $effectiveKegiatan->jenis_surat_tugas_default) {
+                $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $effectiveKegiatan->jenis_surat_tugas_default);
+                $msg = "Kegiatan '{$effectiveKegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel}.";
+                Log::warning('Pengajuan revisi penugasan ditolak karena jenis surat tugas tidak sesuai kegiatan.', [
+                    'penugasan_id' => $pengajuan->id,
+                    'expected' => $effectiveKegiatan->jenis_surat_tugas_default,
+                    'actual' => $incomingJenis,
+                ]);
+                if (! app()->runningInConsole()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Pengajuan Revisi Ditolak — Jenis ST Tidak Sesuai')
+                        ->body($msg)
+                        ->persistent()
+                        ->send();
+                }
+
+                return 0;
+            }
+
+            $data['jenis_surat_tugas'] = $effectiveKegiatan->jenis_surat_tugas_default;
+        }
+
+        if (! empty($pengajuan->nip)) {
+            $effectiveJenis = (string) ($data['jenis_surat_tugas'] ?? $pengajuan->jenis_surat_tugas);
+            $effectiveMulai = $data['tgl_mulai_tugas'] ?? $pengajuan->tgl_mulai_tugas;
+            $effectiveAkhir = $data['tgl_akhir_tugas'] ?? $pengajuan->tgl_akhir_tugas;
+
+            $conflictMessages = self::findConflictMessagesForPegawai(
+                (string) $pengajuan->nip,
+                $effectiveJenis,
+                $effectiveKegiatan,
+                $effectiveMulai,
+                $effectiveAkhir,
+                (int) $pengajuan->id
+            );
+
+            if (! empty($conflictMessages)) {
+                Log::warning('Pengajuan revisi penugasan ditolak karena bentrok tanggal perjadin/translok.', [
+                    'penugasan_id' => $pengajuan->id,
+                    'errors' => $conflictMessages,
+                ]);
+                if (! app()->runningInConsole()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Pengajuan Revisi Ditolak — Jadwal Bentrok')
+                        ->body(implode(' ', $conflictMessages))
+                        ->persistent()
+                        ->send();
+                }
+
+                return 0;
+            }
+        }
+
         $res += $pengajuan->riwayatPengajuan->updateStatus(Constants::STATUS_PENGAJUAN_DIKIRIM, 'tgl_dikirim', now());
         $res += $pengajuan->update($data);
 
         return $res != 0;
+    }
+
+    /**
+     * Cek bentrok tanggal perjadin/translok untuk 1 NIP pegawai (dengan row lock).
+     *
+     * @return list<string>
+     */
+    private static function findConflictMessagesForPegawai(
+        string $nip,
+        string $jenisSuratTugas,
+        ?Kegiatan $kegiatan,
+        mixed $tglMulai,
+        mixed $tglAkhir,
+        ?int $excludePenugasanId = null
+    ): array {
+        if (! $tglMulai || ! $tglAkhir || ! TranslokQuotaService::isPerjadinOrTranslok($jenisSuratTugas, $kegiatan)) {
+            return [];
+        }
+
+        Pegawai::where('nip', $nip)->lockForUpdate()->first(['nip']);
+
+        $dates = self::generateDateRange(
+            Carbon::parse($tglMulai)->startOfDay(),
+            Carbon::parse($tglAkhir)->startOfDay()
+        );
+
+        $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+            [$nip],
+            $dates,
+            $excludePenugasanId
+        );
+
+        return $conflict['messages'];
     }
 
     /**
@@ -547,19 +688,31 @@ class Penugasan extends Model
 
             return $this->save();
         }
+        $this->loadMissing('kegiatan');
+        $context = [
+            'sifat' => 'B',
+            'kode_klasifikasi' => 'KP.650',
+            'perihal' => $this->kegiatan?->nama ? "Surat Tugas: {$this->kegiatan->nama}" : 'Surat Tugas',
+            'kegiatan_manmit_id' => $this->kegiatan?->kegiatan_manmit_id,
+        ];
+
         if ($mode_langsung) {
-            $surat_tugas = NomorSurat::create([
+            $surat_tugas = new NomorSurat([
                 'nomor' => $data['nomor'],
                 'sub_nomor' => $data['subnomor'] == '' ? null : $data['subnomor'],
                 'tanggal_nomor' => $data['tanggal_nomor'],
                 'jenis' => Constants::JENIS_NOMOR_SURAT_TUGAS,
                 'tahun' => $data['tanggal_nomor']->year,
-            ]);
+                'status' => Constants::STATUS_NOMOR_SURAT_TERPAKAI,
+                'sumber' => 'MANUAL',
+            ] + $context);
+            $surat_tugas->nomor_formatted = $surat_tugas->display_nomor;
+            $surat_tugas->save();
             $this->surat_tugas_id = $surat_tugas->id;
 
             return $this->save();
         }
-        $this->surat_tugas_id = NomorSurat::generateNomorSuratTugas(Carbon::parse($this->tgl_pengajuan_tugas))->id;
+        $this->surat_tugas_id = NomorSurat::generateNomorSuratTugas(Carbon::parse($this->tgl_pengajuan_tugas), $context)->id;
 
         return $this->save();
     }
@@ -574,7 +727,12 @@ class Penugasan extends Model
 
             return $this->save();
         }
-        $this->surat_perjadin_id = NomorSurat::generateNomorSuratPerjadin(Carbon::parse($this->tgl_pengajuan_tugas))->id;
+        $this->loadMissing('kegiatan');
+        $this->surat_perjadin_id = NomorSurat::generateNomorSuratPerjadin(Carbon::parse($this->tgl_pengajuan_tugas), [
+            'kode_klasifikasi' => 'PL.300',
+            'perihal' => $this->kegiatan?->nama ? "SPD: {$this->kegiatan->nama}" : 'Surat Perjalanan Dinas',
+            'kegiatan_manmit_id' => $this->kegiatan?->kegiatan_manmit_id,
+        ])->id;
 
         return $this->save();
     }
@@ -584,6 +742,36 @@ class Penugasan extends Model
         if (! $this->canSetujui($checkRole)) {
             return 0;
         }
+
+        if (! empty($this->nip)) {
+            $this->loadMissing('kegiatan');
+            $conflictMessages = self::findConflictMessagesForPegawai(
+                (string) $this->nip,
+                (string) $this->jenis_surat_tugas,
+                $this->kegiatan,
+                $this->tgl_mulai_tugas,
+                $this->tgl_akhir_tugas,
+                (int) $this->id
+            );
+
+            if (! empty($conflictMessages)) {
+                Log::warning('Persetujuan penugasan ditolak karena bentrok tanggal perjadin/translok.', [
+                    'penugasan_id' => $this->id,
+                    'errors' => $conflictMessages,
+                ]);
+                if (! app()->runningInConsole()) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Persetujuan Ditolak — Jadwal Bentrok')
+                        ->body(implode(' ', $conflictMessages))
+                        ->persistent()
+                        ->send();
+                }
+
+                return 0;
+            }
+        }
+
         if (! $this->surat_tugas_id) {
             $this->assignNomorSuratTugas($mode_langsung, $data);
         }
@@ -635,6 +823,8 @@ class Penugasan extends Model
 
         $res = $this->riwayatPengajuan?->updateStatus(Constants::STATUS_PENGAJUAN_DITOLAK, 'tgl_ditolak', now());
         if ($res) {
+            JadwalTranslok::where('penugasan_id', $this->id)->delete();
+            AlokasiTranslok::where('penugasan_mitra_id', $this->id)->update(['penugasan_mitra_id' => null]);
             SuratTugasNotificationService::notifyDitolak($this);
         }
 
@@ -664,6 +854,9 @@ class Penugasan extends Model
         }
 
         $this->riwayatPengajuan?->updateStatus(Constants::STATUS_PENGAJUAN_DIBATALKAN, 'tgl_dibatalkan', now());
+
+        JadwalTranslok::where('penugasan_id', $this->id)->delete();
+        AlokasiTranslok::where('penugasan_mitra_id', $this->id)->update(['penugasan_mitra_id' => null]);
 
         return $this->delete();
     }
@@ -733,26 +926,48 @@ class Penugasan extends Model
 
     public static function getDisabledDates(array $nips): array
     {
-        $penugasans = Penugasan::whereIn('nip', $nips)
-            ->whereNotNull('surat_perjadin_id')
+        if (empty($nips)) {
+            return [];
+        }
+
+        $windowStart = now()->subMonths(2)->toDateString();
+        $windowEnd = now()->addMonths(5)->toDateString();
+
+        $penugasanQuery = Penugasan::whereIn('nip', $nips)
+            ->whereDate('tgl_akhir_tugas', '>=', $windowStart)
+            ->whereDate('tgl_mulai_tugas', '<=', $windowEnd)
             ->whereHas('riwayatPengajuan', function (Builder $query) {
-                $query->whereIn(
-                    'status',
-                    [
-                        Constants::STATUS_PENGAJUAN_DIKIRIM,
-                        Constants::STATUS_PENGAJUAN_DISETUJUI,
-                        Constants::STATUS_PENGAJUAN_DICETAK,
-                        Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
-                        Constants::STATUS_PENGAJUAN_DICAIRKAN,
-                        Constants::STATUS_PENGAJUAN_PERLU_REVISI,
-                    ]
-                )
-                    ->whereDate('tgl_mulai_tugas', '>=', now()->subMonth(2))
-                    ->whereDate('tgl_akhir_tugas', '<=', now()->addMonth(2));
-            })->get();
+                $query->whereIn('status', TranslokQuotaService::ACTIVE_STATUSES);
+            });
+
+        TranslokQuotaService::applyPerjadinOrTranslokFilter($penugasanQuery);
+        $penugasans = $penugasanQuery->get();
+
         $res = [];
         foreach ($penugasans as $p) {
-            $res = array_merge($res, self::generateDateRange(Carbon::parse($p->tgl_mulai_tugas), Carbon::parse($p->tgl_akhir_tugas)));
+            if (! $p->tgl_mulai_tugas || ! $p->tgl_akhir_tugas) {
+                continue;
+            }
+            $res = array_merge($res, self::generateDateRange(
+                Carbon::parse($p->tgl_mulai_tugas)->startOfDay(),
+                Carbon::parse($p->tgl_akhir_tugas)->startOfDay()
+            ));
+        }
+
+        $unlinkedJadwals = JadwalTranslok::query()
+            ->whereNull('penugasan_id')
+            ->whereDate('tanggal', '>=', $windowStart)
+            ->whereDate('tanggal', '<=', $windowEnd)
+            ->whereHas('alokasiTranslok', function (Builder $q) use ($nips): void {
+                $q->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+                    ->whereIn('nip', $nips);
+            })
+            ->get(['tanggal']);
+
+        foreach ($unlinkedJadwals as $jadwal) {
+            if ($jadwal->tanggal) {
+                $res[] = $jadwal->tanggal->toDateString();
+            }
         }
 
         return collect($res)->unique()->flatten()->toArray();

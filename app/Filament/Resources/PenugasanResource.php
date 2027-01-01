@@ -4,11 +4,15 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PenugasanResource\Pages;
 use App\Filament\Resources\PenugasanResource\Widgets\StatusSuratTugasChart;
+use App\Models\AlokasiTranslok;
 use App\Models\Kegiatan;
 use App\Models\MasterSls;
 use App\Models\Mitra;
 use App\Models\Pegawai;
 use App\Models\Penugasan;
+use App\Services\SuratTugas\SuratTugasService;
+use App\Services\SuratTugas\SuratTugasValidationService;
+use App\Services\SuratTugas\TranslokQuotaService;
 use App\Supports\Constants;
 use App\Supports\TanggalMerah;
 use Filament\Actions\Action;
@@ -20,6 +24,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Filament\Forms;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -112,6 +117,7 @@ class PenugasanResource extends Resource
                 ->searchable(['nama'])
                 ->multiple(),
             SelectFilter::make('riwayatPengajuan')
+                ->label('Status Pengajuan')
                 ->options(Constants::STATUS_PENGAJUAN_OPTIONS)
                 ->searchable()
                 ->multiple()
@@ -303,15 +309,97 @@ class PenugasanResource extends Resource
         ];
     }
 
+    private static function kegiatanHasLockedJenisSurat(?string $kegiatanId): bool
+    {
+        if (empty($kegiatanId)) {
+            return false;
+        }
+
+        return Kegiatan::whereKey($kegiatanId)->whereNotNull('jenis_surat_tugas_default')->exists();
+    }
+
     public static function formPengajuan()
     {
         return [
+            Select::make('kegiatan_id')
+                ->label('Kegiatan')
+                ->preload()
+                ->live()
+                ->options(function (): array {
+                    return Kegiatan::orderBy('created_at', 'desc')
+                        ->get(['id', 'nama', 'jenis_surat_tugas_default'])
+                        ->mapWithKeys(function (Kegiatan $k): array {
+                            $suffix = $k->jenis_surat_tugas_default
+                                ? ' — '.SuratTugasValidationService::formatJenisSuratLabel((string) $k->jenis_surat_tugas_default)
+                                : '';
+
+                            return [$k->id => "{$k->nama}{$suffix}"];
+                        })
+                        ->toArray();
+                })
+                ->afterStateUpdated(function (?string $state, Set $set): void {
+                    if (! $state) {
+                        $set('jenis_surat_tugas', null);
+                        $set('transportasi', null);
+
+                        return;
+                    }
+
+                    $defaultJenis = Kegiatan::whereKey($state)->value('jenis_surat_tugas_default');
+                    $set('jenis_surat_tugas', $defaultJenis ?: null);
+                    if ($defaultJenis === Constants::NON_SPPD) {
+                        $set('transportasi', null);
+                    }
+                    $set('tgl_mulai_tugas', null);
+                })
+                ->required()
+                ->searchable(),
             Select::make('jenis_surat_tugas')
+                ->label('Jenis Surat Tugas')
                 ->options(
                     Constants::JENIS_SURAT_TUGAS_OPTIONS
                 )
                 ->live()
-                ->required(),
+                ->required()
+                ->hidden(fn (Get $get): bool => empty($get('kegiatan_id')))
+                ->disabled(fn (Get $get): bool => self::kegiatanHasLockedJenisSurat($get('kegiatan_id')))
+                ->dehydrated(true)
+                ->helperText(fn (Get $get): string => self::kegiatanHasLockedJenisSurat($get('kegiatan_id'))
+                    ? 'Otomatis mengikuti pengaturan Kegiatan (1 Kegiatan = 1 Jenis ST). Untuk jenis lain, pilih atau buat Kegiatan terpisah dalam Rangkaian yang sama.'
+                    : 'Kegiatan lama ini belum memiliki jenis ST tetap; silakan pilih secara manual.'),
+            Placeholder::make('info_translok_kegiatan')
+                ->label('Status Jenis Surat & Alokasi Translok')
+                ->visible(function (Get $get): bool {
+                    $kegiatanId = $get('kegiatan_id');
+                    if (! $kegiatanId) {
+                        return false;
+                    }
+                    $kegiatan = Kegiatan::find($kegiatanId);
+
+                    return $kegiatan && ($kegiatan->has_translok !== null || $kegiatan->jenis_surat_tugas_default !== null);
+                })
+                ->content(function (Get $get): string {
+                    $kegiatan = Kegiatan::withCount('alokasiTransloks')->find($get('kegiatan_id'));
+                    if (! $kegiatan) {
+                        return '-';
+                    }
+
+                    $jenisSurat = $get('jenis_surat_tugas');
+                    if (! empty($kegiatan->jenis_surat_tugas_default) && $jenisSurat && $jenisSurat !== $kegiatan->jenis_surat_tugas_default) {
+                        $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $kegiatan->jenis_surat_tugas_default);
+
+                        return "⚠️ Kegiatan ini ditetapkan menggunakan jenis surat tugas {$expectedLabel}. Ubah Jenis Surat Tugas menjadi {$expectedLabel}.";
+                    }
+
+                    if ($kegiatan->has_translok !== true) {
+                        return 'Kegiatan ini tanpa alokasi translok khusus.';
+                    }
+
+                    $jenisLabel = Constants::JENIS_SURAT_TUGAS_OPTIONS[$kegiatan->jenis_surat_tugas_default ?? ''] ?? 'Fleksibel';
+                    $mode = $kegiatan->enforce_kuota_translok ? 'Enforced (Wajib ada di Matriks & Sisa Kuota Cukup)' : 'Monitoring Saja';
+
+                    return "Jenis ST Kegiatan: {$jenisLabel} | Terdaftar di Matriks: {$kegiatan->alokasi_transloks_count} petugas | Mode: {$mode}";
+                }),
             Select::make('jenis_peserta')
                 ->hidden(function (Get $get) {
                     return $get('jenis_surat_tugas') == null;
@@ -331,7 +419,41 @@ class PenugasanResource extends Resource
 
                 ->label('Mitra Ditugaskan')
                 ->live()
-                ->options(function () {
+                ->options(function (Get $get): array {
+                    $kegiatanId = $get('kegiatan_id');
+                    $jenisSurat = $get('jenis_surat_tugas');
+                    if ($kegiatanId && $jenisSurat) {
+                        $kegiatan = Kegiatan::find($kegiatanId);
+                        $isNonSppdTranslok = ($kegiatan?->jenis_surat_tugas_default === Constants::NON_SPPD);
+                        if ($kegiatan && $kegiatan->has_translok === true && ($jenisSurat !== Constants::NON_SPPD || $isNonSppdTranslok)) {
+                            $alokasis = AlokasiTranslok::where('kegiatan_id', $kegiatan->id)
+                                ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
+                                ->with('mitra')
+                                ->get()
+                                ->keyBy('id_sobat');
+                            $usage = app(TranslokQuotaService::class)->getUsageSummaryForKegiatan((string) $kegiatan->id, null, $isNonSppdTranslok);
+
+                            return Mitra::query()
+                                ->orderBy('nama_1')
+                                ->get()
+                                ->mapWithKeys(function (Mitra $m) use ($alokasis, $kegiatan): array {
+                                    $sobat = (string) $m->id_sobat;
+                                    /** @var AlokasiTranslok|null $alokasi */
+                                    $alokasi = $alokasis->get($sobat);
+                                    if ($alokasi) {
+                                        $label = "{$m->nama_1} [Di Matriks — Jatah: {$alokasi->kuota_translok}x]";
+                                    } else {
+                                        $label = $kegiatan->enforce_kuota_translok
+                                            ? "{$m->nama_1} [❌ Tidak di Matriks]"
+                                            : "{$m->nama_1} [Belum di Matriks]";
+                                    }
+
+                                    return [$sobat => $label];
+                                })
+                                ->toArray();
+                        }
+                    }
+
                     return Mitra::pluck('nama_1', 'id_sobat')->toArray();
                 })
                 ->searchDebounce(100)
@@ -372,7 +494,42 @@ class PenugasanResource extends Resource
                 })
                 ->label('Pegawai Ditugaskan')
                 ->live()
-                ->options(function () {
+                ->options(function (Get $get): array {
+                    $kegiatanId = $get('kegiatan_id');
+                    $jenisSurat = $get('jenis_surat_tugas');
+                    if ($kegiatanId && $jenisSurat) {
+                        $kegiatan = Kegiatan::find($kegiatanId);
+                        $isNonSppdTranslok = ($kegiatan?->jenis_surat_tugas_default === Constants::NON_SPPD);
+                        if ($kegiatan && $kegiatan->has_translok === true && ($jenisSurat !== Constants::NON_SPPD || $isNonSppdTranslok)) {
+                            $alokasis = AlokasiTranslok::where('kegiatan_id', $kegiatan->id)
+                                ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+                                ->get()
+                                ->keyBy('nip');
+                            $usage = app(TranslokQuotaService::class)->getUsageSummaryForKegiatan((string) $kegiatan->id, null, $isNonSppdTranslok);
+
+                            return Pegawai::query()
+                                ->orderBy('nama')
+                                ->get()
+                                ->mapWithKeys(function (Pegawai $p) use ($alokasis, $usage, $kegiatan): array {
+                                    $nip = (string) $p->nip;
+                                    /** @var AlokasiTranslok|null $alokasi */
+                                    $alokasi = $alokasis->get($nip);
+                                    if ($alokasi) {
+                                        $used = $usage['by_nip'][$nip] ?? 0;
+                                        $sisa = max(0, $alokasi->kuota_translok - $used);
+                                        $label = "{$p->nama} [Sisa Translok: {$sisa}/{$alokasi->kuota_translok} hr]";
+                                    } else {
+                                        $label = $kegiatan->enforce_kuota_translok
+                                            ? "{$p->nama} [❌ Tidak di Matriks]"
+                                            : "{$p->nama} [Belum di Matriks]";
+                                    }
+
+                                    return [$nip => $label];
+                                })
+                                ->toArray();
+                        }
+                    }
+
                     return Pegawai::pluck('nama', 'nip')->toArray();
                 })
                 ->searchDebounce(100)
@@ -401,14 +558,6 @@ class PenugasanResource extends Resource
                 })
                 ->required()
                 ->multiple(),
-            Select::make('kegiatan_id')
-                ->label('Kegiatan')
-                ->preload()
-                ->options(function () {
-                    return Kegiatan::orderBy('created_at', 'desc')->pluck('nama', 'id')->toArray();
-                })
-                ->required()
-                ->searchable(['nama']),
             DatePicker::make('tgl_pengajuan_tugas')
                 ->native(false)
                 ->helperText('Tanggal ini bukan tanggal mulai surat tugas, tapi tanggal Anda membuat pengajuan ini.')
@@ -438,12 +587,16 @@ class PenugasanResource extends Resource
                     return min(now()->addMonth(5), $kegiatan?->tgl_akhir_perjadin, $get('tgl_akhir_tugas'));
                 })
                 ->disabledDates(function (Get $get) {
-                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                    $nips = (array) ($get('nips') ?? []);
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
 
-                        return [];
+                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                        return TranslokQuotaService::isNonSppdTranslok($kegiatan)
+                            ? Penugasan::getDisabledDates($nips)
+                            : [];
                     }
 
-                    return array_merge(Penugasan::getDisabledDates($get('nips')), TanggalMerah::getLiburDates());
+                    return array_merge(Penugasan::getDisabledDates($nips), TanggalMerah::getLiburDates());
                 })
                 ->required()
                 ->label('Tanggal Mulai Penugasan'),
@@ -461,14 +614,20 @@ class PenugasanResource extends Resource
                     return now()->subMonth(2);
                 })
                 ->maxDate(function (Get $get) {
-                    if ($get('jenis_surat_tugas') == Constants::NON_SPPD) {
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
+                    if (! TranslokQuotaService::isPerjadinOrTranslok((string) $get('jenis_surat_tugas'), $kegiatan)) {
                         return now()->addMonth(5);
                     }
 
-                    return Penugasan::getMinDate($get('tgl_mulai_tugas'), $get('nips')) ?? now()->addMonth(5);
+                    return Penugasan::getMinDate($get('tgl_mulai_tugas'), (array) ($get('nips') ?? [])) ?? now()->addMonth(5);
                 })
                 ->disabledDates(function (Get $get) {
-                    return Penugasan::getDisabledDates($get('nips'));
+                    $kegiatan = $get('kegiatan_id') ? Kegiatan::find($get('kegiatan_id')) : null;
+                    if (! TranslokQuotaService::isPerjadinOrTranslok((string) $get('jenis_surat_tugas'), $kegiatan)) {
+                        return [];
+                    }
+
+                    return Penugasan::getDisabledDates((array) ($get('nips') ?? []));
                 })
                 ->required()
                 ->label('Tanggal Selesai Penugasan'),
@@ -848,12 +1007,46 @@ class PenugasanResource extends Resource
         ]);
     }
 
+    /**
+     * Eager-load jumlah anggota dan jumlah status DIKIRIM dalam satu grup_id.
+     *
+     * @param  Builder<Penugasan>  $query
+     * @return Builder<Penugasan>
+     */
+    public static function withGroupCounts(Builder $query): Builder
+    {
+        return $query->withCount([
+            'satuGrupPengajuan',
+            'satuGrupPengajuan as grup_pending_count' => fn (Builder $q) => $q->whereHas(
+                'riwayatPengajuan',
+                fn (Builder $rq) => $rq->where('status', Constants::STATUS_PENGAJUAN_DIKIRIM)
+            ),
+        ]);
+    }
+
+    private static function pendingGroupCount(Penugasan $record): int
+    {
+        $cached = $record->getAttribute('grup_pending_count');
+        if ($cached !== null) {
+            return (int) $cached;
+        }
+
+        if (empty($record->grup_id)) {
+            return 0;
+        }
+
+        return $record->satuGrupPengajuan()
+            ->whereHas('riwayatPengajuan', fn (Builder $q) => $q->where('status', Constants::STATUS_PENGAJUAN_DIKIRIM))
+            ->count();
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->modifyQueryUsing(function (Builder $query) {
-                return $query->with(['riwayatPengajuan']);
+                return self::withGroupCounts($query->with(['riwayatPengajuan']));
             })
+            ->defaultSort('penugasans.created_at', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('pegawai.nama')
                     ->toggleable()
@@ -944,12 +1137,23 @@ class PenugasanResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
                     ->mountUsing(function (Schema $form, Penugasan $record) {
-                        $pegawais = Pegawai::whereIn('nip', Penugasan::find($record->id)->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
-                            $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
-                        })->pluck('nip'));
-                        $mitras = Mitra::whereIn('id_sobat', Penugasan::find($record->id)->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
-                            $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
-                        })->pluck('id_sobat'));
+                        $status = $record->riwayatPengajuan?->status;
+                        $useGrup = in_array($status, [
+                            Constants::STATUS_PENGAJUAN_DIKIRIM,
+                            Constants::STATUS_PENGAJUAN_PERLU_REVISI,
+                        ], true) && ! empty($record->grup_id);
+
+                        if ($useGrup) {
+                            $pegawais = Pegawai::whereIn('nip', $record->satuGrupPengajuan()->whereNotNull('nip')->pluck('nip'));
+                            $mitras = Mitra::whereIn('id_sobat', $record->satuGrupPengajuan()->whereNotNull('id_sobat')->pluck('id_sobat'));
+                        } else {
+                            $pegawais = Pegawai::whereIn('nip', $record->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
+                                $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
+                            })->pluck('nip'));
+                            $mitras = Mitra::whereIn('id_sobat', $record->satuSurat()->whereHas('riwayatPengajuan', function ($query) {
+                                $query->where('status', Constants::STATUS_PENGAJUAN_DISETUJUI);
+                            })->pluck('id_sobat'));
+                        }
                         $form->fill([
                             ...$record->toArray(),
                             ...[
@@ -985,6 +1189,36 @@ class PenugasanResource extends Resource
                         return self::notify('danger', 'Aksi penyetujuan gagal');
                     })
                     ->label('Setujui'),
+                Action::make('setujui_grup')
+                    ->label(fn (Penugasan $record): string => 'Setujui Grup ('.self::pendingGroupCount($record).')')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->visible(fn (Penugasan $record): bool => $record->canSetujui()
+                        && ! empty($record->grup_id)
+                        && self::pendingGroupCount($record) > 1)
+                    ->requiresConfirmation()
+                    ->modalHeading('Setujui Seluruh Surat Tugas dalam 1 Grup?')
+                    ->modalDescription(function (Penugasan $record): string {
+                        $count = self::pendingGroupCount($record);
+                        $kegiatanNama = $record->kegiatan->nama ?? '-';
+
+                        return "Sebanyak {$count} pengajuan Surat Tugas pada kegiatan \"{$kegiatanNama}\" akan disetujui sekaligus dan memakai 1 nomor ST"
+                            .($record->jenis_surat_tugas !== Constants::NON_SPPD ? ' (serta 1 nomor SPD).' : '.');
+                    })
+                    ->action(function (Penugasan $record): void {
+                        try {
+                            $res = app(SuratTugasService::class)->approveGroup((string) $record->grup_id, checkRole: true);
+                            $nomor = $res['nomor_st'] ? " (No. ST: {$res['nomor_st']})" : '';
+                            self::notify('success', "Berhasil menyetujui {$res['approved']} pengajuan dalam 1 grup{$nomor}.");
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Persetujuan Grup Ditolak')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->persistent()
+                                ->send();
+                        }
+                    }),
                 Action::make('batalkan')
                     ->visible(function (Penugasan $record) {
                         return $record->canBatalkan();
@@ -1011,6 +1245,25 @@ class PenugasanResource extends Resource
                         return self::notify('danger', 'Aksi penolakan gagal');
                     })
                     ->label('Tolak'),
+                Action::make('tolak_grup')
+                    ->label(fn (Penugasan $record): string => 'Tolak Grup ('.self::pendingGroupCount($record).')')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (Penugasan $record): bool => $record->canTolak()
+                        && ! empty($record->grup_id)
+                        && self::pendingGroupCount($record) > 1)
+                    ->requiresConfirmation()
+                    ->modalHeading('Tolak Seluruh Surat Tugas dalam 1 Grup?')
+                    ->modalDescription(fn (Penugasan $record): string => 'Sebanyak '.self::pendingGroupCount($record).' pengajuan pada grup ini akan ditolak sekaligus.')
+                    ->action(function (Penugasan $record): void {
+                        $res = app(SuratTugasService::class)->rejectGroup((string) $record->grup_id, checkRole: true);
+                        self::notify(
+                            $res['rejected'] > 0 ? 'success' : 'danger',
+                            $res['rejected'] > 0
+                                ? "Berhasil menolak {$res['rejected']} pengajuan dalam 1 grup."
+                                : 'Aksi penolakan grup gagal.'
+                        );
+                    }),
                 // Action::make("cetak")
                 //     ->visible(function (Penugasan $record){
                 //         return $record->canCetak();
@@ -1175,11 +1428,33 @@ class PenugasanResource extends Resource
                         Textarea::make('catatan_butuh_perbaikan')
                             ->label('Catatan Revisi')
                             ->disabled(),
+                        Select::make('kegiatan_id')
+                            ->label('Kegiatan')
+                            ->relationship('kegiatan', 'id')
+                            ->searchDebounce(100)
+                            ->getOptionLabelFromRecordUsing(fn (Kegiatan $record) => $record->nama)
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $defaultJenis = Kegiatan::whereKey($state)->value('jenis_surat_tugas_default');
+                                if ($defaultJenis) {
+                                    $set('jenis_surat_tugas', $defaultJenis);
+                                    if ($defaultJenis === Constants::NON_SPPD) {
+                                        $set('transportasi', null);
+                                    }
+                                }
+                            })
+                            ->required()
+                            ->searchable(['nama']),
                         Select::make('jenis_surat_tugas')
                             ->options(
                                 Constants::JENIS_SURAT_TUGAS_OPTIONS
                             )
                             ->searchable()
+                            ->disabled(fn (Get $get): bool => self::kegiatanHasLockedJenisSurat($get('kegiatan_id')))
+                            ->dehydrated(true)
                             ->required(),
                         Select::make('nip')
                             ->label('Pegawai')
@@ -1189,13 +1464,6 @@ class PenugasanResource extends Resource
                             ->searchDebounce(100)
                             ->searchable(['nama'])
                             ->required(),
-                        Select::make('kegiatan_id')
-                            ->label('Kegiatan')
-                            ->relationship('kegiatan', 'id')
-                            ->searchDebounce(100)
-                            ->getOptionLabelFromRecordUsing(fn (Kegiatan $record) => $record->nama)
-                            ->required()
-                            ->searchable(['nama']),
                         DatePicker::make('tgl_mulai_tugas')
                             ->required()
                             ->label('Tanggal Mulai Penugasan'),

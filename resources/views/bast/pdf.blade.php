@@ -193,7 +193,7 @@
         {{-- (KOP SURAT TIDAK BERUBAH) --}}
         <div style="display: flex;">
             <div style="max-width: 600px; display: flex">
-                <div><span><img width=97 height=69 src="{{ asset('SPPD_files/Image_001.png') }}"></span></div>
+                <div><span><img width=97 height=69 alt="Logo BPS" src="{{ asset(config('satker.branding.logo_path', 'images/logo-bps.png')) }}"></span></div>
                 <div
                     style="text-indent: 0pt; line-height: 107%; text-align: left; align-self: center; padding-left: 10px;">
                     <h1 style="padding-bottom: 10pt;">BADAN PUSAT STATISTIK</h1>

@@ -50,18 +50,19 @@ class PenugasanTable extends BaseWidget
     }
     protected function getTableQuery(): Builder
     {
-        return Penugasan::query()
-            ->with([
-                'riwayatPengajuan',
-                'pegawai',
-                'mitra',
-                'pengaju',
-                'kegiatan',
-                'tujuanSuratTugas',
-                'suratTugas',
-                'plh',
-            ])
-            ->orderBy('tgl_mulai_tugas', 'desc');
+        return PenugasanResource::withGroupCounts(
+            Penugasan::query()
+                ->with([
+                    'riwayatPengajuan',
+                    'pegawai',
+                    'mitra',
+                    'pengaju',
+                    'kegiatan',
+                    'tujuanSuratTugas',
+                    'suratTugas',
+                    'plh',
+                ])
+        );
     }
     public function table(Table $table): Table
     {
@@ -71,8 +72,9 @@ class PenugasanTable extends BaseWidget
             //     $this->getTableHeaderActions()
             // )
             ->query(
-                $this->getTableQuery()->latest('created_at')
+                $this->getTableQuery()
             )
+            ->defaultSort('penugasans.created_at', 'desc')
             ->columns([
                 TextColumn::make('tertugas')
                     ->label("Tertugas")
@@ -83,7 +85,12 @@ class PenugasanTable extends BaseWidget
                         });
                     }),
                 TextColumn::make('jenisPetugas')
-                    ->label("Pegawai/Mitra"),
+                    ->label("Pegawai/Mitra")
+                    ->description(function (Penugasan $record): ?string {
+                        $count = (int) ($record->getAttribute('satu_grup_pengajuan_count') ?? 0);
+
+                        return $count > 1 ? "ST Bersama ({$count} org)" : null;
+                    }),
                 TextColumn::make('pengaju.nama')
                     ->label("Pengaju")
                     ->searchable()
@@ -94,7 +101,13 @@ class PenugasanTable extends BaseWidget
                     ->sortable(),
                 TextColumn::make('tgl_perjadin')
                     ->badge()
+                    ->sortable(['tgl_mulai_tugas', 'tgl_akhir_tugas'])
                     ->label('Tanggal Perjadin'),
+                TextColumn::make('created_at')
+                    ->label('Dibuat Pada')
+                    ->dateTime('d M Y H:i')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('riwayatPengajuan.last_status')
                     ->label("Status")
                     // ->color('danger')
@@ -110,7 +123,7 @@ class PenugasanTable extends BaseWidget
                     ->badge()
             ])
             ->defaultPaginationPageOption(10)
-            ->paginationPageOptions([5, 10, 25]);
+            ->paginationPageOptions([5, 10, 25, 50, 100]);
 
     }
 }

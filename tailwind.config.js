@@ -1,3 +1,4 @@
+import colors from 'tailwindcss/colors';
 import forms from '@tailwindcss/forms';
 
 /** @type {import('tailwindcss').Config} */
@@ -11,7 +12,11 @@ export default {
         preflight: false,
     },
     theme: {
-        extend: {},
+        extend: {
+            colors: {
+                primary: colors.teal,
+            },
+        },
     },
     plugins: [
         forms({ strategy: 'class' }),

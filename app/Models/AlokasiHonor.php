@@ -5,10 +5,17 @@ namespace App\Models;
 use App\Supports\TanggalMerah;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Sipancong\Pengajuan;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Carbon;
 
+/**
+ * @property-read object{nominal_batch?: float|string|null}|null $pivot
+ * @property-read Mitra|null $mitra
+ * @property-read Honor|null $honor
+ */
 class AlokasiHonor extends Model
 {
     use HasFactory;
@@ -25,6 +32,8 @@ class AlokasiHonor extends Model
 
     /**
      * Relasi ke Mitra yang dialokasikan.
+     *
+     * @return BelongsTo<Mitra, $this>
      */
     public function mitra(): BelongsTo
     {
@@ -33,6 +42,8 @@ class AlokasiHonor extends Model
 
     /**
      * Relasi ke jenis Honor yang dialokasikan.
+     *
+     * @return BelongsTo<Honor, $this>
      */
     public function honor(): BelongsTo
     {
@@ -53,6 +64,18 @@ class AlokasiHonor extends Model
     public function bast(): BelongsTo
     {
         return $this->belongsTo(NomorSurat::class, 'surat_bast_id');
+    }
+
+    /**
+     * Pengajuan FP BOS yang membayarkan alokasi honor ini (mendukung pecah bayar/termin).
+     *
+     * @return BelongsToMany<Pengajuan, $this>
+     */
+    public function pengajuans(): BelongsToMany
+    {
+        return $this->belongsToMany(Pengajuan::class, 'sp_pengajuan_alokasi_honor', 'alokasi_honor_id', 'pengajuan_id')
+            ->withPivot('nominal_batch')
+            ->withTimestamps();
     }
 
     /**

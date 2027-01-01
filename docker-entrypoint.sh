@@ -16,7 +16,12 @@ fi
 
 # Automatic migration on container startup (Ensures DB is ready on Coolify autodeploy)
 echo "Running database migrations..."
-php artisan migrate --force --no-interaction || true
+if ! php artisan migrate --force --no-interaction; then
+  echo "CRITICAL: Database migration failed! Check logs immediately before serving new schema writes." >&2
+  if [ "${FAIL_ON_MIGRATE_ERROR:-0}" = "1" ]; then
+    exit 1
+  fi
+fi
 
 # Production Caching & Framework Optimizations (Config, Routes, Views, Filament, Icons)
 if [ "$APP_ENV" = "production" ]; then

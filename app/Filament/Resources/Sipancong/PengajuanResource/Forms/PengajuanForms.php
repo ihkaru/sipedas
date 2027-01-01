@@ -2,15 +2,23 @@
 
 namespace App\Filament\Resources\Sipancong\PengajuanResource\Forms;
 
+use App\Models\Kegiatan;
+use App\Models\KegiatanManmit;
 use App\Models\Pegawai;
+use App\Models\Sipancong\AturanJenisBelanja;
 use App\Models\Sipancong\JenisDokumen;
 use App\Models\Sipancong\Pengajuan;
 use App\Models\Sipancong\StatusPembayaran;
 use App\Models\Sipancong\StatusPengajuan;
 use App\Models\Sipancong\Subfungsi;
+use App\Services\Sipancong\FpBosParserService;
+use App\Services\Sipancong\GdriveChecklistService;
 use App\Supports\SipancongConstants as Constants;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
@@ -19,7 +27,9 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\HtmlString;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class PengajuanForms
 {
@@ -30,8 +40,119 @@ class PengajuanForms
     public static function pengajuanPembayaran(): array
     {
         return [
+            Fieldset::make('Akselerasi: Drop PDF Form Permintaan (FP) BOS (Opsional)')
+                ->schema([
+                    FileUpload::make('fp_bos_pdf_temp')
+                        ->label('Unggah PDF FP BOS untuk Auto-Isi (tidak disimpan permanen)')
+                        ->acceptedFileTypes(['application/pdf'])
+                        ->storeFiles(false)
+                        ->maxSize(10240)
+                        ->live()
+                        ->helperText('AI mengekstrak No. FP (mendukung multi-FP), Detail FA, Uraian, Nominal, dan Tanggal. Arsip tetap disimpan di 1 link Google Drive.')
+                        ->afterStateUpdated(function ($state, Set $set): void {
+                            if (! $state instanceof TemporaryUploadedFile) {
+                                return;
+                            }
+                            try {
+                                $realPath = $state->getRealPath();
+                                if (! $realPath) {
+                                    return;
+                                }
+                                $parsed = app(FpBosParserService::class)->parsePdfPath($realPath);
+                                if ($parsed['nomor_form_pembayaran']) {
+                                    $set('nomor_form_pembayaran', $parsed['nomor_form_pembayaran']);
+                                }
+                                if ($parsed['nomor_detail_fa']) {
+                                    $set('nomor_detail_fa', $parsed['nomor_detail_fa']);
+                                }
+                                if ($parsed['uraian_pengajuan']) {
+                                    $set('uraian_pengajuan', $parsed['uraian_pengajuan']);
+                                }
+                                if ($parsed['nominal_pengajuan']) {
+                                    $set('nominal_pengajuan', $parsed['nominal_pengajuan']);
+                                }
+                                if ($parsed['tanggal_surat']) {
+                                    $set('tanggal_pengajuan', $parsed['tanggal_surat']);
+                                }
+
+                                $notif = Notification::make()
+                                    ->title('PDF FP BOS berhasil dibaca')
+                                    ->body(empty($parsed['warnings'])
+                                        ? 'Silakan periksa singkat lalu kirim pengajuan.'
+                                        : implode(' ', $parsed['warnings']));
+                                empty($parsed['warnings']) ? $notif->success()->send() : $notif->warning()->send();
+                            } catch (\Throwable $e) {
+                                Notification::make()
+                                    ->warning()
+                                    ->title('Auto-isi FP BOS dilewati')
+                                    ->body($e->getMessage())
+                                    ->send();
+                            }
+                        }),
+                ]),
             Fieldset::make('Informasi Utama Pengajuan')
                 ->schema([
+                    Grid::make(3)->schema([
+                        Select::make('kegiatan_manmit_id')
+                            ->label('Survei / Rangkaian (Opsional)')
+                            ->options(fn (): array => KegiatanManmit::getSelectOptions()->all())
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->nullable(),
+                        Select::make('kegiatan_id')
+                            ->label('Sub-Kegiatan (Opsional)')
+                            ->options(function (Get $get): array {
+                                $q = Kegiatan::query()->orderByDesc('created_at');
+                                if ($get('kegiatan_manmit_id')) {
+                                    $q->where('kegiatan_manmit_id', $get('kegiatan_manmit_id'));
+                                }
+
+                                return $q->limit(100)->pluck('nama', 'id')->all();
+                            })
+                            ->searchable()
+                            ->nullable(),
+                        Select::make('jenis_belanja_kode')
+                            ->label('Jenis Belanja (12 Kasus)')
+                            ->options(fn (): array => AturanJenisBelanja::selectOptions())
+                            ->searchable()
+                            ->live()
+                            ->nullable(),
+                    ]),
+                    Placeholder::make('guardrail_jenis_belanja')
+                        ->label('')
+                        ->hidden(fn (Get $get): bool => empty($get('jenis_belanja_kode')))
+                        ->content(function (Get $get): HtmlString {
+                            $nominal = is_numeric($get('nominal_pengajuan')) ? (float) $get('nominal_pengajuan') : null;
+                            $bundle = GdriveChecklistService::buildFor($get('jenis_belanja_kode'), $nominal);
+                            $aturan = $bundle['aturan'];
+                            if (! $aturan) {
+                                return new HtmlString('');
+                            }
+
+                            $blokBadge = match ($aturan->blok_presensi) {
+                                AturanJenisBelanja::BLOK_WAJIB => '<span style="color:#b45309;font-weight:700;">WAJIB Blok Presensi di BOS</span>',
+                                AturanJenisBelanja::BLOK_DILARANG => '<span style="color:#b91c1c;font-weight:700;">DILARANG Blok Presensi di BOS</span>',
+                                default => '<span style="color:#475569;">Blok Presensi tidak berlaku</span>',
+                            };
+
+                            $items = array_map(
+                                fn (array $it): string => '<li>'.e($it['dokumen']).' <em style="color:#64748b;">('.e($it['sumber']).')</em></li>',
+                                $bundle['checklist']
+                            );
+                            $warningHtml = $aturan->banner_warning_sakti
+                                ? '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#fef3c7;color:#92400e;font-weight:600;">'.e($aturan->banner_warning_sakti).'</div>'
+                                : '';
+
+                            return new HtmlString(
+                                '<div style="padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;font-size:12px;">'
+                                .'<div><strong>Tipe Form BOS:</strong> '.e((string) $aturan->tipe_form_bos).' | '.$blokBadge.'</div>'
+                                .'<div><strong>Jalur SAKTI:</strong> '.e((string) $aturan->jalur_sakti_default).'</div>'
+                                .'<ul style="margin:6px 0 0 18px;list-style:disc;">'.implode('', $items).'</ul>'
+                                .$warningHtml
+                                .'</div>'
+                            );
+                        }),
                     Grid::make(2)->schema([
                         Select::make("nip_penanggung_jawab")
                             ->label("Penanggung Jawab")
@@ -98,9 +219,16 @@ class PengajuanForms
                             ->required(),
                     ]),
                     TextInput::make("link_folder_dokumen")
-                        ->label("Link Folder Bukti Dukung")
+                        ->label("Link Folder Bukti Dukung (Google Drive)")
                         ->url()
-                        ->helperText(new HtmlString("Pastikan akses folder sudah <strong>terbuka untuk edit</strong>!"))
+                        ->rules([
+                            fn () => function (string $attribute, $value, \Closure $fail): void {
+                                if ($value && ! GdriveChecklistService::isValidGoogleDriveUrl((string) $value)) {
+                                    $fail('Gunakan tautan Google Drive yang valid (drive.google.com / docs.google.com).');
+                                }
+                            },
+                        ])
+                        ->helperText(new HtmlString("1 folder Google Drive sebagai arsip tunggal. Pastikan akses sudah <strong>terbuka untuk edit</strong>!"))
                         ->required(),
                 ])
         ];
@@ -119,29 +247,12 @@ class PengajuanForms
                     TextInput::make("nominal_pengajuan")->numeric()->prefix('Rp')->readOnly(),
                 ]),
 
-            // Menampilkan catatan dan kolom tanggapan hanya jika ada catatan dari pemeriksa tersebut.
-            Fieldset::make('Tanggapan untuk PPK')
-                // ->relationship('statusPengajuanPpk') // <-- HAPUS BARIS INI
-                ->hidden(fn(Get $get) => $get('status_pengajuan_ppk_id') != Constants::STATUS_DITOLAK)
-                ->schema([
-                    Textarea::make("catatan_ppk")->label("Catatan dari PPK")->readOnly(),
-                    Textarea::make("tanggapan_pengaju_ke_ppk")->label("Tanggapan Anda untuk PPK")->required(),
-                ]),
-
+            // Tanggapan pengaju disederhanakan: hanya PPSPM yang aktif (PPK=0%, Bendahara=0.1% di TA 2026).
             Fieldset::make('Tanggapan untuk PPSPM')
-                // ->relationship('statusPengajuanPpspm') // <-- HAPUS BARIS INI
                 ->hidden(fn(Get $get) => $get('status_pengajuan_ppspm_id') != Constants::STATUS_DITOLAK)
                 ->schema([
                     Textarea::make("catatan_ppspm")->label("Catatan dari PPSPM")->readOnly(),
                     Textarea::make("tanggapan_pengaju_ke_ppspm")->label("Tanggapan Anda untuk PPSPM")->required(),
-                ]),
-
-            Fieldset::make('Tanggapan untuk Bendahara')
-                // ->relationship('statusPengajuanBendahara') // <-- HAPUS BARIS INI
-                ->hidden(fn(Get $get) => $get('status_pengajuan_bendahara_id') != Constants::STATUS_DITOLAK)
-                ->schema([
-                    Textarea::make("catatan_bendahara")->label("Catatan dari Bendahara")->readOnly(),
-                    Textarea::make("tanggapan_pengaju_ke_bendahara")->label("Tanggapan Anda untuk Bendahara")->required(),
                 ]),
         ];
     }
@@ -387,43 +498,21 @@ class PengajuanForms
             Fieldset::make('Detail Pengajuan (Read-only)')
                 ->schema(self::getReadOnlyInfoFields()),
 
-            Fieldset::make('Proses Pembayaran')
+            Fieldset::make('Proses Pembayaran (Lean — 3 Opsi Aktif)')
                 ->schema([
                     Select::make("status_pembayaran_id")
-                        ->label("Status Pembayaran")
-                        ->preload()
-                        ->options(StatusPembayaran::pluck("nama", "id"))
+                        ->label("Metode / Status Pembayaran")
+                        ->options(Constants::activeStatusOptions())
+                        ->default(Constants::PEMBAYARAN_SUDAH_CMS)
                         ->live()
-                        ->searchable()
                         ->required(),
-                    Grid::make(2)->schema([
-                        TextInput::make("nominal_dibayarkan")
-                            ->label("Nominal Dibayarkan")
-                            ->numeric()->prefix('Rp')
-                            ->required(fn(Get $get) => Constants::isSelesaiDibayar($get('status_pembayaran_id')))
-                            ->visible(fn(Get $get) => !is_null($get('status_pembayaran_id')) && $get('status_pembayaran_id') != Constants::PEMBAYARAN_BELUM_DOK_FISIK),
-                        TextInput::make("nominal_dikembalikan")
-                            ->label("Nominal Dikembalikan")
-                            ->numeric()->prefix('Rp')
-                            ->required(fn(Get $get) => Constants::isSelesaiDibayar($get('status_pembayaran_id')))
-                            ->visible(fn(Get $get) => !is_null($get('status_pembayaran_id')) && $get('status_pembayaran_id') != Constants::PEMBAYARAN_BELUM_DOK_FISIK),
-                    ]),
-                    Grid::make(2)->schema([
-                        Select::make("jenis_dokumen_id")
-                            ->label("Jenis Dokumen Dasar")
-                            ->preload()
-                            ->options(JenisDokumen::pluck('nama', 'id'))
-                            ->required(fn(Get $get) => in_array($get('status_pembayaran_id'), [Constants::PEMBAYARAN_PROSES_CATAT_LS, Constants::PEMBAYARAN_PROSES_CATAT_SPBY]))
-                            ->visible(fn(Get $get) => in_array($get('status_pembayaran_id'), [Constants::PEMBAYARAN_PROSES_CATAT_LS, Constants::PEMBAYARAN_PROSES_CATAT_SPBY])),
-                        TextInput::make("nomor_dokumen")
-                            ->label("Nomor SPM / SPBY")
-                            ->required(fn(Get $get) => in_array($get('status_pembayaran_id'), [Constants::PEMBAYARAN_PROSES_CATAT_LS, Constants::PEMBAYARAN_PROSES_CATAT_SPBY]))
-                            ->visible(fn(Get $get) => in_array($get('status_pembayaran_id'), [Constants::PEMBAYARAN_PROSES_CATAT_LS, Constants::PEMBAYARAN_PROSES_CATAT_SPBY])),
-                    ]),
                     DatePicker::make('tanggal_pembayaran')
                         ->label("Tanggal Pembayaran/Cair")
-                        ->required(fn(Get $get) => Constants::isSelesaiDibayar($get('status_pembayaran_id')))
-                        ->visible(fn(Get $get) => Constants::isSelesaiDibayar($get('status_pembayaran_id'))),
+                        ->default(now())
+                        ->maxDate(now())
+                        ->rules(['before_or_equal:today'])
+                        ->helperText('Nominal dibayarkan otomatis diset = nominal pengajuan (dikembalikan = 0). File SPBy/SP2D cukup disimpan di Google Drive.')
+                        ->required(),
                 ]),
         ];
     }

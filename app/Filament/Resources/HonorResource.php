@@ -230,6 +230,42 @@ class HonorResource extends Resource
                                 return 'Akan dibuat setelah form diisi';
                             }),
                     ])->columns(2),
+
+                Section::make('Referensi Detail POK dari KAK Induk')
+                    ->description('Acuan kroscek satuan, harga satuan, pagu, dan sisa anggaran yang telah dipilih saat menyusun KAK Induk (read-only).')
+                    ->collapsible()
+                    ->columnSpanFull()
+                    ->visible(fn (Get $get, ?Honor $record): bool => filled($get('kegiatan_manmit_id') ?? $record?->kegiatan_manmit_id))
+                    ->schema([
+                        Placeholder::make('pok_kak_reference')
+                            ->hiddenLabel()
+                            ->content(function (Get $get, ?Honor $record): \Illuminate\Support\HtmlString {
+                                $kegiatanId = $get('kegiatan_manmit_id') ?? $record?->kegiatan_manmit_id;
+                                if (! $kegiatanId) {
+                                    return new \Illuminate\Support\HtmlString('');
+                                }
+
+                                $manmit = \App\Models\KegiatanManmit::find($kegiatanId);
+                                if (! $manmit) {
+                                    return new \Illuminate\Support\HtmlString('');
+                                }
+
+                                $kak = is_array($manmit->kak_induk_json) ? $manmit->kak_induk_json : [];
+                                $pokItems = is_array($kak['pok_items'] ?? null) ? $kak['pok_items'] : [];
+                                $pokSnapshot = is_array($kak['pok_snapshot'] ?? null) ? $kak['pok_snapshot'] : null;
+
+                                $html = view('filament.resources.honor.partials.pok-kak-reference', [
+                                    'manmit' => $manmit,
+                                    'pokItems' => $pokItems,
+                                    'pokSnapshot' => $pokSnapshot,
+                                    'totalPagu' => (float) ($kak['total_pagu'] ?? 0),
+                                    'totalSisa' => (float) ($kak['total_sisa'] ?? 0),
+                                    'progressUrl' => KegiatanManmitResource::getUrl('progress', ['record' => $manmit->id]),
+                                ])->render();
+
+                                return new \Illuminate\Support\HtmlString($html);
+                            }),
+                    ]),
             ]);
     }
 

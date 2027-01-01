@@ -31,6 +31,7 @@ class ManmitSyncApiController extends Controller
             'extension_version' => ['nullable', 'string', 'max:32'],
             'options' => ['nullable', 'array'],
             'options.create_new_kegiatan_manmit' => ['nullable', 'boolean'],
+            'options.split_by_stage' => ['nullable', 'boolean'],
             'kegiatans' => ['nullable', 'array'],
             'pesertas' => ['nullable', 'array'],
         ]);
@@ -53,6 +54,7 @@ class ManmitSyncApiController extends Controller
             'extension_version' => ['nullable', 'string', 'max:32'],
             'options' => ['nullable', 'array'],
             'options.create_new_kegiatan_manmit' => ['nullable', 'boolean'],
+            'options.split_by_stage' => ['nullable', 'boolean'],
             'kegiatans' => ['nullable', 'array'],
             'pesertas' => ['nullable', 'array'],
         ]);

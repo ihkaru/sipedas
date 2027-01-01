@@ -22,11 +22,28 @@ return [
     'kabupaten' => env('SATKER_KABUPATEN', 'Mempawah'),
     'provinsi' => env('SATKER_PROVINSI', 'Kalimantan Barat'),
     'ibukota' => env('SATKER_IBUKOTA', 'Mempawah'), // Kota kedudukan kantor
-    'alamat' => env('SATKER_ALAMAT', 'Jl. Raden Kusno No. 1, Mempawah'),
+    'alamat' => env('SATKER_ALAMAT', 'Jl. Raden Kusno No. 59, Mempawah'),
     'kodepos' => env('SATKER_KODEPOS', '78912'),
-    'telepon' => env('SATKER_TELEPON', ''),
+    'telepon' => env('SATKER_TELEPON', '(+62561) 691049'),
+    'fax' => env('SATKER_FAX', '(+62561) 6695439'),
     'email' => env('SATKER_EMAIL', 'bps6104@bps.go.id'),
     'website' => env('SATKER_WEBSITE', 'https://mempawahkab.bps.go.id'),
+    'kode_dipa' => env('SATKER_KODE_DIPA', '428403'),
+    'dipa_nomor' => env('SATKER_DIPA_NOMOR', 'SP DIPA-054.01.2.428403/2026'),
+    'dipa_tanggal' => env('SATKER_DIPA_TANGGAL', '1 Desember 2025'),
+    'program_default' => env('SATKER_PROGRAM_DEFAULT', '054.01.GG. PROGRAM PENYEDIAAN DAN PELAYANAN INFORMASI STATISTIK'),
+    'sk_kpa_pusat' => env('SATKER_SK_KPA_PUSAT', 'Keputusan Kepala Badan Pusat Statistik Nomor 252/PA/2023 tentang Kuasa Pengguna Anggaran di Lingkungan Badan Pusat Statistik'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Branding & Aset Kop Naskah Dinas
+    |--------------------------------------------------------------------------
+    */
+
+    'branding' => [
+        'logo_path' => env('SATKER_LOGO_PATH', 'images/logo-bps.png'),
+        'logo_kegiatan_path' => env('SATKER_LOGO_KEGIATAN_PATH', ''),
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -82,6 +99,25 @@ return [
         'sppd' => env('FORMAT_SURAT_SPPD', '{nomor}{sub_nomor}/{kode_surat}/PL.300/{bulan}/{tahun}'),
         'bast' => env('FORMAT_SURAT_BAST', '{nomor}{sub_nomor}/{kode_satker}/BAST/{bulan}/{tahun}'),
         'spk' => env('FORMAT_SURAT_SPK', 'B-{nomor}{sub_nomor}/{kode_surat}/{kode_klasifikasi}/{bulan}/{tahun}'),
+        'surat_keluar' => env('FORMAT_SURAT_KELUAR', '{sifat}-{nomor}{sub_nomor}{sub_huruf}/{kode_unit}/{kode_klasifikasi}/{tahun}'),
+        'sk_kpa' => env('FORMAT_SURAT_SK_KPA', '{nomor}{sub_nomor}{sub_huruf}/KPA/{tahun}'),
+        'sk_kepala' => env('FORMAT_SURAT_SK_KEPALA', '{nomor}{sub_nomor}{sub_huruf}/KP-{kode_satker}/{tahun}'),
+        'surat_pesanan' => env('FORMAT_SURAT_PESANAN', 'B-{nomor}{sub_nomor}{sub_huruf}/{kode_unit}/PL.200/{tahun}'),
+    ],
+
+    'agenda_surat' => [
+        'gsheet_id' => env('SATKER_AGENDA_GSHEET_ID', '1kbvTnpEwlyt6HbtIlD7at-Eg7zgTUt7GUHP9uJx2wgA'),
+        'ssot_cutoff_date' => env('SATKER_AGENDA_CUTOFF_DATE', '2027-01-01'),
+        'uses_tte_default' => env('SATKER_AGENDA_USES_TTE', false),
+        'units' => [
+            env('SATKER_KODE', '6104').'0' => 'Pimpinan / Kepala BPS',
+            env('SATKER_KODE', '6104').'1' => 'Subbagian Umum / TU',
+            env('SATKER_KODE', '6104').'2' => 'Statistik Sosial',
+            env('SATKER_KODE', '6104').'3' => 'Statistik Produksi',
+            env('SATKER_KODE', '6104').'4' => 'Statistik Distribusi',
+            env('SATKER_KODE', '6104').'5' => 'Nerwilis',
+            env('SATKER_KODE', '6104').'6' => 'IPDS',
+        ],
     ],
 
     /*

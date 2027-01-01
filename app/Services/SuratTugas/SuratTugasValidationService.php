@@ -15,6 +15,48 @@ use Illuminate\Validation\ValidationException;
 class SuratTugasValidationService
 {
     /**
+     * Normalisasi string/alias jenis surat tugas menjadi konstanta kanonik.
+     */
+    public static function normalizeJenisSuratTugas(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $jenisSuratMap = [
+            'NON_SPPD' => Constants::NON_SPPD,
+            'PERJALAN_DINAS_DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'PDK' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'PERJALANAN_DINAS_LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'PDLK' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
+            'PERJALANAN_DINAS_PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+            'PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+            'MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
+        ];
+
+        return $jenisSuratMap[strtoupper($trimmed)] ?? $trimmed;
+    }
+
+    /**
+     * Format label jenis surat tugas untuk pesan validasi & UI.
+     */
+    public static function formatJenisSuratLabel(string $jenis): string
+    {
+        if ($jenis === Constants::NON_SPPD) {
+            return 'Non-SPPD';
+        }
+
+        return Constants::JENIS_SURAT_TUGAS_OPTIONS[$jenis] ?? $jenis;
+    }
+
+    /**
      * Normalisasi payload mentah menjadi format seragam standar penugasan.
      */
     public function normalize(array $data): array
@@ -32,28 +74,26 @@ class SuratTugasValidationService
         if (empty($data['nama_tempat_tujuan']) && ! empty($data['lokasi'])) {
             $data['nama_tempat_tujuan'] = $data['lokasi'];
         }
-        if (! isset($data['jenis_surat_tugas']) && isset($data['apakah_sppd'])) {
+        if ((! isset($data['jenis_surat_tugas']) || trim((string) $data['jenis_surat_tugas']) === '') && isset($data['apakah_sppd'])) {
             $data['jenis_surat_tugas'] = ((int) $data['apakah_sppd'] === 1)
                 ? Constants::PERJALAN_DINAS_DALAM_KOTA
                 : Constants::NON_SPPD;
         }
 
-        // 1. Jenis Surat Tugas
-        $jenisSurat = $data['jenis_surat_tugas'] ?? Constants::NON_SPPD;
-        $jenisSuratUpper = strtoupper(trim((string) $jenisSurat));
-        $jenisSuratMap = [
-            'NON_SPPD' => Constants::NON_SPPD,
-            'PERJALAN_DINAS_DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'DALAM_KOTA' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'PDK' => Constants::PERJALAN_DINAS_DALAM_KOTA,
-            'PERJALANAN_DINAS_LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'LUAR_KOTA' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'PDLK' => Constants::PERJALANAN_DINAS_LUAR_KOTA,
-            'PERJALANAN_DINAS_PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-            'PAKET_MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-            'MEETING' => Constants::PERJALANAN_DINAS_PAKET_MEETING,
-        ];
-        $data['jenis_surat_tugas'] = $jenisSuratMap[$jenisSuratUpper] ?? $jenisSurat;
+        // 1. Jenis Surat Tugas (warisi default kegiatan bila tidak dikirim)
+        $explicitJenis = self::normalizeJenisSuratTugas(
+            isset($data['jenis_surat_tugas']) ? (string) $data['jenis_surat_tugas'] : null
+        );
+        if ($explicitJenis === null) {
+            $defaultJenis = ! empty($data['kegiatan_id'])
+                ? Kegiatan::whereKey($data['kegiatan_id'])->value('jenis_surat_tugas_default')
+                : null;
+            $data['jenis_surat_tugas'] = is_string($defaultJenis) && trim($defaultJenis) !== ''
+                ? (self::normalizeJenisSuratTugas($defaultJenis) ?? Constants::NON_SPPD)
+                : Constants::NON_SPPD;
+        } else {
+            $data['jenis_surat_tugas'] = $explicitJenis;
+        }
 
         // 2. Normalisasi Personil (Pegawai & Mitra)
         $nips = [];
@@ -149,7 +189,9 @@ class SuratTugasValidationService
         $data['tbh_hari_jalan_akhir'] = isset($data['tbh_hari_jalan_akhir']) ? (int) $data['tbh_hari_jalan_akhir'] : 0;
 
         // 8. Normalisasi Transportasi
-        if (! empty($data['transportasi'])) {
+        if (array_key_exists('transportasi', $data) && $data['transportasi'] === '') {
+            $data['transportasi'] = null;
+        } elseif (! empty($data['transportasi'])) {
             $tr = strtoupper(trim((string) $data['transportasi']));
             $trMap = [
                 '-' => Constants::NON_TRANSPORTASI,
@@ -216,7 +258,7 @@ class SuratTugasValidationService
      * Pemeriksaan kelayakan pre-flight dry-run (Agent-Native).
      * Tidak memutasi database, mengembalikan status kelayakan, error rincian, dan remediasi aksi.
      */
-    public function checkEligibility(array $raw): array
+    public function checkEligibility(array $raw, ?int $excludePenugasanId = null): array
     {
         $data = $this->normalize($raw);
         $errors = [];
@@ -239,6 +281,15 @@ class SuratTugasValidationService
             if (! $kegiatan) {
                 $errors['kegiatan_id'] = ["Kegiatan dengan ID '{$data['kegiatan_id']}' tidak ditemukan."];
                 $remediations['kegiatan_id'] = 'Periksa kembali ID kegiatan melalui endpoint GET /api/v1/kegiatan-manmit.';
+            } elseif (! isset($errors['jenis_surat_tugas'])
+                && ! empty($kegiatan->jenis_surat_tugas_default)
+                && $data['jenis_surat_tugas'] !== $kegiatan->jenis_surat_tugas_default) {
+                $expectedLabel = self::formatJenisSuratLabel((string) $kegiatan->jenis_surat_tugas_default);
+                $actualLabel = self::formatJenisSuratLabel((string) $data['jenis_surat_tugas']);
+                $errors['jenis_surat_tugas'] = [
+                    "Kegiatan '{$kegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel} (tidak boleh diajukan sebagai {$actualLabel}).",
+                ];
+                $remediations['jenis_surat_tugas'] = "Gunakan jenis surat tugas {$kegiatan->jenis_surat_tugas_default} (atau kosongkan agar otomatis mengikuti kegiatan), atau buat/duplikat kegiatan terpisah dalam Rangkaian yang sama untuk jenis {$data['jenis_surat_tugas']}.";
             }
         }
 
@@ -334,56 +385,47 @@ class SuratTugasValidationService
                     $errors['tgl_mulai_tugas'] = ["Tanggal mulai penugasan ({$tglMulai->toDateString()}) jatuh pada hari libur atau akhir pekan."];
                     $remediations['tgl_mulai_tugas'] = "Untuk perjalanan dinas (SPPD), tanggal mulai penugasan harus jatuh pada hari kerja, atau aktifkan setting 'allow_weekend_travel'.";
                 }
+            }
 
-                // b. Cek Bentrok Jadwal Perjadin untuk Pegawai yang ditugaskan
-                if (! empty($nips)) {
-                    $requestedDates = Penugasan::generateDateRange($tglMulai, $tglAkhir);
+            // b. Cek Bentrok Jadwal Perjadin / Translok untuk Pegawai (SPPD apapun atau Non-SPPD ber-translok; tidak boleh dobel di tanggal sama)
+            if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatan) && ! empty($nips)) {
+                $requestedDates = Penugasan::generateDateRange(
+                    $tglMulai->copy()->startOfDay(),
+                    $tglAkhir->copy()->startOfDay()
+                );
 
-                    // Ambil seluruh penugasan SPPD aktif yang bersinggungan langsung dengan rentang tanggal yang diminta
-                    $overlappingPenugasans = Penugasan::whereIn('nip', $nips)
-                        ->whereNotNull('surat_perjadin_id')
-                        ->whereDate('tgl_mulai_tugas', '<=', $tglAkhir->toDateString())
-                        ->whereDate('tgl_akhir_tugas', '>=', $tglMulai->toDateString())
-                        ->whereHas('riwayatPengajuan', function ($q) {
-                            $q->whereIn('status', [
-                                Constants::STATUS_PENGAJUAN_DIKIRIM,
-                                Constants::STATUS_PENGAJUAN_DISETUJUI,
-                                Constants::STATUS_PENGAJUAN_DICETAK,
-                                Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
-                                Constants::STATUS_PENGAJUAN_DICAIRKAN,
-                                Constants::STATUS_PENGAJUAN_PERLU_REVISI,
-                            ]);
-                        })->get();
+                $conflictResult = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+                    $nips,
+                    $requestedDates,
+                    $excludePenugasanId
+                );
 
-                    $overlapDates = [];
-                    foreach ($overlappingPenugasans as $op) {
-                        $opDates = Penugasan::generateDateRange(Carbon::parse($op->tgl_mulai_tugas), Carbon::parse($op->tgl_akhir_tugas));
-                        $overlapDates = array_merge($overlapDates, array_intersect($requestedDates, $opDates));
+                if (! empty($conflictResult['overlapping_dates'])) {
+                    $errors['jadwal_bentrok'] = $conflictResult['messages'];
+                    $remediations['jadwal_bentrok'] = 'Pilih tanggal lain yang tidak tumpang-tindih untuk pegawai terkait. Tidak diperbolehkan dobel perjadin/translok di tanggal yang sama (kecuali penugasan Non-SPPD tanpa translok).';
+                    $conflicts['overlapping_dates'] = $conflictResult['overlapping_dates'];
+                    $conflicts['pegawai'] = $conflictResult['pegawai'];
+                }
+            }
+
+            // c. Cek Jenis Surat & Kuota Matriks Alokasi Translok pada Kegiatan (berlaku untuk SPPD maupun Non-SPPD ber-translok)
+            if ($kegiatan && ! isset($errors['jenis_surat_tugas'])) {
+                $translokService = app(TranslokQuotaService::class);
+                $requestedDays = $translokService->calculateDays($tglMulai, $tglAkhir);
+                $translokCheck = $translokService->validateAllocation(
+                    $kegiatan,
+                    $data['jenis_surat_tugas'],
+                    $nips,
+                    $mitras,
+                    $requestedDays
+                );
+
+                if (! $translokCheck['eligible']) {
+                    foreach ($translokCheck['errors'] as $key => $msgs) {
+                        $errors[$key] = $msgs;
                     }
-                    $overlapDates = array_values(array_unique($overlapDates));
-
-                    if (! empty($overlapDates)) {
-                        $errors['jadwal_bentrok'] = ['Terdapat personil yang sudah memiliki agenda Perjalanan Dinas (SPPD) lain pada tanggal: '.implode(', ', $overlapDates)];
-                        $remediations['jadwal_bentrok'] = 'Pilih rentang tanggal lain yang tidak tumpang-tindih atau gunakan jenis penugasan Non-SPPD.';
-                        $conflicts['overlapping_dates'] = $overlapDates;
-
-                        // Rinci pegawai mana yang bentrok
-                        foreach ($nips as $nipCheck) {
-                            $pegawaiOverlap = $overlappingPenugasans->where('nip', $nipCheck);
-                            if ($pegawaiOverlap->isNotEmpty()) {
-                                $pegDates = [];
-                                foreach ($pegawaiOverlap as $pop) {
-                                    $popDates = Penugasan::generateDateRange(Carbon::parse($pop->tgl_mulai_tugas), Carbon::parse($pop->tgl_akhir_tugas));
-                                    $pegDates = array_merge($pegDates, array_intersect($requestedDates, $popDates));
-                                }
-                                $peg = Pegawai::where('nip', $nipCheck)->first();
-                                $conflicts['pegawai'][] = [
-                                    'nip' => $nipCheck,
-                                    'nama' => $peg ? $peg->nama : $nipCheck,
-                                    'bentrok_dates' => array_values(array_unique($pegDates)),
-                                ];
-                            }
-                        }
+                    foreach ($translokCheck['remediations'] as $key => $hint) {
+                        $remediations[$key] = $hint;
                     }
                 }
             }

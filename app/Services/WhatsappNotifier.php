@@ -13,6 +13,17 @@ use Throwable;
 class WhatsappNotifier
 {
     /**
+     * Kategori event notifikasi yang bersifat opt-in (default nonaktif sampai diaktifkan di Pengaturan).
+     *
+     * @var list<string>
+     */
+    public const DEFAULT_DISABLED_EVENTS = [
+        'whatsapp_notify_perjadin_deadline',
+        'whatsapp_notify_perjadin_visum',
+        'whatsapp_notify_perjadin_pj_digest',
+    ];
+
+    /**
      * Mengirim pesan WhatsApp menggunakan Aina Whatsmeow Gateway (default) atau Fonnte API dengan logging terpusat.
      * Mendukung opt-out notifikasi secara global, per jenis event, atau per nomor pegawai melalui menu Pengaturan.
      *
@@ -107,7 +118,7 @@ class WhatsappNotifier
             Log::warning("WhatsappNotifier: Failed to read event setting '{$eventKey}': ".$e->getMessage());
         }
 
-        return true;
+        return ! in_array($eventKey, self::DEFAULT_DISABLED_EVENTS, true);
     }
 
     /**

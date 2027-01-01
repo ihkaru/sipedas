@@ -13,6 +13,11 @@ class EditKegiatanManmit extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('progress')
+                ->label('Progress End-to-End')
+                ->icon('heroicon-o-chart-bar-square')
+                ->color('info')
+                ->url(fn (): string => KegiatanManmitResource::getUrl('progress', ['record' => $this->record])),
             Actions\DeleteAction::make(),
         ];
     }

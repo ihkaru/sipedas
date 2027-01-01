@@ -12,7 +12,7 @@ Dokumen ini menjelaskan rancangan dan cara kerja sistem **Dokter-V** (Digitalisa
 > Untuk mencegah kerancuan istilah:
 > 1. **Dokter V / Dokter-V**: Nama resmi dari **keseluruhan aplikasi dan platform** ini secara utuh.
 > 2. **SiPEDAS**: Nama historis lama aplikasi yang saat ini **hanya berfungsi sebagai codename repositori** kode sumber Git (`ihkaru/sipedas`).
-> 3. **Sipancong**: Hanyalah **codename internal untuk modul pengajuan dan verifikasi berkas pembayaran** keuangan (perjalanan dinas, transport lokal, honor survei/sensus).
+> 3. **Pengajuan & Verifikasi Pembayaran**: Istilah resmi untuk modul pengujian dan verifikasi tagihan keuangan (perjalanan dinas, transport lokal, honor survei/sensus) di rute `/a/pembayaran`.
 
 ---
 

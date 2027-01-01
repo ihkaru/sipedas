@@ -46,13 +46,14 @@ return [
 
         's3' => [
             'driver' => 's3',
-            'key' => env('AWS_ACCESS_KEY_ID'),
-            'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
-            'bucket' => env('AWS_BUCKET'),
+            'key' => env('S3_DOKTERV_ACCESS_KEY', env('AWS_ACCESS_KEY_ID')),
+            'secret' => env('S3_DOKTERV_SECRET_KEY', env('AWS_SECRET_ACCESS_KEY')),
+            'region' => env('S3_REGION', env('AWS_DEFAULT_REGION', 'id-mempawah-1')),
+            'bucket' => env('S3_DOKTERV_BUCKET', env('AWS_BUCKET', 'dokterv')),
             'url' => env('AWS_URL'),
-            'endpoint' => env('AWS_ENDPOINT'),
-            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'endpoint' => env('S3_ENDPOINT', env('AWS_ENDPOINT')),
+            'use_path_style_endpoint' => env('S3_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', true)),
+            'visibility' => 'private',
             'throw' => false,
         ],
 

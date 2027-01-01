@@ -5,6 +5,7 @@ namespace App\Models;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
@@ -49,6 +50,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'appearance_prefs' => 'array',
         ];
     }
 
@@ -61,7 +63,10 @@ class User extends Authenticatable implements FilamentUser
             || app()->environment('local');
     }
 
-    public function pegawai()
+    /**
+     * @return HasOne<Pegawai, $this>
+     */
+    public function pegawai(): HasOne
     {
         return $this->hasOne(Pegawai::class, "email", "email");
     }

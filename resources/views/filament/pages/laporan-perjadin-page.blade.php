@@ -298,6 +298,10 @@
             }
         </style>
 
+        @if($this->getPenugasan() && !empty($deadlineEval))
+            @include('filament.pages.partials.laporan-perjadin-tenggat', ['penugasanTenggat' => $this->getPenugasan()])
+        @endif
+
         <!-- WIZARD STEP 1: FORM INPUT SMART SEQUENTIAL STOPS -->
         @if(!$isGenerated && !$isGenerating)
             <div class="no-print bg-white dark:bg-gray-900 shadow-xl rounded-2xl p-4 md:p-6 border border-gray-100 dark:border-gray-800 transition duration-300">

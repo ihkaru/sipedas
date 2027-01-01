@@ -64,6 +64,18 @@ class PengajuanResource extends Resource
                         // ->form(PengajuanForms::fullForm()) // EditAction akan menggunakan form() utama secara default
                         ->hidden(fn(): bool => !auth()->user()->hasRole(['super_admin', 'Admin'])),
 
+                    Action::make("cek_pra_ppspm")
+                        ->label("Cek Pra-PPSPM")
+                        ->icon("heroicon-o-shield-check")
+                        ->color("info")
+                        ->action(function (Pengajuan $record): void {
+                            $audit = app(\App\Services\AI\PreFlightSpjAuditorService::class)->audit($record);
+                            $notif = Notification::make()
+                                ->title($audit['ready'] ? 'Siap Masuk Meja PPSPM' : 'Ada Peringatan Lunak (Soft Warning)')
+                                ->body(empty($audit['warnings']) ? 'Seluruh 6 pemeriksaan awal lolos.' : implode(' | ', $audit['warnings']));
+                            $audit['ready'] ? $notif->success()->send() : $notif->warning()->send();
+                        }),
+
                     Action::make("linkfolder")
                         ->label("Lihat Dokumen")
                         ->icon("heroicon-m-link")
@@ -301,16 +313,18 @@ class PengajuanResource extends Resource
                         ->form([
                             Select::make('status_pembayaran_id')
                                 ->label('Metode / Status Pembayaran')
-                                ->options(StatusPembayaran::pluck('nama', 'id'))
+                                ->options(Constants::activeStatusOptions())
                                 ->default(Constants::PEMBAYARAN_SUDAH_CMS)
                                 ->required(),
                             DatePicker::make('tanggal_pembayaran')
                                 ->label('Tanggal Pembayaran / Cair')
                                 ->default(now())
+                                ->maxDate(now())
+                                ->rules(['before_or_equal:today'])
                                 ->required(),
                             Toggle::make('kirim_wa')
                                 ->label('Kirim Notifikasi WhatsApp ke Pengaju')
-                                ->default(false)
+                                ->default(fn (): bool => PengajuanServices::defaultKirimWa())
                                 ->helperText('Kirim notifikasi otomatis ke nomor WhatsApp pengaju bahwa dana telah dicairkan.'),
                         ])
                         ->modalHeading('Pencairan Dana Pengajuan Terpilih')

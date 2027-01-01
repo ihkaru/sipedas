@@ -304,8 +304,8 @@
 
 <body contenteditable="true">
     <p style=" text-indent: 0pt; text-align: center">
-        <span><img width="98" height="69" alt="D:\Logo\BPS-small.png" title="D:\Logo\BPS-small.png"
-                src="{{ asset('SPPD_files/Image_001.png') }}" /></span>
+        <span><img width="98" height="69" alt="Logo BPS"
+                src="{{ asset(config('satker.branding.logo_path', 'images/logo-bps.png')) }}" /></span>
     </p>
     <p style="text-indent: 0pt; text-align: left"><br /></p>
     <h1 style="
@@ -796,8 +796,8 @@
         <div style="display: flex;">
             <div style="max-width: 300px; display: flex">
                 <div>
-                    <span><img width="94" height="71" alt="D:\Logo\BPS-small.png"
-                            title="D:\Logo\BPS-small.png" src="{{ asset('SPPD_files/Image_002.png') }}" /></span>
+                    <span><img width="94" height="71" alt="Logo BPS"
+                            src="{{ asset(config('satker.branding.logo_path', 'images/logo-bps.png')) }}" /></span>
                 </div>
                 <div class="s4"
                     style="

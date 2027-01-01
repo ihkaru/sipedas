@@ -168,4 +168,78 @@ class AIServiceTest extends TestCase
             'nomor_surat_tugas' => '123/ST/2026',
         ]);
     }
+
+    public function test_aiservice_sends_strict_json_schema_and_falls_back_to_json_object_when_unsupported(): void
+    {
+        $calls = 0;
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => function ($request) use (&$calls) {
+                $calls++;
+                $data = $request->data();
+                if ($calls === 1) {
+                    $this->assertSame('json_schema', $data['response_format']['type'] ?? null);
+                    $this->assertTrue($data['response_format']['json_schema']['strict'] ?? false);
+                    return Http::response([
+                        'error' => ['message' => 'response_format json_schema is unsupported by upstream'],
+                    ], 400);
+                }
+
+                $this->assertSame('json_object', $data['response_format']['type'] ?? null);
+                return Http::response([
+                    'choices' => [[
+                        'message' => [
+                            'content' => json_encode([
+                                'dasar_pelaksanaan' => 'ST-001',
+                                'moda_transportasi' => 'Kendaraan Pribadi',
+                                'daerah_dikunjungi' => 'Mempawah Hilir',
+                                'tabel_kegiatan' => [
+                                    [
+                                        'tanggal' => '2026-12-22',
+                                        'waktu' => '08.00 - 12.00',
+                                        'uraian_kegiatan' => ['Baris 1', 'Baris 2'],
+                                        'permasalahan_pemecahan' => null,
+                                        'keterangan' => 123,
+                                    ],
+                                ],
+                                'ringkasan' => 'Ringkasan.',
+                            ]),
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $service = new AIService();
+        $result = $service->generateStructuredReport([], [
+            'kegiatan_nama' => 'Sensus Ekonomi',
+            'nomor_surat_tugas' => 'ST-001',
+        ]);
+
+        $this->assertSame(2, $calls);
+        $this->assertCount(1, $result['tabel_kegiatan']);
+        $this->assertSame("Baris 1\nBaris 2", $result['tabel_kegiatan'][0]['uraian_kegiatan']);
+        $this->assertSame('-', $result['tabel_kegiatan'][0]['permasalahan_pemecahan']);
+        $this->assertSame('123', $result['tabel_kegiatan'][0]['keterangan']);
+        $this->assertSame('', $result['kesimpulan']);
+    }
+
+    public function test_aiservice_rejects_refusal_and_invalid_tabel_kegiatan_type(): void
+    {
+        Http::fake([
+            'https://ai.example.com/v1/chat/completions' => Http::response([
+                'choices' => [[
+                    'message' => [
+                        'refusal' => 'Cannot comply.',
+                        'content' => null,
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $service = new AIService();
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('LLM refused request');
+
+        $service->generateStructuredReport([], ['kegiatan_nama' => 'Test']);
+    }
 }

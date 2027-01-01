@@ -6,6 +6,7 @@ use App\Models\LaporanPerjadin;
 use App\Models\Penugasan;
 use App\Models\PresetRutePerjadin;
 use App\Services\AIService;
+use App\Services\PerjadinDeadlineService;
 use App\Supports\Constants;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -80,6 +81,14 @@ class LaporanPerjadinPage extends Page
     public ?string $draftSavedAt = null;
     public ?string $errorMessage = null;
 
+    // Kepatuhan tenggat 1 bulan & SPTJM keterlambatan
+    /** @var array<string, mixed> */
+    public array $deadlineEval = [];
+    public string $alasanKeterlambatan = '';
+    public mixed $sptjmUpload = null;
+    public ?string $sptjmFilePath = null;
+    public bool $canApproveDispensasi = false;
+
     // The generated AI report layout (5-column official BPS standard format)
     public array $reportData = [
         'dasar_pelaksanaan' => '',
@@ -123,7 +132,7 @@ class LaporanPerjadinPage extends Page
     protected function loadSuratTugasOptions(): void
     {
         $user = auth()->user();
-        $isAdmin = $user?->hasRole('super_admin') || $user?->hasRole('operator_umum') || $user?->hasRole('kepala_satker');
+        $isAdmin = $user?->hasAnyRole(['super_admin', 'operator_umum', 'kepala_satker', 'ppk', 'ppspm', 'bendahara']) ?? false;
 
         $query = Penugasan::whereNotNull('surat_tugas_id')
             ->whereHas('riwayatPengajuan', function ($q) {
@@ -165,6 +174,11 @@ class LaporanPerjadinPage extends Page
         $this->hasSaved = false;
         $this->hasDraft = false;
         $this->draftSavedAt = null;
+        $this->deadlineEval = [];
+        $this->alasanKeterlambatan = '';
+        $this->sptjmUpload = null;
+        $this->sptjmFilePath = null;
+        $this->canApproveDispensasi = false;
         $this->harian = [];
         $this->photos = [];
         $this->periodikPhotos = [];
@@ -209,6 +223,11 @@ class LaporanPerjadinPage extends Page
         $this->hasSaved = false;
         $this->hasDraft = false;
         $this->draftSavedAt = null;
+        $this->deadlineEval = [];
+        $this->alasanKeterlambatan = '';
+        $this->sptjmUpload = null;
+        $this->sptjmFilePath = null;
+        $this->canApproveDispensasi = false;
         $this->harian = [];
         $this->photos = [];
         $this->periodikPhotos = [];
@@ -577,6 +596,7 @@ class LaporanPerjadinPage extends Page
 
         $this->presetSteps = PresetRutePerjadin::getStepsForKecamatan($this->daerahDikunjungi, $this->minDate);
         $this->desaSuggestions = PresetRutePerjadin::getDesaListForKecamatan($this->daerahDikunjungi);
+        $this->syncDeadlineState($penugasan);
 
         // If report already exists in database
         if ($penugasan->laporanPerjadin) {
@@ -597,18 +617,25 @@ class LaporanPerjadinPage extends Page
                 ];
             } else {
                 $this->modeLaporan = 'harian';
-                $rawItems = isset($isiKegiatan['items']) ? $isiKegiatan['items'] : (is_array($isiKegiatan) ? $isiKegiatan : []);
-                
+                if (isset($isiKegiatan['items']) && is_array($isiKegiatan['items'])) {
+                    $rawItems = $isiKegiatan['items'];
+                } elseif (is_array($isiKegiatan) && !isset($isiKegiatan['mode_laporan']) && !isset($isiKegiatan['foto_metadata']) && !isset($isiKegiatan['data'])) {
+                    $rawItems = $isiKegiatan;
+                } else {
+                    $rawItems = [];
+                }
+                $rawItems = array_values(array_filter($rawItems, 'is_array'));
+
                 // Ensure backward compatibility with titik_kegiatan
                 $this->harian = array_map(function ($item) {
                     if (!isset($item['titik_kegiatan']) || !is_array($item['titik_kegiatan'])) {
                         $spots = [];
-                        if (!empty($item['koordinat_list'])) {
+                        if (!empty($item['koordinat_list']) && is_array($item['koordinat_list'])) {
                             foreach ($item['koordinat_list'] as $s) {
                                 $spots[] = [
                                     'kategori' => 'lapangan',
-                                    'nama_titik' => $s['label'] ?? 'Lokasi Sampel',
-                                    'koordinat' => $s['coords'] ?? '',
+                                    'nama_titik' => is_array($s) ? ($s['label'] ?? 'Lokasi Sampel') : 'Lokasi Sampel',
+                                    'koordinat' => is_array($s) ? ($s['coords'] ?? '') : (string) $s,
                                     'uraian' => $item['uraian_draft'] ?? '',
                                     'kendala' => $item['kendala'] ?? '',
                                     'foto' => $item['foto'] ?? [],
@@ -617,7 +644,7 @@ class LaporanPerjadinPage extends Page
                         } else {
                             $presetModel = PresetRutePerjadin::getPresetForKecamatan($this->daerahDikunjungi);
                             $camatName = $presetModel ? $presetModel->kantor_camat_nama : 'Kantor Camat (Visum SPPD & Koordinasi)';
-                            $camatCoord = $item['koordinat'] ?: ($presetModel ? $presetModel->kantor_camat_koordinat : '');
+                            $camatCoord = !empty($item['koordinat']) ? $item['koordinat'] : ($presetModel ? $presetModel->kantor_camat_koordinat : '');
 
                             $spots[] = [
                                 'kategori' => 'kantor_camat',
@@ -640,6 +667,21 @@ class LaporanPerjadinPage extends Page
                     }
                     return $item;
                 }, $rawItems);
+
+                if (empty($this->harian)) {
+                    $diffDays = Carbon::parse($this->minDate)->diffInDays(Carbon::parse($this->maxDate)) + 1;
+                    if ($diffDays <= 5) {
+                        $dates = Penugasan::generateDateRange(
+                            Carbon::parse($this->minDate),
+                            Carbon::parse($this->maxDate)
+                        );
+                        foreach ($dates as $date) {
+                            $this->addHarian($date);
+                        }
+                    } else {
+                        $this->addHarian($this->minDate);
+                    }
+                }
             }
 
             $this->reportData = $laporan->hasil_kegiatan ?? [
@@ -724,6 +766,11 @@ class LaporanPerjadinPage extends Page
                     }
                 }
             }
+        }
+
+        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
+            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
         }
 
         LaporanPerjadin::updateOrCreate(
@@ -1008,6 +1055,11 @@ class LaporanPerjadinPage extends Page
             }
         }
 
+        $existingFotoMeta = $penugasan->laporanPerjadin?->isi_kegiatan['foto_metadata'] ?? null;
+        if (is_array($existingFotoMeta) && !empty($existingFotoMeta)) {
+            $savedIsiKegiatan['foto_metadata'] = $existingFotoMeta;
+        }
+
         LaporanPerjadin::updateOrCreate(
             ['penugasan_id' => $penugasan->id],
             [
@@ -1022,6 +1074,7 @@ class LaporanPerjadinPage extends Page
         $this->hasSaved = true;
         $this->isEditing = false;
         $this->hasDraft = false;
+        $this->syncDeadlineState($penugasan->fresh(['laporanPerjadin']));
 
         Notification::make()
             ->title('Laporan Perjalanan Dinas berhasil disimpan secara permanen')
@@ -1121,5 +1174,123 @@ class LaporanPerjadinPage extends Page
         $this->isGenerated = false;
         $this->hasSaved = false;
         $this->isEditing = false;
+    }
+
+    protected function syncDeadlineState(?Penugasan $penugasan = null): void
+    {
+        $penugasan = $penugasan ?? $this->getPenugasan();
+        if (! $penugasan) {
+            $this->deadlineEval = [];
+            $this->alasanKeterlambatan = '';
+            $this->sptjmFilePath = null;
+            $this->canApproveDispensasi = false;
+
+            return;
+        }
+
+        $penugasan->loadMissing('laporanPerjadin');
+        $this->deadlineEval = app(PerjadinDeadlineService::class)->evaluate($penugasan, $penugasan->laporanPerjadin);
+        $this->alasanKeterlambatan = (string) ($penugasan->laporanPerjadin->alasan_keterlambatan ?? '');
+        $this->sptjmFilePath = $penugasan->laporanPerjadin?->sptjm_file_path;
+
+        $this->canApproveDispensasi = \App\Services\LaporanPerjadinService::canApproveDispensasi(auth()->user(), $penugasan);
+    }
+
+    protected function canEditTenggat(Penugasan $penugasan): bool
+    {
+        return \App\Services\LaporanPerjadinService::canEditTenggat(auth()->user(), $penugasan);
+    }
+
+    public function simpanSptjm(): void
+    {
+        $penugasan = $this->getPenugasan();
+        if (! $penugasan || ! $this->canEditTenggat($penugasan)) {
+            Notification::make()->title('Anda tidak berhak memperbarui SPTJM ini.')->danger()->send();
+
+            return;
+        }
+
+        $this->validate([
+            'sptjmUpload' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $uploadedFile = $this->sptjmUpload instanceof \Illuminate\Http\UploadedFile ? $this->sptjmUpload : null;
+        app(\App\Services\LaporanPerjadinService::class)->saveSptjm(
+            $penugasan,
+            $this->alasanKeterlambatan,
+            $uploadedFile,
+            $this->tanggalLaporan ?: null
+        );
+        $this->sptjmUpload = null;
+
+        $this->syncDeadlineState($penugasan->fresh(['laporanPerjadin']));
+        Notification::make()->title('Data SPTJM keterlambatan tersimpan.')->success()->send();
+    }
+
+    public function ajukanPencairan(): void
+    {
+        $penugasan = $this->getPenugasan();
+        if (! $penugasan || ! $this->canEditTenggat($penugasan)) {
+            Notification::make()->title('Anda tidak berhak mengajukan pencairan ini.')->danger()->send();
+
+            return;
+        }
+
+        $this->validate([
+            'sptjmUpload' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $uploadedFile = $this->sptjmUpload instanceof \Illuminate\Http\UploadedFile ? $this->sptjmUpload : null;
+
+        try {
+            $laporan = app(\App\Services\LaporanPerjadinService::class)->submitPencairan(
+                $penugasan,
+                $this->alasanKeterlambatan,
+                $uploadedFile,
+                $this->tanggalLaporan ?: null
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            Notification::make()
+                ->title('Pengajuan Pencairan Gagal')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->sptjmUpload = null;
+        $this->syncDeadlineState($penugasan->fresh(['laporanPerjadin']));
+
+        Notification::make()
+            ->title($laporan->is_terlambat ? 'Pencairan Diajukan (Menunggu Dispensasi PPK)' : 'Pengajuan Pencairan Tercatat')
+            ->success()
+            ->send();
+    }
+
+    public function putuskanDispensasi(string $decision): void
+    {
+        $penugasan = $this->getPenugasan();
+        $user = auth()->user();
+        if (! $penugasan || ! \App\Services\LaporanPerjadinService::canApproveDispensasi($user, $penugasan)) {
+            Notification::make()->title('Hanya PPK atau Super Admin yang berhak memutuskan dispensasi.')->danger()->send();
+
+            return;
+        }
+
+        try {
+            app(\App\Services\LaporanPerjadinService::class)->decideDispensasi($penugasan, $decision);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        $this->syncDeadlineState($penugasan->fresh(['laporanPerjadin']));
+
+        Notification::make()
+            ->title('Status Dispensasi Diperbarui: ' . str_replace('_', ' ', $decision))
+            ->color($decision === LaporanPerjadin::DISPENSASI_DISETUJUI ? 'success' : 'warning')
+            ->send();
     }
 }

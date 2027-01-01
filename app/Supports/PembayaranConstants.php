@@ -49,6 +49,31 @@ class PembayaranConstants
 
     const PEMBAYARAN_SUDAH_TUNAI = 7;
 
+    /**
+     * Hanya 3 metode/status pembayaran yang aktif dipakai pada audit produksi TA 2025-2026.
+     *
+     * @var list<int>
+     */
+    const ACTIVE_PEMBAYARAN_IDS = [
+        self::PEMBAYARAN_SUDAH_CMS,
+        self::PEMBAYARAN_SUDAH_LS,
+        self::PEMBAYARAN_SUDAH_TUNAI,
+    ];
+
+    /**
+     * Opsi status pembayaran aktif untuk form & aksi cair massal Bendahara.
+     *
+     * @return array<int, string>
+     */
+    public static function activeStatusOptions(): array
+    {
+        return [
+            self::PEMBAYARAN_SUDAH_CMS => 'Sudah CMS',
+            self::PEMBAYARAN_SUDAH_LS => 'Sudah LS',
+            self::PEMBAYARAN_SUDAH_TUNAI => 'Sudah Tunai',
+        ];
+    }
+
     // Kelompok Status untuk kemudahan pengecekan
     public static function isDisetujui($statusId): bool
     {

@@ -2,6 +2,9 @@
 
 namespace App\Services\SuratTugas;
 
+use App\Models\AlokasiTranslok;
+use App\Models\JadwalTranslok;
+use App\Models\Kegiatan;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
 use App\Models\Penugasan;
@@ -66,6 +69,26 @@ class SuratTugasService
             || ($isNonSppd && in_array($nonSppdMode, ['auto_approve_notify', 'auto_approve_silent']));
 
         $createdPenugasans = DB::transaction(function () use ($data, $pengajuNip, $isAutoApprove) {
+            $kegiatanObj = ! empty($data['kegiatan_id']) ? Kegiatan::find($data['kegiatan_id']) : null;
+
+            // Kunci baris pegawai dan validasi ulang anti dobel perjadin/translok secara atomik
+            if (! empty($data['nips'])) {
+                $sortedNips = array_values(array_unique(array_map('strval', $data['nips'])));
+                sort($sortedNips);
+                Pegawai::whereIn('nip', $sortedNips)->lockForUpdate()->get(['nip']);
+
+                if (TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatanObj)) {
+                    $requestedDates = Penugasan::generateDateRange(
+                        Carbon::parse($data['tgl_mulai_tugas'])->startOfDay(),
+                        Carbon::parse($data['tgl_akhir_tugas'])->startOfDay()
+                    );
+                    $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts($sortedNips, $requestedDates);
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw ValidationException::withMessages(['jadwal_bentrok' => $conflict['messages']]);
+                    }
+                }
+            }
+
             // Tentukan NIP Pengaju
             $user = auth()->user();
             $effectivePengajuNip = $pengajuNip
@@ -114,6 +137,18 @@ class SuratTugasService
                 RiwayatPengajuan::kirim([$pengajuan->id]);
                 TujuanSuratTugas::ajukan($data, $pengajuan->id);
 
+                // Sinkronkan ke JadwalTranslok jika kegiatan ber-translok dan pegawai ada di Matriks
+                if ($kegiatanObj && $kegiatanObj->has_translok === true && TranslokQuotaService::isPerjadinOrTranslok((string) $data['jenis_surat_tugas'], $kegiatanObj)) {
+                    $alokasi = AlokasiTranslok::query()
+                        ->where('kegiatan_id', $kegiatanObj->id)
+                        ->where('jenis_petugas', AlokasiTranslok::JENIS_PEGAWAI)
+                        ->where('nip', $nip)
+                        ->first();
+                    if ($alokasi) {
+                        TranslokScheduleService::syncFromPenugasan($alokasi, $pengajuan, $data);
+                    }
+                }
+
                 // Jika mode auto-approve aktif, langsung otomatis disetujui (auto-approved)
                 if ($isAutoApprove) {
                     $pengajuan->setujui(checkRole: false);
@@ -150,6 +185,19 @@ class SuratTugasService
 
                 RiwayatPengajuan::kirim([$pengajuan->id]);
                 TujuanSuratTugas::ajukan($data, $pengajuan->id);
+
+                // Sinkronkan penugasan_mitra_id ke Matriks Translok jika kegiatan ber-translok dan belum tertaut
+                if ($kegiatanObj && $kegiatanObj->has_translok === true) {
+                    $alokasiMitra = AlokasiTranslok::query()
+                        ->where('kegiatan_id', $kegiatanObj->id)
+                        ->where('jenis_petugas', AlokasiTranslok::JENIS_MITRA)
+                        ->where('id_sobat', $idSobat)
+                        ->whereNull('penugasan_mitra_id')
+                        ->first();
+                    if ($alokasiMitra) {
+                        $alokasiMitra->update(['penugasan_mitra_id' => $pengajuan->id]);
+                    }
+                }
 
                 // Jika mode auto-approve aktif, langsung otomatis disetujui (auto-approved)
                 if ($isAutoApprove) {
@@ -208,6 +256,17 @@ class SuratTugasService
 
             $updates = array_intersect_key($updateData, array_flip($fillable));
 
+            if (array_key_exists('jenis_surat_tugas', $updates)) {
+                $normalizedJenis = SuratTugasValidationService::normalizeJenisSuratTugas(
+                    $updates['jenis_surat_tugas'] !== null ? (string) $updates['jenis_surat_tugas'] : null
+                );
+                if ($normalizedJenis === null) {
+                    unset($updates['jenis_surat_tugas']);
+                } else {
+                    $updates['jenis_surat_tugas'] = $normalizedJenis;
+                }
+            }
+
             if (isset($updates['tgl_mulai_tugas'])) {
                 $updates['tgl_mulai_tugas'] = Carbon::parse($updates['tgl_mulai_tugas'])->toDateTimeString();
             }
@@ -218,7 +277,75 @@ class SuratTugasService
                 $updates['tgl_pengajuan_tugas'] = Carbon::parse($updates['tgl_pengajuan_tugas'])->toDateTimeString();
             }
 
+            $kegiatanChanged = array_key_exists('kegiatan_id', $updates) && $updates['kegiatan_id'] !== $penugasan->kegiatan_id;
+            $effectiveKegiatanId = $updates['kegiatan_id'] ?? $penugasan->kegiatan_id;
+            $effectiveKegiatan = $effectiveKegiatanId ? Kegiatan::find($effectiveKegiatanId) : null;
+
+            if ($effectiveKegiatan && ! empty($effectiveKegiatan->jenis_surat_tugas_default)) {
+                if ($kegiatanChanged && ! array_key_exists('jenis_surat_tugas', $updates)) {
+                    $updates['jenis_surat_tugas'] = $effectiveKegiatan->jenis_surat_tugas_default;
+                } else {
+                    $effectiveJenisCheck = (string) ($updates['jenis_surat_tugas'] ?? $penugasan->jenis_surat_tugas);
+                    if ($effectiveJenisCheck !== $effectiveKegiatan->jenis_surat_tugas_default) {
+                        $expectedLabel = SuratTugasValidationService::formatJenisSuratLabel((string) $effectiveKegiatan->jenis_surat_tugas_default);
+                        throw ValidationException::withMessages([
+                            'jenis_surat_tugas' => [
+                                "Kegiatan '{$effectiveKegiatan->nama}' ditetapkan menggunakan jenis surat tugas {$expectedLabel}.",
+                            ],
+                        ]);
+                    }
+                }
+            }
+
+            if (($updates['jenis_surat_tugas'] ?? null) === Constants::NON_SPPD && ! array_key_exists('transportasi', $updates)) {
+                $updates['transportasi'] = null;
+            }
+
+            $touchesScheduleOrType = isset($updates['kegiatan_id'])
+                || isset($updates['jenis_surat_tugas'])
+                || isset($updates['tgl_mulai_tugas'])
+                || isset($updates['tgl_akhir_tugas']);
+
+            if ($touchesScheduleOrType && ! empty($penugasan->nip)) {
+                $effectiveJenis = (string) ($updates['jenis_surat_tugas'] ?? $penugasan->jenis_surat_tugas);
+                $effectiveMulai = $updates['tgl_mulai_tugas'] ?? $penugasan->tgl_mulai_tugas;
+                $effectiveAkhir = $updates['tgl_akhir_tugas'] ?? $penugasan->tgl_akhir_tugas;
+
+                if ($effectiveMulai && $effectiveAkhir && TranslokQuotaService::isPerjadinOrTranslok($effectiveJenis, $effectiveKegiatan)) {
+                    Pegawai::where('nip', $penugasan->nip)->lockForUpdate()->first(['nip']);
+                    $requestedDates = Penugasan::generateDateRange(
+                        Carbon::parse($effectiveMulai)->startOfDay(),
+                        Carbon::parse($effectiveAkhir)->startOfDay()
+                    );
+                    $conflict = app(TranslokQuotaService::class)->findPegawaiDateConflicts(
+                        [(string) $penugasan->nip],
+                        $requestedDates,
+                        (int) $penugasan->id
+                    );
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw ValidationException::withMessages(['jadwal_bentrok' => $conflict['messages']]);
+                    }
+                }
+            }
+
+            $oldStart = $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null;
+            $oldEnd = $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString() : null;
+
             $penugasan->update($updates);
+
+            $newStart = $penugasan->tgl_mulai_tugas ? Carbon::parse($penugasan->tgl_mulai_tugas)->toDateString() : null;
+            $newEnd = $penugasan->tgl_akhir_tugas ? Carbon::parse($penugasan->tgl_akhir_tugas)->toDateString() : null;
+
+            if (! empty($penugasan->nip) && $oldStart !== null && $oldStart === $oldEnd && $newStart !== null && $newStart === $newEnd) {
+                $linkedJadwals = JadwalTranslok::where('penugasan_id', $penugasan->id)->get();
+                if ($linkedJadwals->count() === 1) {
+                    $jadwalPayload = ['tanggal' => $newStart];
+                    if (isset($updates['transportasi'])) {
+                        $jadwalPayload['transportasi'] = $updates['transportasi'];
+                    }
+                    $linkedJadwals->first()?->update($jadwalPayload);
+                }
+            }
 
             // Perbarui tujuan jika ada field lokasi yang diubah
             if (isset($updateData['level_tujuan_penugasan']) || isset($updateData['nama_tempat_tujuan']) || isset($updateData['kabkot_ids']) || isset($updateData['kecamatan_ids']) || isset($updateData['desa_kel_ids'])) {
@@ -324,5 +451,128 @@ class SuratTugasService
         });
 
         return $penugasan->fresh(['riwayatPengajuan', 'tujuanSuratTugas', 'suratTugas', 'suratPerjadin']);
+    }
+
+    /**
+     * Setujui seluruh penugasan berstatus DIKIRIM dalam satu grup_id secara atomik.
+     * Memeriksa bentrok tanggal Pegawai dengan lockForUpdate() sebelum menerbitkan nomor surat.
+     *
+     * @return array{approved: int, skipped: int, nomor_st: ?string, nomor_spd: ?string}
+     */
+    public function approveGroup(string $grupId, bool $checkRole = true, ?string $approverLabel = null): array
+    {
+        if (trim($grupId) === '') {
+            return ['approved' => 0, 'skipped' => 0, 'nomor_st' => null, 'nomor_spd' => null];
+        }
+
+        return DB::transaction(function () use ($grupId, $checkRole, $approverLabel): array {
+            $members = Penugasan::where('grup_id', $grupId)
+                ->with(['riwayatPengajuan', 'kegiatan'])
+                ->orderBy('id')
+                ->get();
+
+            $nips = $members->pluck('nip')
+                ->filter()
+                ->map(static fn ($v): string => (string) $v)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if (! empty($nips)) {
+                Pegawai::whereIn('nip', $nips)->lockForUpdate()->get(['nip']);
+            }
+
+            $approved = 0;
+            $skipped = 0;
+            /** @var Penugasan|null $firstApproved */
+            $firstApproved = null;
+            $translokQuota = app(TranslokQuotaService::class);
+
+            foreach ($members as $p) {
+                if ($p->riwayatPengajuan?->status !== Constants::STATUS_PENGAJUAN_DIKIRIM) {
+                    $skipped++;
+                    continue;
+                }
+
+                if ($checkRole && ! $p->canSetujui(true)) {
+                    $skipped++;
+                    continue;
+                }
+
+                if (! empty($p->nip) && $p->tgl_mulai_tugas && $p->tgl_akhir_tugas
+                    && TranslokQuotaService::isPerjadinOrTranslok((string) $p->jenis_surat_tugas, $p->kegiatan)) {
+                    $dates = Penugasan::generateDateRange(
+                        Carbon::parse($p->tgl_mulai_tugas)->startOfDay(),
+                        Carbon::parse($p->tgl_akhir_tugas)->startOfDay()
+                    );
+                    $conflict = $translokQuota->findPegawaiDateConflicts([(string) $p->nip], $dates, (int) $p->id);
+                    if (! empty($conflict['overlapping_dates'])) {
+                        throw new \RuntimeException(implode(' ', $conflict['messages']));
+                    }
+                }
+
+                if (! $p->surat_tugas_id) {
+                    $p->assignNomorSuratTugas();
+                }
+                if ($p->jenis_surat_tugas !== Constants::NON_SPPD && ! $p->surat_perjadin_id) {
+                    $p->assignNomorSuratPerjadin();
+                }
+
+                $p->riwayatPengajuan->updateStatus(Constants::STATUS_PENGAJUAN_DISETUJUI, 'tgl_diterima', now());
+                SuratTugasNotificationService::notifyDisetujui($p, $approverLabel);
+
+                $approved++;
+                if ($firstApproved === null) {
+                    $firstApproved = $p;
+                }
+            }
+
+            if ($firstApproved !== null) {
+                $firstApproved->load(['suratTugas', 'suratPerjadin']);
+            }
+
+            return [
+                'approved' => $approved,
+                'skipped' => $skipped,
+                'nomor_st' => $firstApproved?->suratTugas?->nomor_surat_tugas,
+                'nomor_spd' => $firstApproved?->suratPerjadin?->nomor_surat_perjadin,
+            ];
+        });
+    }
+
+    /**
+     * Tolak seluruh penugasan berstatus DIKIRIM dalam satu grup_id secara atomik.
+     *
+     * @return array{rejected: int, skipped: int}
+     */
+    public function rejectGroup(string $grupId, bool $checkRole = true): array
+    {
+        if (trim($grupId) === '') {
+            return ['rejected' => 0, 'skipped' => 0];
+        }
+
+        return DB::transaction(function () use ($grupId, $checkRole): array {
+            $members = Penugasan::where('grup_id', $grupId)
+                ->with('riwayatPengajuan')
+                ->orderBy('id')
+                ->get();
+
+            $rejected = 0;
+            $skipped = 0;
+
+            foreach ($members as $p) {
+                if ($p->riwayatPengajuan?->status === Constants::STATUS_PENGAJUAN_DIKIRIM && $p->tolak($checkRole)) {
+                    $rejected++;
+                } else {
+                    $skipped++;
+                }
+            }
+
+            return [
+                'rejected' => $rejected,
+                'skipped' => $skipped,
+            ];
+        });
     }
 }

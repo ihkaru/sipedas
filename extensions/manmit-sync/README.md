@@ -1,16 +1,15 @@
-# Dokter-V Manmit Sync (Chrome Extension MV3)
+# Dokter-V BPS Sync v2.0 (Chrome Extension MV3)
 
-Extension ini menjembatani data dari `manajemen-mitra.bps.go.id` (di belakang VPN) ke Dokter-V secara **one-click** dan **aman**.
+Satu ekstensi Chrome untuk menyinkronkan:
+1. **Manajemen Mitra** (`manajemen-mitra.bps.go.id`) — kegiatan aktif, rangkaian survei, dan roster peserta non-PII.
+2. **POK Backoffice** (`backoffice.bps.go.id/#/anggaran/report-pok`) — snapshot read-only hierarki anggaran (`Pagu Awal`, `Pagu`, `Self Blocking`, `Booked`, `Realisasi`, `Sisa`, `Kode IB`, `Volume`, `Satuan`, `Harga`).
 
-## Prinsip Keamanan & Integritas
-- **Zero-JWT BPS di server**: Token SSO BPS hanya ditangkap di memori browser (`chrome.storage.session`) dan tidak pernah dikirim ke server Dokter-V.
-- **Record lama tetap utuh**: Sinkronisasi tidak mengubah atau menghapus `kegiatan_manmits` lama maupun `honors` / `alokasi_honors`.
-- **Diterima ≠ Dialokasikan Honor**: Roster peserta disimpan terpisah di `manmit_pesertas` (tanpa NIK penuh, foto KTP, ijazah, atau nomor rekening).
-- **Kegiatan Surat Tugas independen**: Tabel `kegiatans` tidak disentuh.
+## Prinsip Keamanan
+- **Zero-JWT BPS di server**: Token SSO Manmit & Backoffice hanya disimpan sementara di memori browser (`chrome.storage.session`).
+- **Read-only & non-destruktif**: Tidak menimpa record legacy `kegiatan_manmits`, tidak menyentuh `kegiatans` (Surat Tugas), tidak membuat `alokasi_honors` otomatis, dan tidak mengubah `sp_pengajuan`.
 
 ## Cara Install
-1. Ekstrak file `dokterv-manmit-sync-extension.zip`.
-2. Buka `chrome://extensions`, aktifkan **Developer mode**.
-3. Klik **Load unpacked** dan pilih folder hasil ekstrak.
-4. Login normal ke `manajemen-mitra.bps.go.id` saat VPN aktif (refresh sekali agar token sesi terbaca).
-5. Buka popup extension, tempel **API Key** (`spk_...`) dari menu **Integrasi & API → Integrasi Manmit** di Dokter-V, lalu klik **Preview Diff** atau **Sync ke Dokter-V**.
+1. Ekstrak file zip dari menu **Integrasi & API → Sinkronisasi Data BPS → Setup Ekstensi**.
+2. Buka `chrome://extensions`, aktifkan **Developer mode**, klik **Load unpacked**, pilih folder hasil ekstrak.
+3. Masukkan **API Key** (`spk_...`) di pengaturan popup ekstensi.
+4. Aktifkan VPN & buka tab `manajemen-mitra.bps.go.id` atau `backoffice.bps.go.id/#/anggaran/report-pok`, lalu klik **Preview Diff** → **Sync**.

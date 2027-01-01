@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\KegiatanManmitResource\Pages;
 use App\Filament\Resources\KegiatanManmitResource\RelationManagers\AlokasiHonorRelationManager;
+use App\Filament\Resources\KegiatanManmitResource\RelationManagers\KegiatansRelationManager;
 use App\Models\KegiatanManmit;
 use App\Supports\Constants;
 use Filament\Forms;
@@ -52,6 +53,20 @@ class KegiatanManmitResource extends Resource
                                     };
                                 }
                             ]),
+
+                        Forms\Components\Select::make('parent_manmit_id')
+                            ->label('Kegiatan Induk Tahunan (Ikuti KAK Induk, opsional)')
+                            ->helperText('Untuk survei bulanan (mis. KSA/HD/HKD), pilih kegiatan induk tahunan agar KAK cukup dibuat 1× dan langsung dipakai bersama.')
+                            ->options(fn (?KegiatanManmit $record): array => KegiatanManmit::query()
+                                ->when($record !== null, fn ($q) => $q->where('id', '!=', $record->id))
+                                ->whereNull('parent_manmit_id')
+                                ->orderByDesc('created_at')
+                                ->limit(120)
+                                ->get(['id', 'nama'])
+                                ->mapWithKeys(fn (KegiatanManmit $m): array => [$m->id => "({$m->id}) {$m->nama}"])
+                                ->all())
+                            ->searchable()
+                            ->nullable(),
 
                         Forms\Components\Select::make('jenis_kegiatan')
                             ->options([
@@ -277,12 +292,19 @@ class KegiatanManmitResource extends Resource
 
                 Tables\Columns\TextColumn::make('jenis_kegiatan')
                     ->badge()
-                    ->color(fn(string $state): string => match ($state) {
+                    ->color(fn(?string $state): string => match ($state) {
                         Constants::SENSUS => 'danger',
                         Constants::SURVEI => 'success',
                         default => 'gray',
                     })
+                    ->placeholder('-')
                     ->searchable(),
+
+                Tables\Columns\TextColumn::make('kegiatans_count')
+                    ->counts('kegiatans')
+                    ->label('Kegiatan')
+                    ->badge()
+                    ->color('info'),
 
                 Tables\Columns\TextColumn::make('frekuensi_kegiatan')
                     ->badge()
@@ -306,6 +328,11 @@ class KegiatanManmitResource extends Resource
                 //
             ])
             ->actions([
+                \Filament\Actions\Action::make('progress')
+                    ->label('Progress E2E')
+                    ->icon('heroicon-o-chart-bar-square')
+                    ->color('info')
+                    ->url(fn (KegiatanManmit $record): string => static::getUrl('progress', ['record' => $record])),
                 \Filament\Actions\ViewAction::make(),
                 \Filament\Actions\EditAction::make(),
                 \Filament\Actions\DeleteAction::make(),
@@ -320,7 +347,8 @@ class KegiatanManmitResource extends Resource
     public static function getRelations(): array
     {
         return [
-            AlokasiHonorRelationManager::class
+            KegiatansRelationManager::class,
+            AlokasiHonorRelationManager::class,
         ];
     }
 
@@ -330,6 +358,7 @@ class KegiatanManmitResource extends Resource
             'index' => Pages\ListKegiatanManmits::route('/'),
             'create' => Pages\CreateKegiatanManmit::route('/create'),
             'edit' => Pages\EditKegiatanManmit::route('/{record}/edit'),
+            'progress' => Pages\ProgressRangkaian::route('/{record}/progress'),
         ];
     }
 }

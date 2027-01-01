@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Api\Pwa\PwaAuthController;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -21,13 +23,76 @@ class SamlController extends Controller
     }
 
     /**
+     * Pastikan RelayState / return_to hanya mengarah ke path internal yang aman atau origin APP_URL.
+     */
+    protected function isSafeRelayState(?string $url): bool
+    {
+        if (! is_string($url) || trim($url) === '' || str_contains($url, "\r") || str_contains($url, "\n")) {
+            return false;
+        }
+
+        $trimmed = trim($url);
+        if (str_contains($trimmed, '/saml/')) {
+            return false;
+        }
+
+        if (str_starts_with($trimmed, '/')) {
+            return ! str_starts_with($trimmed, '//') && ! str_starts_with($trimmed, '/\\');
+        }
+
+        $parsed = parse_url($trimmed);
+        $app = parse_url((string) config('app.url'));
+        if (! is_array($parsed) || ! is_array($app) || empty($parsed['scheme']) || empty($parsed['host']) || empty($app['scheme']) || empty($app['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower($parsed['scheme']);
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        return $scheme === strtolower($app['scheme'])
+            && strtolower($parsed['host']) === strtolower($app['host'])
+            && ($parsed['port'] ?? null) === ($app['port'] ?? null);
+    }
+
+    /**
+     * Arahkan kegagalan SAML ACS kembali ke callback PWA yang terdaftar jika RelayState berasal dari /pwa/sso/complete.
+     */
+    protected function redirectSamlError(Request $request, string $code, string $message): RedirectResponse
+    {
+        $relayState = $request->input('RelayState');
+        if (is_string($relayState) && $this->isSafeRelayState($relayState)) {
+            $trimmed = trim($relayState);
+            if (parse_url($trimmed, PHP_URL_PATH) === '/pwa/sso/complete') {
+                parse_str((string) parse_url($trimmed, PHP_URL_QUERY), $query);
+                $redirectUri = $query['redirect_uri'] ?? null;
+                if (is_string($redirectUri) && PwaAuthController::isAllowedRedirectUri($redirectUri)) {
+                    $target = trim($redirectUri);
+                    $separator = str_contains($target, '?') ? '&' : '?';
+
+                    return redirect()->away($target.$separator.http_build_query([
+                        'error' => $code,
+                        'error_description' => $message,
+                    ]));
+                }
+            }
+        }
+
+        return redirect('/a/login')->withErrors(['saml' => $message]);
+    }
+
+    /**
      * Memulai proses login SAML SP-Initiated (Redirect ke rIDM SSO).
      */
     public function login(Request $request)
     {
         $auth = $this->getSamlAuth();
-        $relayState = $request->input('return_to', url('/a'));
-        
+        $rawReturnTo = $request->input('return_to');
+        $relayState = (is_string($rawReturnTo) && $this->isSafeRelayState($rawReturnTo))
+            ? trim($rawReturnTo)
+            : url('/a');
+
         $loginUrl = $auth->login($relayState, [], false, false, true);
         return redirect()->away($loginUrl);
     }
@@ -47,15 +112,19 @@ class SamlController extends Controller
                 Log::error('SAML ACS Verification Error: ' . implode(', ', $errors), [
                     'reason' => $reason,
                 ]);
-                return redirect('/a/login')->withErrors([
-                    'saml' => 'Otentikasi SAML gagal diverifikasi: ' . $reason,
-                ]);
+                return $this->redirectSamlError(
+                    $request,
+                    'saml_verification_failed',
+                    'Otentikasi SAML gagal diverifikasi: '.$reason
+                );
             }
 
             if (!$auth->isAuthenticated()) {
-                return redirect('/a/login')->withErrors([
-                    'saml' => 'SAML Assertion tidak valid atau pengguna belum diautentikasi.',
-                ]);
+                return $this->redirectSamlError(
+                    $request,
+                    'saml_unauthenticated',
+                    'SAML Assertion tidak valid atau pengguna belum diautentikasi.'
+                );
             }
 
             // Ekstrak NameID dan Atribut dari SAML Assertion
@@ -77,9 +146,11 @@ class SamlController extends Controller
                     'email' => $email,
                     'attributes' => $attributes,
                 ]);
-                return redirect('/a/login')->withErrors([
-                    'saml' => "Akun pegawai ({$email}) belum terdaftar di Dokter V. Silakan hubungi admin.",
-                ]);
+                return $this->redirectSamlError(
+                    $request,
+                    'user_not_found',
+                    "Akun pegawai ({$email}) belum terdaftar di Dokter V. Silakan hubungi admin."
+                );
             }
 
             // Login user ke sesi Laravel
@@ -91,8 +162,8 @@ class SamlController extends Controller
 
             // Handle RelayState jika ada
             $relayState = $request->input('RelayState');
-            if (!empty($relayState) && !str_contains($relayState, '/saml/')) {
-                return redirect()->to($relayState);
+            if (is_string($relayState) && $this->isSafeRelayState($relayState)) {
+                return redirect()->to(trim($relayState));
             }
 
             return redirect()->intended('/a');
@@ -100,9 +171,11 @@ class SamlController extends Controller
             Log::error('SAML ACS Exception: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
             ]);
-            return redirect('/a/login')->withErrors([
-                'saml' => 'Terjadi kesalahan saat memproses login SSO SAML: ' . $e->getMessage(),
-            ]);
+            return $this->redirectSamlError(
+                $request,
+                'saml_error',
+                'Terjadi kesalahan saat memproses login SSO SAML. Silakan coba lagi atau hubungi admin.'
+            );
         }
     }
 
@@ -177,8 +250,8 @@ class SamlController extends Controller
         $request->session()->regenerateToken();
 
         $relayState = $request->input('RelayState');
-        if (!empty($relayState) && !str_contains($relayState, '/saml/')) {
-            return redirect()->to($relayState);
+        if (is_string($relayState) && $this->isSafeRelayState($relayState)) {
+            return redirect()->to(trim($relayState));
         }
 
         return redirect('/a/login?logged_out=1');

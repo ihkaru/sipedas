@@ -67,7 +67,7 @@ class PenugasanDisetujuiTable extends BaseWidget
             )
             ->defaultSort('penugasans.created_at', 'desc')
             ->defaultPaginationPageOption(10)
-            ->paginationPageOptions([5, 10, 25])
+            ->paginationPageOptions([5, 10, 25, 50, 100])
             ->headerActions([
                 Action::make('export_excel')
                     ->label('Export Excel')
@@ -86,6 +86,11 @@ class PenugasanDisetujuiTable extends BaseWidget
             ->columns([
                 TextColumn::make('tertugas')
                     ->label('Tertugas')
+                    ->description(function (Penugasan $record): ?string {
+                        $count = self::approvedGroupCount($record);
+
+                        return $count > 1 ? "ST Bersama ({$count} org)" : null;
+                    })
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->where(function ($q) use ($search) {
                             $q->whereHas('pegawai', fn ($p) => $p->where('nama', 'like', "%{$search}%")->orWhere('nip', 'like', "%{$search}%"))
@@ -172,22 +177,11 @@ class PenugasanDisetujuiTable extends BaseWidget
             ->filtersFormColumns(3)
             ->actions([
                 Action::make('pdf')
-                    ->label('PDF')
+                    ->label(fn (Penugasan $record): string => self::approvedGroupCount($record) > 1 ? 'PDF Bersama' : 'PDF')
                     ->color('success')
                     ->icon('fluentui-arrow-download-48')
                     ->url(function (Penugasan $record) {
-                        $isBersama = $record->surat_tugas_id && (
-                            $record->relationLoaded('satuSurat')
-                                ? $record->satuSurat->filter(fn ($p) => in_array($p->riwayatPengajuan?->status, [
-                                    Constants::STATUS_PENGAJUAN_DISETUJUI,
-                                    Constants::STATUS_PENGAJUAN_DICETAK,
-                                    Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
-                                    Constants::STATUS_PENGAJUAN_DICAIRKAN,
-                                ]))->count() > 1
-                                : $record->isSuratTugasBersama()
-                        );
-
-                        if ($isBersama) {
+                        if (self::approvedGroupCount($record) > 1) {
                             return route('cetak.penugasan-bersama', ['id' => $record->id]);
                         }
 
@@ -239,5 +233,23 @@ class PenugasanDisetujuiTable extends BaseWidget
                         ->deselectRecordsAfterCompletion(),
                 ]),
             ]);
+    }
+
+    private static function approvedGroupCount(Penugasan $record): int
+    {
+        if (! $record->surat_tugas_id) {
+            return 0;
+        }
+
+        if ($record->relationLoaded('satuSurat')) {
+            return $record->satuSurat->filter(fn ($p) => in_array($p->riwayatPengajuan?->status, [
+                Constants::STATUS_PENGAJUAN_DISETUJUI,
+                Constants::STATUS_PENGAJUAN_DICETAK,
+                Constants::STATUS_PENGAJUAN_DIKUMPULKAN,
+                Constants::STATUS_PENGAJUAN_DICAIRKAN,
+            ]))->count();
+        }
+
+        return $record->isSuratTugasBersama() ? 2 : 1;
     }
 }
