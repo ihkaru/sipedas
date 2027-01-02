@@ -101,6 +101,12 @@
             'jenis_surat_tugas_default' => \App\Supports\Constants::PERJALAN_DINAS_DALAM_KOTA,
             'level_lokasi_pegawai' => \App\Supports\Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
         ]));
+        $pelIndaUrl = url('/a/kegiatans/create?'.http_build_query([
+            'kegiatan_manmit_id' => $this->record->id,
+            'has_translok' => 0,
+            'nama' => 'INDA / Pengajar Pelatihan '.$this->record->nama,
+            'jenis_surat_tugas_default' => \App\Supports\Constants::NON_SPPD,
+        ]));
         $ajukanKonsumsiUrl = url('/a/pembayaran/pengajuans?'.http_build_query([
             'action' => 'ajukan',
             'kegiatan_manmit_id' => $this->record->id,
@@ -449,6 +455,9 @@
                                     <a href="{{ $pelPengolahanUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300">
                                         + Pelatihan Pengolahan
                                     </a>
+                                    <a href="{{ $pelIndaUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-100/70 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+                                        + INDA (Non-SPPD)
+                                    </a>
                                     <a href="{{ $pelLainUrl }}" class="inline-flex min-h-[34px] items-center rounded-md border border-dashed border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300">
                                         + Topik / Dokumen Lain
                                     </a>
@@ -514,6 +523,19 @@
                                                 <a href="{{ $kg['edit_url'] }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Buka / Matriks</a>
                                                 @if($isPelatihanSub)
                                                     <a href="{{ route('keuangan.undangan.kegiatan', ['kegiatan' => $kg['id']]) }}" target="_blank" class="font-medium text-sky-700 hover:underline dark:text-sky-400">Undangan</a>
+                                                    @if(($kg['jenis_surat_tugas_default'] ?? '') !== \App\Supports\Constants::NON_SPPD && ! preg_match('/\binda\b/i', (string) ($kg['nama'] ?? '')))
+                                                        @php
+                                                            $kgIndaUrl = url('/a/kegiatans/create?'.http_build_query(array_filter([
+                                                                'kegiatan_manmit_id' => $this->record->id,
+                                                                'has_translok' => 0,
+                                                                'nama' => 'INDA '.$kg['nama'],
+                                                                'jenis_surat_tugas_default' => \App\Supports\Constants::NON_SPPD,
+                                                                'tgl_awal_perjadin' => $kg['tgl_awal_perjadin'] ?? null,
+                                                                'tgl_akhir_perjadin' => $kg['tgl_akhir_perjadin'] ?? null,
+                                                            ], static fn ($v): bool => $v !== null && $v !== '')));
+                                                        @endphp
+                                                        <a href="{{ $kgIndaUrl }}" class="font-medium text-indigo-700 hover:underline dark:text-indigo-300">+ INDA</a>
+                                                    @endif
                                                 @endif
                                                 <a href="{{ $kg['ak_url'] }}" target="_blank" class="text-gray-700 hover:underline dark:text-gray-300">AK</a>
                                                 <a href="{{ $kg['nominatif_url'] }}" target="_blank" class="text-emerald-700 hover:underline dark:text-emerald-400">Nominatif</a>

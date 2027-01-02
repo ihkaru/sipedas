@@ -120,8 +120,9 @@ class KegiatanResource extends Resource
             ->icon('heroicon-o-document-duplicate')
             ->color('gray')
             ->modalHeading(fn (Kegiatan $record): string => "Duplikat Kegiatan: {$record->nama}")
-            ->modalDescription('Buat kegiatan baru dalam Rangkaian yang sama (tanpa menyalin Surat Tugas atau Matriks Translok). Cocok untuk memisahkan jenis ST, mis. Pelatihan Zoom (Non-SPPD) dan Pelatihan Hotel (Paket Meeting).')
+            ->modalDescription('Buat kegiatan baru dalam Rangkaian yang sama (tanpa menyalin Surat Tugas atau Matriks Translok). Pilih preset cepat untuk membuat turunan INDA (Non-SPPD, tanpa translok) atau gelombang pelatihan baru dalam 1 klik.')
             ->fillForm(fn (Kegiatan $record): array => [
+                'preset_duplikat' => 'copy',
                 'nama' => "{$record->nama} (Salinan)",
                 'jenis_surat_tugas_default' => $record->jenis_surat_tugas_default,
                 'has_translok' => $record->has_translok === null ? '0' : ((bool) $record->has_translok ? '1' : '0'),
@@ -130,6 +131,42 @@ class KegiatanResource extends Resource
                 'tgl_akhir_perjadin' => $record->tgl_akhir_perjadin,
             ])
             ->form([
+                ToggleButtons::make('preset_duplikat')
+                    ->label('Preset Cepat')
+                    ->options([
+                        'copy' => 'Salin sama',
+                        'inda_non_sppd' => 'INDA / Pengajar (Non-SPPD, Tanpa Translok)',
+                        'pelatihan_translok' => 'Peserta Pelatihan (Dalam Kota, Translok)',
+                    ])
+                    ->colors([
+                        'copy' => 'gray',
+                        'inda_non_sppd' => 'info',
+                        'pelatihan_translok' => 'success',
+                    ])
+                    ->inline()
+                    ->live()
+                    ->afterStateUpdated(function (?string $state, Kegiatan $record, \Filament\Schemas\Components\Utilities\Set $set): void {
+                        if ($state === 'inda_non_sppd') {
+                            $baseName = trim((string) $record->nama);
+                            $indaName = preg_match('/^inda\b/i', $baseName) === 1 ? $baseName : "INDA {$baseName}";
+                            $set('nama', $indaName);
+                            $set('jenis_surat_tugas_default', Constants::NON_SPPD);
+                            $set('has_translok', '0');
+
+                            return;
+                        }
+                        if ($state === 'pelatihan_translok') {
+                            $set('nama', trim((string) $record->nama).' (Gel. Baru)');
+                            $set('jenis_surat_tugas_default', Constants::PERJALAN_DINAS_DALAM_KOTA);
+                            $set('has_translok', '1');
+
+                            return;
+                        }
+                        $set('nama', "{$record->nama} (Salinan)");
+                        $set('jenis_surat_tugas_default', $record->jenis_surat_tugas_default);
+                        $set('has_translok', $record->has_translok === null ? '0' : ((bool) $record->has_translok ? '1' : '0'));
+                    })
+                    ->dehydrated(false),
                 TextInput::make('nama')
                     ->label('Nama Kegiatan Baru')
                     ->required()
@@ -137,6 +174,7 @@ class KegiatanResource extends Resource
                 Select::make('jenis_surat_tugas_default')
                     ->label('Jenis Surat Tugas Kegiatan')
                     ->options(Constants::JENIS_SURAT_TUGAS_OPTIONS)
+                    ->live()
                     ->required(),
                 ToggleButtons::make('has_translok')
                     ->label('Apakah kegiatan ini memiliki alokasi uang translok?')
@@ -149,16 +187,31 @@ class KegiatanResource extends Resource
                         '0' => 'gray',
                     ])
                     ->inline()
+                    ->live()
                     ->required(),
+                Checkbox::make('non_sppd_no_translok_confirmed')
+                    ->label('Saya memastikan kegiatan ini benar-benar tanpa biaya perjalanan dinas maupun uang translok (pengajuan tercatat & dinotifikasi ke PJ/PPSPM).')
+                    ->dehydrated(false)
+                    ->visible(fn (Get $get): bool => (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                        && (string) $get('has_translok') === '0')
+                    ->required(fn (Get $get): bool => (string) $get('jenis_surat_tugas_default') === Constants::NON_SPPD
+                        && (string) $get('has_translok') === '0')
+                    ->accepted()
+                    ->validationMessages([
+                        'accepted' => 'Centang pernyataan ini untuk memastikan kegiatan Non-SPPD benar-benar tanpa biaya translok.',
+                    ]),
                 Select::make('kegiatan_manmit_id')
                     ->label('Rangkaian')
                     ->options(fn () => self::rangkaianOptions())
                     ->searchable()
                     ->nullable(),
                 DatePicker::make('tgl_awal_perjadin')
-                    ->label('Awal Kegiatan'),
+                    ->label('Awal Kegiatan')
+                    ->required(),
                 DatePicker::make('tgl_akhir_perjadin')
-                    ->label('Akhir Kegiatan'),
+                    ->label('Akhir Kegiatan')
+                    ->required()
+                    ->afterOrEqual('tgl_awal_perjadin'),
             ])
             ->action(function (Kegiatan $record, array $data): mixed {
                 $hasTranslok = (string) ($data['has_translok'] ?? '0') === '1';
@@ -181,13 +234,20 @@ class KegiatanResource extends Resource
                     'tgl_akhir_perjadin' => $data['tgl_akhir_perjadin'] ?? null,
                 ]);
 
+                $openStDirectly = ! $hasTranslok && $data['jenis_surat_tugas_default'] === Constants::NON_SPPD;
+
                 Notification::make()
                     ->title('Kegiatan Berhasil Diduplikasi')
-                    ->body("Kegiatan baru '{$copy->nama}' siap digunakan.")
+                    ->body($openStDirectly
+                        ? "Kegiatan '{$copy->nama}' siap — form pembuatan ST langsung dibuka."
+                        : "Kegiatan baru '{$copy->nama}' siap digunakan.")
                     ->success()
                     ->send();
 
-                return redirect()->to(self::getUrl('edit', ['record' => $copy]));
+                return redirect()->to(self::getUrl('edit', array_filter([
+                    'record' => $copy,
+                    'buat_st' => $openStDirectly ? 1 : null,
+                ])));
             });
     }
 

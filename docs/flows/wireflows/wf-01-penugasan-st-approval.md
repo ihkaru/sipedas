@@ -25,8 +25,20 @@ flowchart TD
 - **Tombol Dashboard `Pengajuan Surat Tugas` (`RiwayatPengajuanTable`)** tetap terbuka untuk **semua user** — fakta produksi 2026 menunjukkan **`19` pegawai** adalah pengaju utama (**`3.135` ST**).
 - **Pembagian jalur yang tepat:**
   - **ST ber-translok (`has_translok = 1` + `enforce_kuota_translok = 1`):** pegawai menjadwalkan mandiri lewat **Monitoring Translok** (`/a/jadwal-transloks`) atau **Dokter V Mobile (`/alokasi-translok/:id`)** *setelah* PJ menyiapkan kuota di `alokasi_transloks`.
-  - **ST `NON_SPPD` tanpa translok / tugas non-kuota:** pegawai tetap dapat mengajukan lewat tombol **Pengajuan Surat Tugas** di Dashboard `/a` (terbit otomatis namun tercatat & dinotifikasi ke PJ/PPSPM; dropdown sudah disaring ke kegiatan tahun aktif).
+  - **ST `NON_SPPD` tanpa translok / INDA / tugas non-kuota:**
+    - Dari **Progress E2E Rangkaian**, gunakan shortcut **`+ INDA (Non-SPPD)`** atau **`+ INDA`** pada baris sub-kegiatan pelatihan (otomatis mengisi `has_translok=0`, `jenis_surat_tugas_default=NON_SPPD`, dan tanggal kegiatan bila ada).
+    - Pada form **Buat Kegiatan**, klik **`Simpan & Buat ST`** (create-and-issue handoff) agar langsung membuka modal **`Buat ST (Individu / Bersama)`** di halaman ubah tanpa langkah ekstra.
+    - Di modal ST untuk `NON_SPPD` + `has_translok=0`, default lokasi otomatis `Tanpa Lokasi Tujuan`, tersedia shortcut **`Pilih Saya`**, `1 orang` otomatis mencetak PDF tunggal, dan `>1 orang` mencetak PDF ST Bersama.
+    - Dari **Duplikat Kegiatan**, tersedia preset cepat **`INDA / Pengajar (Non-SPPD, Tanpa Translok)`** yang mewajibkan centang konfirmasi bebas translok dan langsung membuka modal ST.
+    - Pegawai juga tetap dapat mengajukan mandiri lewat tombol **Pengajuan Surat Tugas** di Dashboard `/a` (terbit otomatis, tercatat & dinotifikasi ke PJ/PPSPM; dropdown disaring ke kegiatan tahun aktif).
   - **ST Bersama / ST Mitra:** diajukan PJ Kegiatan (role apa pun) langsung dari menu `Kegiatan`.
+
+### Matriks 3-State untuk Wireflow INDA (Non-SPPD, Tanpa Translok)
+| State | Perilaku UI |
+|---|---|
+| *Empty / Draft* | Prefill `NON_SPPD` + `has_translok=0` + tanggal; tombol split **`Simpan & Buat ST`** muncul; wajib centang pernyataan bebas translok. |
+| *Issued / Auto-Approved* | Modal `Buat ST (Individu / Bersama)` ter-mount otomatis (`?buat_st=1`); 1 klik `Pilih Saya` atau pilih beberapa INDA; default `Tanpa Lokasi Tujuan`; langsung terbit nomor ST + tombol **`Cetak PDF`** / **`Cetak PDF Bersama`**. |
+| *Error / Safeguard* | Tanpa centang bebas translok → ditolak sebelum simpan; nama kegiatan mirip → peringatan lunak anti-duplikat; tanpa peserta → pesan inline jelas tanpa kehilangan isian form. |
 
 ## Kasus Legacy 2026 yang Tidak Dipaksa ke Matriks Translok (Audit Prod `sikendis`)
 Dari **3.175** ST tahun 2026 (`tanpa_kegiatan = 0`, sehingga 100% sudah terikat ke `Kegiatan`):

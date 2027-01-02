@@ -32,14 +32,14 @@ class SuratTugasBersamaAction
     public static function make(Closure $resolveKegiatan, Closure $canSubmit, ?string $defaultSource = null): Action
     {
         return Action::make('ajukan_st_bersama')
-            ->label('Ajukan ST Bersama')
-            ->icon('heroicon-o-user-group')
+            ->label('Buat ST (Individu / Bersama)')
+            ->icon('heroicon-o-document-plus')
             ->color('primary')
             ->visible($canSubmit)
             ->modalWidth('3xl')
             ->closeModalByClickingAway(false)
-            ->modalSubmitActionLabel('Terbitkan ST Bersama')
-            ->modalHeading(fn (): string => 'Ajukan ST Bersama — '.$resolveKegiatan()->nama)
+            ->modalSubmitActionLabel('Terbitkan ST')
+            ->modalHeading(fn (): string => 'Buat Surat Tugas — '.$resolveKegiatan()->nama)
             ->form(fn (): array => self::buildFormSchema($resolveKegiatan(), $defaultSource, false))
             ->action(function (array $data) use ($resolveKegiatan): void {
                 /** @var Kegiatan $kegiatan */
@@ -112,7 +112,7 @@ class SuratTugasBersamaAction
         $components = [
             Forms\Components\Placeholder::make('info_kegiatan')
                 ->label('Ringkasan Kegiatan')
-                ->content("Jenis ST: {$jenisLabel} | Status Awal: {$approvalHint}"),
+                ->content("Jenis ST: {$jenisLabel} | Status Awal: {$approvalHint} | 1 orang = ST individu, >1 orang = ST Bersama"),
         ];
 
         if (empty($kegiatan->jenis_surat_tugas_default)) {
@@ -229,6 +229,23 @@ class SuratTugasBersamaAction
                 ->multiple()
                 ->searchable()
                 ->options(fn (): array => Pegawai::query()->orderBy('nama')->pluck('nama', 'nip')->toArray())
+                ->hintAction(
+                    Action::make('pilih_saya')
+                        ->label('Pilih Saya')
+                        ->icon('heroicon-o-user')
+                        ->visible(fn (): bool => ! empty(auth()->user()?->pegawai?->nip))
+                        ->action(function (\Filament\Schemas\Components\Utilities\Set $set, Get $get): void {
+                            $myNip = (string) (auth()->user()?->pegawai?->nip ?? '');
+                            if ($myNip === '') {
+                                return;
+                            }
+                            $current = array_values(array_filter(array_map('strval', (array) ($get('nips') ?? []))));
+                            if (! in_array($myNip, $current, true)) {
+                                $current[] = $myNip;
+                            }
+                            $set('nips', $current);
+                        })
+                )
                 ->visible(fn (Get $get): bool => $get('sumber_peserta') === 'pilih_manual');
 
             $components[] = Forms\Components\Select::make('mitras')
@@ -260,16 +277,18 @@ class SuratTugasBersamaAction
                 ->visible(fn (Get $get): bool => $get('sumber_peserta') === 'pilih_manual');
         }
 
+        $defaultLevelTujuan = self::defaultLevelTujuanForKegiatan($kegiatan);
+
         $components[] = Forms\Components\Select::make('level_tujuan_penugasan')
             ->label('Level Lokasi Tujuan')
             ->options([
+                Constants::LEVEL_PENUGASAN_TANPA_LOKASI => 'Tanpa Lokasi Tujuan (Rekomendasi Daring / Zoom / Internal)',
                 Constants::LEVEL_PENUGASAN_NAMA_TEMPAT => 'Level Nama Tempat / Instansi (Rekomendasi Pelatihan/Rapat)',
                 Constants::LEVEL_PENUGASAN_KECAMATAN => 'Level Kecamatan',
                 Constants::LEVEL_PENUGASAN_DESA_KELURAHAN => 'Level Desa / Kelurahan',
                 Constants::LEVEL_PENUGASAN_KABUPATEN_KOTA => 'Level Kabupaten / Kota',
-                Constants::LEVEL_PENUGASAN_TANPA_LOKASI => 'Tanpa Lokasi Tujuan',
             ])
-            ->default(Constants::LEVEL_PENUGASAN_NAMA_TEMPAT)
+            ->default($defaultLevelTujuan)
             ->live()
             ->required();
 
@@ -287,6 +306,15 @@ class SuratTugasBersamaAction
             ->required(fn (Get $get): bool => self::needsTransportasi($kegiatan, $get));
 
         return $components;
+    }
+
+    public static function defaultLevelTujuanForKegiatan(Kegiatan $kegiatan): string
+    {
+        if ($kegiatan->jenis_surat_tugas_default === Constants::NON_SPPD && $kegiatan->has_translok === false) {
+            return Constants::LEVEL_PENUGASAN_TANPA_LOKASI;
+        }
+
+        return Constants::LEVEL_PENUGASAN_NAMA_TEMPAT;
     }
 
     private static function needsTransportasi(Kegiatan $kegiatan, Get $get): bool
@@ -478,7 +506,13 @@ class SuratTugasBersamaAction
         $isApproved = $first && $first->riwayatPengajuan?->status === Constants::STATUS_PENGAJUAN_DISETUJUI;
         $nomorSt = $first?->suratTugas?->nomor_surat_tugas;
 
-        $body = 'Berhasil menerbitkan ST Bersama untuk '.count($nips).' Pegawai dan '.count($mitras).' Mitra.';
+        $totalPeserta = count($nips) + count($mitras);
+        $isIndividu = $totalPeserta === 1;
+        $labelJenis = $isIndividu ? 'ST' : 'ST Bersama';
+
+        $body = $isIndividu
+            ? 'Berhasil menerbitkan ST individu untuk '.(count($nips) === 1 ? '1 Pegawai' : '1 Mitra').'.'
+            : 'Berhasil menerbitkan ST Bersama untuk '.count($nips).' Pegawai dan '.count($mitras).' Mitra.';
         if ($autoRegistered > 0) {
             $body .= " {$autoRegistered} peserta baru otomatis masuk ke Daftar Peserta & Jatah Translok.";
         }
@@ -490,7 +524,7 @@ class SuratTugasBersamaAction
         }
 
         $notification = Notification::make()
-            ->title('ST Bersama Berhasil Diajukan')
+            ->title("{$labelJenis} Berhasil Diajukan")
             ->body($body)
             ->color(! empty($warnings) ? 'warning' : 'success');
 

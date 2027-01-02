@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Support\SuratTugasBersamaAction;
 use App\Models\AlokasiHonor;
 use App\Models\Honor;
 use App\Models\Kegiatan;
@@ -212,6 +213,76 @@ class Phase015RangkaianProgressHubTest extends TestCase
         $this->assertStringContainsString('Kuitansi Rekanan/Katering + KTP/NPWP &amp; Pajak/SSP', $blade);
         $this->assertStringNotContainsString('ST_BERSAMA', $blade);
         $this->assertStringNotContainsString('sparkles', $blade);
+    }
+
+    public function test_inda_non_sppd_wireflow_shortcuts_and_smart_location_defaults(): void
+    {
+        $manmit = KegiatanManmit::create([
+            'id' => 'INDA-FLOW',
+            'nama' => 'Survei INDA 2027',
+            'jenis_kegiatan' => 'SURVEI',
+            'frekuensi_kegiatan' => 'TAHUNAN',
+            'profil_alur_json' => ['has_pelatihan' => true],
+        ]);
+
+        $pelatihan = Kegiatan::create([
+            'id' => 'pelatihan-inda-flow',
+            'nama' => 'Pelatihan Petugas INDA Flow',
+            'kegiatan_manmit_id' => $manmit->id,
+            'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
+            'has_translok' => true,
+            'tgl_awal_perjadin' => '2027-02-01',
+            'tgl_akhir_perjadin' => '2027-02-03',
+        ]);
+
+        $inda = Kegiatan::create([
+            'id' => 'inda-pelatihan-flow',
+            'nama' => 'INDA Pelatihan Petugas INDA Flow',
+            'kegiatan_manmit_id' => $manmit->id,
+            'jenis_surat_tugas_default' => Constants::NON_SPPD,
+            'has_translok' => false,
+            'tgl_awal_perjadin' => '2027-02-01',
+            'tgl_akhir_perjadin' => '2027-02-03',
+        ]);
+
+        // Smart default location: NON_SPPD without translok -> Tanpa Lokasi Tujuan
+        $this->assertSame(
+            Constants::LEVEL_PENUGASAN_TANPA_LOKASI,
+            SuratTugasBersamaAction::defaultLevelTujuanForKegiatan($inda)
+        );
+        // Translok training keeps Nama Tempat default
+        $this->assertSame(
+            Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
+            SuratTugasBersamaAction::defaultLevelTujuanForKegiatan($pelatihan)
+        );
+
+        // Progress E2E exposes INDA (Non-SPPD) shortcut with has_translok=0 and NON_SPPD
+        $data = app(RangkaianProgressService::class)->for($manmit);
+        $praPhase = collect($data['phases'])->firstWhere('key', 'pra');
+        $pelatihanStep = collect($praPhase['steps'])->first(
+            static fn (array $s): bool => str_contains((string) ($s['title'] ?? ''), 'Pelatihan / Briefing')
+        );
+        $this->assertNotNull($pelatihanStep);
+        $indaLink = collect($pelatihanStep['extra_links'])->firstWhere('label', '+ INDA (Non-SPPD)');
+        $this->assertNotNull($indaLink);
+        $this->assertStringContainsString('has_translok=0', (string) $indaLink['url']);
+        $this->assertStringContainsString('jenis_surat_tugas_default='.Constants::NON_SPPD, (string) $indaLink['url']);
+
+        // Sub-kegiatan rows carry dates for 1-click + INDA prefill
+        $subPel = collect($data['sub_kegiatans'])->firstWhere('id', $pelatihan->id);
+        $this->assertSame('2027-02-01', $subPel['tgl_awal_perjadin']);
+        $this->assertSame('2027-02-03', $subPel['tgl_akhir_perjadin']);
+
+        // Verify Blade + action copy
+        $blade = file_get_contents(resource_path('views/filament/resources/kegiatan-manmit/pages/progress-rangkaian.blade.php'));
+        $this->assertIsString($blade);
+        $this->assertStringContainsString('+ INDA (Non-SPPD)', $blade);
+        $this->assertStringContainsString('+ INDA', $blade);
+
+        $actionSrc = file_get_contents(app_path('Filament/Support/SuratTugasBersamaAction.php'));
+        $this->assertIsString($actionSrc);
+        $this->assertStringContainsString('Buat ST (Individu / Bersama)', $actionSrc);
+        $this->assertStringContainsString('Pilih Saya', $actionSrc);
     }
 
     public function test_suggest_rangkaian_links_command_dry_run_and_apply(): void

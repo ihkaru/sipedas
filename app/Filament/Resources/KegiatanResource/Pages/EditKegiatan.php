@@ -18,6 +18,15 @@ class EditKegiatan extends EditRecord
 {
     protected static string $resource = KegiatanResource::class;
 
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        if (request()->query('buat_st') === '1' && KegiatanResource::canEdit($this->getRecord())) {
+            $this->mountAction('ajukan_st_bersama');
+        }
+    }
+
     protected function getHeaderActions(): array
     {
         return [
