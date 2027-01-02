@@ -267,6 +267,8 @@ class RangkaianProgressService
                 'nama' => $k->nama,
                 'jenis_surat_tugas_default' => $jenisLabel,
                 'has_translok' => (bool) $k->has_translok,
+                'tgl_awal_perjadin' => $k->tgl_awal_perjadin ? Carbon::parse($k->tgl_awal_perjadin)->toDateString() : null,
+                'tgl_akhir_perjadin' => $k->tgl_akhir_perjadin ? Carbon::parse($k->tgl_akhir_perjadin)->toDateString() : null,
                 'st_total' => $count,
                 'st_dikumpulkan' => $kumpul,
                 'st_dicairkan' => $cair,
@@ -582,15 +584,24 @@ class RangkaianProgressService
                 'jenis_surat_tugas_default' => Constants::PERJALAN_DINAS_DALAM_KOTA,
                 'level_lokasi_pegawai' => Constants::LEVEL_PENUGASAN_NAMA_TEMPAT,
             ]));
+            $pelIndaUrl = url('/a/kegiatans/create?'.http_build_query([
+                'kegiatan_manmit_id' => $manmit->id,
+                'has_translok' => 0,
+                'nama' => 'INDA / Pengajar Pelatihan '.$manmit->nama,
+                'jenis_surat_tugas_default' => Constants::NON_SPPD,
+            ]));
             $praSteps[] = [
                 'title' => "{$stepNum}. Pelatihan / Briefing (Multi-Gelombang)",
                 'status' => ! empty($pelatihanKegs) ? 'done' : 'pending',
                 'hint' => ! empty($pelatihanKegs)
                     ? count($pelatihanKegs).' gelombang pelatihan terdaftar. ST hanya untuk legalitas peserta/panitia bila ada translok — pencairan konsumsi (521211) tidak wajib ST.'
-                    : 'Tiap gelombang / jenis pelatihan dibuat sebagai 1 sub-kegiatan (rekomendasi: Perjadin Dalam Kota · Nama Tempat). ST hanya bila ada translok; konsumsi (521211) tidak wajib ST.',
+                    : 'Tiap gelombang / jenis pelatihan dibuat sebagai 1 sub-kegiatan (rekomendasi: Perjadin Dalam Kota · Nama Tempat). Untuk INDA tanpa translok, gunakan shortcut Non-SPPD.',
                 'url' => $pelPendataanUrl,
                 'action_label' => '+ Pelatihan Pendataan',
-                'extra_links' => [['label' => '+ Pelatihan Pengolahan', 'url' => $pelPengolahanUrl]],
+                'extra_links' => [
+                    ['label' => '+ Pelatihan Pengolahan', 'url' => $pelPengolahanUrl],
+                    ['label' => '+ INDA (Non-SPPD)', 'url' => $pelIndaUrl],
+                ],
             ];
             $stepNum++;
         }
